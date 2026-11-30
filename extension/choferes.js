@@ -860,7 +860,7 @@
       '<label class="rm-ancho">Cliente<input name="nom" placeholder="Se completa con el código"></label>' +
       '<label>Chofer<input name="chofer"></label>' +
       '<label>Demora de la visita (min)<input name="demora" type="number" inputmode="decimal" min="0" step="any" placeholder="Opcional"></label>' +
-      '<label>Motivo<select name="motivo"><option>Cerrado</option><option>Camino intransitable</option><option>Otro</option></select></label>' +
+      '<label>Motivo<select name="motivo"><option>Cerrado</option><option>Camino intransitable</option><option>Sin dinero</option><option>Otro</option></select></label>' +
       '<label class="rm-ancho">Comentario<input name="nota" placeholder="Opcional"></label>' +
       '<label>Respuesta<select name="estado"><option value="revisita">Re-visita confirmada</option><option value="norevisitar">No re-visitar</option><option value="pendiente">Sin respuesta</option></select></label>' +
       '<label class="rm-ancho">Comentario de la respuesta<input name="resp" placeholder="Opcional"></label>' +

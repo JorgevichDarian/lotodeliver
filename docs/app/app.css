@@ -245,3 +245,4 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 .com-arts{display:flex;flex-direction:column;gap:8px}
 .fila-com{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
 .fila-com input{width:96px;flex:0 0 auto;text-align:right}
+.motivos .btn:last-child:nth-child(odd){grid-column:1/-1}

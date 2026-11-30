@@ -624,7 +624,7 @@
   }
 
   // ---------- visita no concretada (el modulador decide si se re-visita) ----------
-  var MOTIVOS_NC = ['Cerrado', 'Camino intransitable'];
+  var MOTIVOS_NC = ['Cerrado', 'Camino intransitable', 'Sin dinero'];
   function formatoTel(d) { return d.length === 10 ? d.slice(0, 3) + ' ' + d.slice(3, 6) + '-' + d.slice(6) : d; }
   function textoNC(n) {
     var base = 'Visita no concretada (' + esc(n.motivo) + (n.nota ? ': ' + esc(n.nota) : '') + ') a las ' + hhmm(n.tLocal);
