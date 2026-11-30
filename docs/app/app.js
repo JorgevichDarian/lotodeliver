@@ -14,6 +14,7 @@
   function delDia() { return DIA === HOY ? 'de hoy' : 'del ' + fechaCorta(DIA); }
 
   var MOTIVOS_NO = ['Cerrado', 'Sin dinero', 'Rechaza la mercadería', 'No hizo pedido', 'No se encontró la dirección', 'Otro'];
+  var ARTS_COMODATO = ['Pallet CHEP', 'Chapadur', 'Cajones Azules/Rojos', 'Botellas Andes (por docena)', 'Botellas Quilmes (por docena)', 'Cajones Stella', 'Botellas Stella (por docena)'];
   var MOTIVOS_DESC = ['No estaba en la carga - Informado', 'No estaba en la carga - NO Informado', 'Producto roto', 'Producto vencido', 'Producto no pedido por el cliente', 'Devolución'];
   var TXT_EST = { entregado: 'Entregado', parcial: 'Entrega parcial', modulado: 'No entregado' };
 
@@ -436,7 +437,10 @@
       '<button type="button" class="btn sec" data-est="parcial">Entrega parcial</button>' +
       '<button type="button" class="btn malo" data-est="modulado">No se entregó</button>' +
       '<button type="button" class="btn morado grande" data-nc>' + (nc ? 'Volver a avisar: visita no concretada' : 'Visita no concretada') + '</button></div>' +
-      '<button type="button" class="btn amarillo ancho" data-desc>Pedir descuento para este cliente</button>';
+      '<button type="button" class="btn amarillo ancho" data-desc>Pedir descuento para este cliente</button>' +
+      '<button type="button" class="btn comodato ancho" data-com>Pedir comodato para este cliente</button>';
+    var coms = comodatosDe(cod);
+    if (coms.length) h += coms.map(function (x) { return '<p class="ya comodato">Comodato pedido a las ' + hhmm(x.tLocal) + ': ' + esc(x.items.map(function (i) { return i.cantidad + ' ' + i.art; }).join(', ')) + '.</p>'; }).join('');
     var telWa = telWhatsapp(c), avi = avisoDe(cod);
     if (!vis && avi) h += '<p class="ya avisado">Avisado por WhatsApp a las ' + hhmm(avi.tLocal) + ' (llegada ' + esc(avi.hora) + ')' + (avi.veces > 1 ? ' · ' + avi.veces + ' veces' : '') + '.</p>';
     if (!vis) h += telWa ? '<button type="button" class="btn wa ancho" data-wa><svg class="wa-ico" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 3C8.8 3 3 8.7 3 15.8c0 2.5.7 4.9 2 7L3 29l6.4-2c2 1.1 4.3 1.7 6.6 1.7 7.2 0 13-5.7 13-12.8S23.2 3 16 3zm0 23.4c-2.1 0-4.1-.6-5.9-1.7l-.4-.3-3.8 1.2 1.2-3.7-.3-.4c-1.2-1.8-1.9-3.9-1.9-6 0-5.9 4.9-10.6 11-10.6s11 4.8 11 10.6-4.9 10.9-10.9 10.9zm6-7.9c-.3-.2-1.9-1-2.2-1.1-.3-.1-.5-.2-.7.2-.2.3-.8 1-1 1.2-.2.2-.4.2-.7.1-.3-.2-1.4-.5-2.6-1.6-1-.9-1.6-1.9-1.8-2.2-.2-.3 0-.5.1-.7l.5-.6c.2-.2.2-.4.3-.6.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.7s1.2 3.2 1.4 3.4c.2.2 2.4 3.6 5.8 5 .8.3 1.4.5 1.9.7.8.3 1.5.2 2.1.1.6-.1 1.9-.8 2.2-1.5.3-.7.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4z"/></svg>' + (avi ? 'Avisar de nuevo por WhatsApp' : 'Avisar próximo cliente en ruta') + '</button>'
@@ -466,6 +470,7 @@
       };
     });
     $hoja.querySelector('[data-desc]').onclick = function () { formDescuento({ cliente: cod }); };
+    $hoja.querySelector('[data-com]').onclick = function () { formComodato(cod); };
     $hoja.querySelector('[data-nc]').onclick = function () { fichaNoConcretada(cod); };
     var bwa = $hoja.querySelector('[data-wa]'); if (bwa) bwa.onclick = function () { avisoWhatsapp(cod); };
     var bci = $hoja.querySelector('[data-ci]'); if (bci) bci.onclick = function () { checkIn(cod); fichaCliente(cod); };
@@ -742,6 +747,39 @@
         }).catch(function (e) { avisar('No se pudo abrir el PDF: ' + e.message, true); }).then(function () { b.disabled = false; b.textContent = txt; });
       };
     });
+  }
+  // ---------- comodatos ----------
+  // El chofer pide envases/pallets en comodato para el cliente; le llega al modulador en
+  // "Efectuar comodatos" del Tablero (dias/{día}/comodatos/{PAT}/{id}). Cantidades en bultos.
+  function claveCom() { return 'ldAppCom_' + DIA + '_' + st.pat; }
+  function comodatosDe(cod) { return leer(claveCom(), []).filter(function (x) { return x.cliente === cod; }); }
+  function formComodato(cod) {
+    var c = ruta().clientes[cod] || {};
+    var h = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>Pedido de comodato</h2><p>' + esc(c.nombre || '') + '. Lo recibe el modulador en el Tablero.</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
+      '<form id="f-com" class="form"><fieldset class="campo com-arts"><legend>Artículo y cantidad (bultos)</legend>' +
+      ARTS_COMODATO.map(function (a, i) { return '<label class="fila-com"><span>' + esc(a) + '</span><input type="number" inputmode="decimal" min="0" step="any" placeholder="0" data-i="' + i + '" aria-label="Bultos de ' + esc(a) + '"></label>'; }).join('') +
+      '</fieldset><label class="campo">Comentario<textarea name="nota" rows="2" placeholder="Opcional"></textarea></label>' +
+      '<button class="btn prim grande ancho" type="submit">Enviar pedido de comodato</button></form>';
+    abrirHoja(h);
+    var f = document.getElementById('f-com');
+    f.onsubmit = function (ev) {
+      ev.preventDefault();
+      var items = [], malo = '';
+      Array.prototype.forEach.call(f.querySelectorAll('[data-i]'), function (inp) {
+        var v = inp.value.trim().replace(',', '.');
+        if (v === '' || +v === 0) return;
+        if (!(+v > 0)) { malo = 'Revisá la cantidad de ' + ARTS_COMODATO[+inp.getAttribute('data-i')] + '.'; return; }
+        items.push({ art: ARTS_COMODATO[+inp.getAttribute('data-i')], cantidad: +v });
+      });
+      if (!malo && !items.length) malo = 'Poné la cantidad de bultos de al menos un artículo.';
+      if (malo) { avisar(malo, true); return; }
+      var d = { cliente: cod, nombreCliente: c.nombre || '', items: items, unidad: 'bultos', nota: f.nota.value.trim() || null,
+        uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: st.perfil.nombre || fb.sesion().usuario, t: fb.AHORA, tLocal: Date.now() };
+      var loc = leer(claveCom(), []); loc.push({ cliente: cod, items: items, tLocal: d.tLocal }); guardar(claveCom(), loc.slice(-100));
+      fb.encolar('post', 'dias/' + DIA + '/comodatos/' + st.pat, d);
+      avisar('Pedido de comodato enviado.');
+      fichaCliente(cod);
+    };
   }
   function formDescuento(pre) {
     var lista = clientes();

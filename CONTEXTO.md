@@ -102,3 +102,9 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - Cada tarjeta de "Pedidos de descuento" del tablero muestra un timer desde que el chofer envió el pedido (`t` del servidor, o `tLocal`) hasta que se responde (`tResp`).
 - Colores: menos de 3 min verde, de 3 a 5 amarillo, más de 5 rojo. En "Respondidos hoy" queda fijo como "Resp. en m:ss".
 - Código: `chipEspera`, `tickEspera` (setInterval 1 s) en extension/choferes.js; estilos `.ch-espera` en reporte.css.
+
+## Pedidos de comodato (v1.15.0)
+- App: botón celeste "Pedir comodato para este cliente" debajo de "Pedir descuento". Formulario con 7 artículos fijos (ARTS_COMODATO: Pallet CHEP, Chapadur, Cajones Azules/Rojos, Botellas Andes/Quilmes/Stella por docena, Cajones Stella), cantidad en bultos y comentario opcional. Sin código Chess.
+- Se guarda en `dias/{día}/comodatos/{PAT}/{id}` (encolar post). La ficha muestra "Comodato pedido a las HH:MM" (copia local ldAppCom_{día}_{PAT}).
+- Tablero: sección "Efectuar comodatos" debajo de "Efectuar rechazos" (franja celeste), Completado / Ignorar -> `.../{id}/control`. Cuenta en el badge de la pestaña y suena el aviso.
+- Reglas: nuevo nodo `comodatos/$pat` bajo `dias/$dia` (escriben usuarios).

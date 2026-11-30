@@ -47,11 +47,12 @@
     oyentes = [
       fb.escuchar('dias/' + DIA, function (v) {
         v = v || {};
-        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cg = cambio('gps', v.gps);
+        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cg = cambio('gps', v.gps);
         st.diaOk = true;
-        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.gps = v.gps || {};
+        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.gps = v.gps || {};
         if (cn) { pintarBadge(); pintarNC(); }
         if (cv) { pintarBadge(); pintarRechazos(); }
+        if (cc) { pintarBadge(); pintarComodatos(); }
         if (cg) { if (api.alGps) api.alGps(); pintarCamiones(); }
         if (cv || cs || co || cn) avisarCambio();
       }, err),
@@ -264,7 +265,7 @@
   // Suena solo por pedidos nuevos (no al abrir el Tablero ni por los que ya estaban).
   function revisarNuevos() {
     if (!esModulador() || !st.descOk || !st.diaOk) return;
-    var ids = pendientesRech().map(function (r) { return 'r:' + r.pat + '/' + r.cod + '/' + (r.tLocal || ''); }).concat(Object.keys(st.desc || {}).filter(function (k) { return st.desc[k] && st.desc[k].estado === 'pendiente'; }).map(function (k) { return 'd:' + k; }).concat(pendientesNC().map(function (n) { return 'n:' + n.pat + '/' + n.cod + '/' + (n.tLocal || ''); })));
+    var ids = pendientesRech().map(function (r) { return 'r:' + r.pat + '/' + r.cod + '/' + (r.tLocal || ''); }).concat(Object.keys(st.desc || {}).filter(function (k) { return st.desc[k] && st.desc[k].estado === 'pendiente'; }).map(function (k) { return 'd:' + k; }).concat(pendientesNC().map(function (n) { return 'n:' + n.pat + '/' + n.cod + '/' + (n.tLocal || ''); }))).concat(pendientesCom().map(function (x) { return 'c:' + x.pat + '/' + x.id; }));
     if (conocidos === null) { conocidos = {}; ids.forEach(function (i) { conocidos[i] = 1; }); return; }
     var hay = ids.some(function (i) { return !conocidos[i]; });
     ids.forEach(function (i) { conocidos[i] = 1; });
@@ -278,10 +279,11 @@
     revisarNuevos();
     var t = document.getElementById('tab-choferes');
     if (!t) return;
-    var n = pendientes().length, m = pendientesNC().length, rq = pendientesRech().length;
+    var n = pendientes().length, m = pendientesNC().length, rq = pendientesRech().length, cq = pendientesCom().length;
     t.innerHTML = 'App choferes' + (m ? ' <i class="ch-badge nc" title="' + m + ' visitas no concretadas esperando respuesta">' + m + '</i>' : '') +
       (n ? ' <i class="ch-badge" title="' + n + ' pedidos de descuento esperando respuesta">' + n + '</i>' : '') +
-      (rq ? ' <i class="ch-badge rech" title="' + rq + ' rechazos por efectuar">' + rq + '</i>' : '');
+      (rq ? ' <i class="ch-badge rech" title="' + rq + ' rechazos por efectuar">' + rq + '</i>' : '') +
+      (cq ? ' <i class="ch-badge com" title="' + cq + ' comodatos por efectuar">' + cq + '</i>' : '');
   }
   function pendientes() {
     var todos = Object.assign({}, st.descViejos, st.desc);
@@ -370,14 +372,15 @@
       '<div class="ch-son-fila"><button type="button" class="ch-son" id="ch-son" aria-pressed="true"></button><button type="button" class="ch-son-prueba" id="ch-son-prueba">Probar</button></div>' +
       '<section class="ch-card ch-ancho ch-nc-card" aria-label="Visitas no concretadas"><h3>Visitas no concretadas</h3><p class="ch-sub">El chofer no pudo concretar la visita. Intentá salvar la entrega (por ejemplo, llamando al cliente) y confirmale si vuelve a pasar.</p><div id="ch-nc"></div></section>' +
       '<div class="ch-grid"><div class="ch-col"><section class="ch-card ch-desc-card" aria-label="Pedidos de descuento"><h3>Pedidos de descuento</h3><div id="ch-desc"></div></section>' +
-      '<section class="ch-card ch-rech-card" aria-label="Efectuar rechazos"><h3>Efectuar rechazos</h3><p class="ch-sub">Clientes que el chofer marcó como "No se entregó" en la app. Es solo para tu control: el chofer no ve esta sección.</p><div id="ch-rech"></div></section></div>' +
+      '<section class="ch-card ch-rech-card" aria-label="Efectuar rechazos"><h3>Efectuar rechazos</h3><p class="ch-sub">Clientes que el chofer marcó como "No se entregó" en la app. Es solo para tu control: el chofer no ve esta sección.</p><div id="ch-rech"></div></section>' +
+      '<section class="ch-card ch-com-card" aria-label="Efectuar comodatos"><h3>Efectuar comodatos</h3><p class="ch-sub">Comodatos que el chofer pidió para el cliente desde la app (cantidades en bultos).</p><div id="ch-com"></div></section></div>' +
       '<section class="ch-card" aria-label="Camiones"><h3>Camiones hoy</h3><div id="ch-cams"></div></section></div>' +
       (esModulador() ? '<section class="ch-card ch-ancho" aria-label="Usuarios"><h3>Choferes y moduladores</h3><div id="ch-users"></div></section>' : '');
     document.getElementById('ch-fuente').value = cfg.fuente;
     document.getElementById('ch-fuente').onchange = function (e) { cfg.fuente = e.target.value; guardar(CLAVE, cfg); if (api.alCambiar) api.alCambiar(true); };
     document.getElementById('ch-salir').onclick = function () { cerrar(); fb.salir(); st.perfil = null; st.rutas = null; if (api.alCambiar) api.alCambiar(true); pintar(); };
     document.getElementById('ch-copiar').onclick = function () { try { navigator.clipboard.writeText(APP_URL); this.textContent = 'Copiado'; } catch (e) { /* sin portapapeles */ } };
-    pintarNC(); pintarDescuentos(); pintarRechazos(); pintarCamiones(); pintarChoferes(); pintarSonido();
+    pintarNC(); pintarDescuentos(); pintarRechazos(); pintarComodatos(); pintarCamiones(); pintarChoferes(); pintarSonido();
     var bs = document.getElementById('ch-son'), bp = document.getElementById('ch-son-prueba');
     if (bs) bs.onclick = function () { sonidoOn = !sonidoOn; try { localStorage.setItem(CLAVE_SON, sonidoOn ? '1' : '0'); } catch (e) { /* sin almacenamiento */ } pintarSonido(); if (sonidoOn) ding(); };
     if (bp) bp.onclick = function () { var a = sonidoOn; sonidoOn = true; ding(); sonidoOn = a; };
@@ -441,6 +444,45 @@
         var id = b.getAttribute('data-rc') || b.getAttribute('data-ri'), ok = b.hasAttribute('data-rc');
         b.disabled = true;
         fb.patch('dias/' + DIA + '/visitas/' + id + '/control', { estado: ok ? 'completado' : 'ignorado', por: st.perfil.nombre || fb.sesion().usuario, uid: fb.sesion().uid, t: fb.AHORA, tLocal: Date.now() })
+          .then(null, function (e) { alert('No se pudo guardar: ' + e.message); b.disabled = false; });
+      };
+    });
+  }
+  // ---------- efectuar comodatos ----------
+  // Pedidos del chofer en dias/{día}/comodatos/{PAT}/{id} = { cliente, items:[{art, cantidad}], nota, … }.
+  // El modulador los marca completados o los ignora: …/{id}/control = { estado, por, t }.
+  function listaCom() {
+    var out = [];
+    Object.keys(st.com || {}).forEach(function (pat) {
+      Object.keys(st.com[pat] || {}).forEach(function (id) {
+        var x = Object.assign({}, st.com[pat][id]); x.pat = pat; x.id = id;
+        if (x.items) out.push(x);
+      });
+    });
+    return out;
+  }
+  function pendientesCom() { return listaCom().filter(function (x) { return !x.control; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); }); }
+  function pintarComodatos() {
+    var el = document.getElementById('ch-com');
+    if (!el) return;
+    var pend = pendientesCom(), hechos = listaCom().filter(function (x) { return x.control; }).sort(function (a, b) { return (b.control.tLocal || 0) - (a.control.tLocal || 0); });
+    var item = function (x, abierto) {
+      var c = (st.rutas && st.rutas[x.pat] && st.rutas[x.pat].clientes[x.cliente]) || {};
+      return '<li class="ch-d com' + (x.control ? ' ' + x.control.estado : '') + '"><div class="ch-d-cab">' + chapa(x.pat) + '<div><b>' + esc(x.cliente + ' · ' + (x.nombreCliente || c.nombre || '')) + '</b><span>' + esc(x.nombre || x.usuario || '') + ' · ' + hhmm(x.tLocal) + '</span></div>' +
+        (abierto ? '' : '<span class="ch-pill ' + (x.control.estado === 'completado' ? 'aprobado' : '') + '">' + (x.control.estado === 'completado' ? 'Completado' : 'Ignorado') + '</span>') + '</div>' +
+        '<dl><dt>' + (x.items.length > 1 ? 'Artículos' : 'Artículo') + '</dt><dd><ul class="ch-items">' + x.items.map(function (i) { return '<li>' + esc(i.art) + ' — <b>' + esc(i.cantidad) + (+i.cantidad === 1 ? ' bulto' : ' bultos') + '</b></li>'; }).join('') + '</ul></dd>' +
+        (x.nota ? '<dt>Comentario</dt><dd>' + esc(x.nota) + '</dd>' : '') +
+        (c.domicilio ? '<dt>Domicilio</dt><dd>' + esc(c.domicilio + (c.localidad ? ', ' + c.localidad : '')) + '</dd>' : '') + '</dl>' +
+        (abierto ? '<div class="ch-resp"><div><button type="button" class="ch-btn ok" data-cc="' + esc(x.pat + '/' + x.id) + '">Completado</button><button type="button" class="ch-btn gris" data-ci="' + esc(x.pat + '/' + x.id) + '">Ignorar</button></div></div>'
+          : '<p class="ch-sub">' + (x.control.estado === 'completado' ? 'Completado' : 'Ignorado') + ' por ' + esc(x.control.por || '') + ' a las ' + hhmm(x.control.tLocal) + '</p>') + '</li>';
+    };
+    el.innerHTML = (pend.length ? '<ul class="ch-lista">' + pend.map(function (x) { return item(x, true); }).join('') + '</ul>' : '<p class="ch-vacio">No hay comodatos por efectuar.</p>') +
+      (hechos.length ? '<details class="ch-hechos"><summary>Resueltos hoy (' + hechos.length + ')</summary><ul class="ch-lista">' + hechos.map(function (x) { return item(x, false); }).join('') + '</ul></details>' : '');
+    Array.prototype.forEach.call(el.querySelectorAll('[data-cc],[data-ci]'), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-cc') || b.getAttribute('data-ci'), ok = b.hasAttribute('data-cc');
+        b.disabled = true;
+        fb.patch('dias/' + DIA + '/comodatos/' + id + '/control', { estado: ok ? 'completado' : 'ignorado', por: st.perfil.nombre || fb.sesion().usuario, uid: fb.sesion().uid, t: fb.AHORA, tLocal: Date.now() })
           .then(null, function (e) { alert('No se pudo guardar: ' + e.message); b.disabled = false; });
       };
     });

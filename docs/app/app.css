@@ -240,3 +240,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 .fact.desc-ap{display:flex;justify-content:space-between;gap:10px;padding:12px;min-height:48px;align-items:center;border-left:4px solid #e0b000;background:#fffbea}
 .fact.desc-ap small{display:block;font-weight:400;color:var(--suave,#666)}
 .fact.desc-ap span{font-weight:700;color:#b3261e;white-space:nowrap}
+.btn.comodato{background:#E0F2FE;color:#0B4A6F;border-color:#7CC4EC}
+.ya.comodato{background:#E0F2FE;color:#0B4A6F}
+.com-arts{display:flex;flex-direction:column;gap:8px}
+.fila-com{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
+.fila-com input{width:96px;flex:0 0 auto;text-align:right}

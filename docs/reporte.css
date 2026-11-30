@@ -643,3 +643,8 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .ch-d-cab .ch-espera.verde{background:#E3F5EA;color:#11663A;border-color:#A8DDBC}
 .ch-d-cab .ch-espera.amarillo{background:#FFF4CC;color:#7A5A00;border-color:#F2D46B}
 .ch-d-cab .ch-espera.rojo{background:#FDE2E2;color:#9B1C1C;border-color:#F3A8A8}
+/* Efectuar comodatos */
+.ch-com-card{border-top:3px solid #0EA5E9}
+.ch-badge.com{background:#0EA5E9}
+.ch-d.com{border-left-color:#0EA5E9}
+.ch-d.com.completado{border-left-color:var(--verde)}.ch-d.com.ignorado{border-left-color:#9AA1AC}
