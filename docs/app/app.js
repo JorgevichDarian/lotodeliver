@@ -151,8 +151,11 @@
           '</span></button>';
       });
     }
+    var ult = leer('ldAppUltimoResumen', null);
+    if (ult && ult.dia === DIA) h += '<button type="button" class="btn sec ancho" id="b-resumen">Ver resumen de la jornada de ' + esc(ult.pat) + '</button>';
     $app.innerHTML = h + '</main>';
     document.getElementById('b-salir').onclick = salir;
+    if (document.getElementById('b-resumen')) document.getElementById('b-resumen').onclick = function () { verResumen(leer('ldAppUltimoResumen', null)); };
     document.getElementById('f-dia').onchange = function (e) { cambiarDia(e.target.value || LTFirebase.dia()); };
     if (document.getElementById('b-hoy')) document.getElementById('b-hoy').onclick = function () { cambiarDia(LTFirebase.dia()); };
     Array.prototype.forEach.call($app.querySelectorAll('.camion'), function (b) {
@@ -1079,8 +1082,10 @@
     document.getElementById('m-cerrar').onclick = function () {
       if (!confirm(pend ? 'Quedan ' + pend + ' clientes pendientes. ¿Cerrás la jornada igual?' : '¿Cerrás la jornada de ' + st.pat + '?')) return;
       fb.encolar('patch', 'dias/' + DIA + '/sesiones/' + st.pat, { fin: fb.AHORA });
+      var res = resumenJornada();
+      guardar('ldAppUltimoResumen', res);
       dejarCamion();
-      avisar('Jornada cerrada.');
+      setTimeout(function () { verResumen(res); }, 400);
     };
     document.getElementById('m-camion').onclick = function () {
       if (!confirm('¿Dejás el camión ' + st.pat + ' sin cerrar la jornada?')) return;
@@ -1090,6 +1095,48 @@
       if (fb.pendientes() && !confirm('Hay ' + fb.pendientes() + ' datos sin enviar. Si salís ahora se pierden. ¿Salís igual?')) return;
       salir();
     };
+  }
+  // ---------- resumen de jornada (al cerrar) ----------
+  function brutoFacturas(fs) { return fs.reduce(function (a, f) { var m = Math.abs(+f.importe || 0); return a + (esNotaCredito(f) ? -m : m); }, 0); }
+  function resumenJornada() {
+    var ent = [], rech = [], sinVis = 0;
+    clientes().forEach(function (c) {
+      var v = c.vis, fs = c.facturas || [], nom = c.nombre || '';
+      if (!v || v.estado === 'no_concretada') { sinVis++; return; }
+      var bruto = fs.length ? brutoFacturas(fs) : Math.max(0, +c.importe || 0);
+      if (v.estado === 'entregado') ent.push({ cod: c.codigo, nombre: nom, monto: bruto });
+      else if (v.estado === 'parcial') {
+        if (v.rechazadas && v.rechazadas.length) {
+          var r = fs.filter(function (f) { return v.rechazadas.indexOf(f.nro) >= 0; }), mr = r.length ? brutoFacturas(r) : +v.importeRech || 0;
+          ent.push({ cod: c.codigo, nombre: nom, monto: bruto - mr, parcial: true });
+          rech.push({ cod: c.codigo, nombre: nom, monto: mr, det: 'Parcial: ' + v.rechazadas.join(', ') });
+        } else ent.push({ cod: c.codigo, nombre: nom, monto: bruto, parcial: true, det: v.nota });
+      } else if (v.estado === 'modulado') rech.push({ cod: c.codigo, nombre: nom, monto: bruto, det: v.motivo || '' });
+    });
+    var desc = misDescuentos().map(function (d) { return { cod: d.cliente, nombre: d.nombreCliente || '', estado: d.estado, monto: d.monto != null ? +d.monto : null, motivo: d.motivo || '' }; });
+    var com = leer(claveCom(), []).map(function (x) { var c = (ruta() && ruta().clientes[x.cliente]) || {}; return { cod: x.cliente, nombre: c.nombre || '', items: x.items }; });
+    return { pat: st.pat, dia: DIA, chofer: st.perfil.nombre || fb.sesion().usuario, t: Date.now(), ent: ent, rech: rech, desc: desc, com: com, sinVis: sinVis };
+  }
+  function verResumen(r) {
+    if (!r) return;
+    var suma = function (l) { return l.reduce(function (a, x) { return a + (+x.monto || 0); }, 0); };
+    var dAp = r.desc.filter(function (d) { return d.estado === 'aprobado'; });
+    var porArt = {}; r.com.forEach(function (x) { (x.items || []).forEach(function (i) { porArt[i.art] = (porArt[i.art] || 0) + (+i.cantidad || 0); }); });
+    var fila = function (x, extra) { return '<li><span><b>' + esc(x.cod) + '</b> ' + esc(x.nombre) + (extra ? '<small>' + extra + '</small>' : '') + '</span><b class="rj-m">' + (x.monto != null ? plata(x.monto) : '—') + '</b></li>'; };
+    var bloque = function (cls, tit, n, tot, cuerpo, vacio) {
+      return '<section class="rj-sec ' + cls + '"><h3><span>' + tit + ' <small>(' + n + ')</small></span>' + (tot != null ? '<b>' + plata(tot) + '</b>' : '') + '</h3>' + (n ? cuerpo : '<p class="rj-vacio">' + vacio + '</p>') + '</section>';
+    };
+    var estD = { pendiente: 'Sin respuesta', aprobado: 'Aprobado', rechazado: 'Rechazado' };
+    abrirHoja('<div class="hoja-cab"><div><span class="cod">' + esc(r.pat) + ' · ' + fechaCorta(r.dia) + '</span><h2>Resumen de jornada</h2><p>' + esc(r.chofer) + ' · cerrada a las ' + hhmm(r.t) + '</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
+      '<div class="rj-kpis"><div><small>Entregados</small><b>' + r.ent.length + '</b><span>' + plata(suma(r.ent)) + '</span></div><div class="mal"><small>Rechazos</small><b>' + r.rech.length + '</b><span>' + plata(suma(r.rech)) + '</span></div>' +
+      '<div class="desc"><small>Descuentos</small><b>' + r.desc.length + '</b><span>' + plata(suma(dAp)) + '</span></div><div class="com"><small>Comodatos</small><b>' + r.com.length + '</b><span>pedidos</span></div></div>' +
+      (r.sinVis ? '<p class="sub">' + r.sinVis + (r.sinVis === 1 ? ' cliente quedó' : ' clientes quedaron') + ' sin visitar o sin concretar.</p>' : '') +
+      bloque('ent', 'Pedidos entregados', r.ent.length, suma(r.ent), '<ul class="rj-lista">' + r.ent.map(function (x) { return fila(x, x.parcial ? 'Entrega parcial' + (x.det ? ': ' + esc(x.det) : '') : ''); }).join('') + '</ul>', 'No hubo entregas.') +
+      bloque('rech', 'Rechazos', r.rech.length, suma(r.rech), '<ul class="rj-lista">' + r.rech.map(function (x) { return fila(x, esc(x.det || '')); }).join('') + '</ul>', 'No hubo rechazos.') +
+      bloque('desc', 'Descuentos', r.desc.length, suma(dAp), '<ul class="rj-lista">' + r.desc.map(function (x) { return fila(x, esc(x.motivo) + ' · ' + (estD[x.estado] || x.estado)); }).join('') + '</ul>' + (dAp.length !== r.desc.length ? '<p class="rj-nota">El total suma solo los aprobados.</p>' : ''), 'No pediste descuentos.') +
+      bloque('com', 'Comodatos realizados', r.com.length, null, '<ul class="rj-lista">' + r.com.map(function (x) { return '<li><span><b>' + esc(x.cod) + '</b> ' + esc(x.nombre) + '<small>' + esc((x.items || []).map(function (i) { return i.cantidad + ' ' + i.art; }).join(', ')) + '</small></span></li>'; }).join('') + '</ul>' +
+        '<p class="rj-nota">Total en bultos: ' + esc(Object.keys(porArt).map(function (k) { return porArt[k] + ' ' + k; }).join(' · ')) + '</p>', 'No pediste comodatos.') +
+      '<button type="button" class="btn prim grande ancho" data-cerrar>Listo</button>');
   }
   function dejarCamion() {
     cerrarHoja();

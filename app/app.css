@@ -275,3 +275,22 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 .sel-fact span{display:flex;flex-direction:column}
 .sel-fact small{color:var(--tenue);font-size:14px}
 .sel-fact:has(input:checked){border-color:var(--verde);background:var(--verde-f)}
+/* Resumen de jornada */
+.rj-kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 12px}
+.rj-kpis div{background:#fff;border:1.5px solid var(--linea);border-top:4px solid var(--verde);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column}
+.rj-kpis div.mal{border-top-color:var(--rojo)}.rj-kpis div.desc{border-top-color:#F2C230}.rj-kpis div.com{border-top-color:#0EA5E9}
+.rj-kpis small{font-size:13px;font-weight:700;color:var(--tenue)}
+.rj-kpis b{font-size:28px;line-height:1.1}
+.rj-kpis span{font-weight:700;font-variant-numeric:tabular-nums}
+.rj-sec{background:#fff;border:1.5px solid var(--linea);border-left:5px solid var(--verde);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.rj-sec.rech{border-left-color:var(--rojo)}.rj-sec.desc{border-left-color:#F2C230}.rj-sec.com{border-left-color:#0EA5E9}
+.rj-sec h3{display:flex;justify-content:space-between;gap:8px;margin:0 0 6px;font-size:17px}
+.rj-sec h3 small{font-weight:500;color:var(--tenue)}
+.rj-lista{list-style:none;margin:0;padding:0}
+.rj-lista li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--linea)}
+.rj-lista li:first-child{border-top:0}
+.rj-lista li span{display:flex;flex-direction:column;min-width:0}
+.rj-lista small{color:var(--tenue);font-size:13px}
+.rj-m{white-space:nowrap;font-variant-numeric:tabular-nums}
+.rj-vacio,.rj-nota{margin:0;color:var(--tenue);font-size:14px}
+.rj-nota{margin-top:6px}

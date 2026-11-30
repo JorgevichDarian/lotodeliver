@@ -128,3 +128,7 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 ## Entrega parcial por facturas (v1.17.1)
 - App: "Entrega parcial" muestra "Seleccioná las facturas entregadas" (checkboxes, sin notas de crédito). Hay que marcar al menos una y no todas; motivo opcional. La visita guarda estado parcial + entregadas[], rechazadas[] (nros) e importeRech. Con una sola factura sigue el texto libre de antes.
 - Tablero: "Efectuar rechazos" incluye las parciales con facturas rechazadas, mostrando solo esas facturas (franja "Entrega parcial: rechazar solo...") y las entregadas aparte.
+
+## Resumen de jornada en la app
+- Al cerrar jornada (menú ⋮) se arma `resumenJornada()` antes de soltar el camión y se muestra `verResumen()`: tarjetas Entregados / Rechazos / Descuentos / Comodatos y listas por cliente con montos. Montos = facturas menos notas de crédito; en parciales, lo rechazado son las facturas rechazadas. Descuentos: total de los aprobados. Comodatos: copia local del día y total en bultos por artículo.
+- Se guarda en localStorage `ldAppUltimoResumen`; en la pantalla de camiones aparece "Ver resumen de la jornada de PAT" para ese día.
