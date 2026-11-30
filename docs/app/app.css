@@ -267,3 +267,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 .chat-cerrado{margin:8px 0 0;font-size:14px;color:var(--tenue);font-weight:600}
 .btn.morado-sec{background:#EFE6FB;color:#5B2A9C;border-color:#C9B3EA;margin-top:8px}
 .nav button{font-size:12px}
+/* Entrega parcial: selección de facturas entregadas */
+.sel-facts{display:flex;flex-direction:column;gap:8px;border:0;padding:0;margin:0 0 4px}
+.sel-facts legend{font-weight:700;margin-bottom:8px}
+.sel-fact{display:flex;align-items:center;gap:12px;min-height:56px;padding:10px 12px;border:1.5px solid var(--linea);border-radius:10px;background:#fff;cursor:pointer}
+.sel-fact input{width:24px;height:24px;flex:0 0 auto;accent-color:var(--verde)}
+.sel-fact span{display:flex;flex-direction:column}
+.sel-fact small{color:var(--tenue);font-size:14px}
+.sel-fact:has(input:checked){border-color:var(--verde);background:var(--verde-f)}

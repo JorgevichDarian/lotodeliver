@@ -414,7 +414,7 @@
       '<div class="kpis" id="ch-kpis" aria-label="Indicadores del día"></div>' +
       '<section class="ch-card ch-ancho ch-nc-card" aria-label="Visitas no concretadas"><h3>Visitas no concretadas</h3><p class="ch-sub">El chofer no pudo concretar la visita. Intentá salvar la entrega (por ejemplo, llamando al cliente) y confirmale si vuelve a pasar.</p><div id="ch-nc"></div></section>' +
       '<div class="ch-grid"><div class="ch-col"><section class="ch-card ch-desc-card" aria-label="Pedidos de descuento"><h3>Pedidos de descuento</h3><div id="ch-desc"></div></section>' +
-      '<section class="ch-card ch-rech-card" aria-label="Efectuar rechazos"><h3>Efectuar rechazos</h3><p class="ch-sub">Clientes que el chofer marcó como "No se entregó" en la app. Es solo para tu control: el chofer no ve esta sección.</p><div id="ch-rech"></div></section>' +
+      '<section class="ch-card ch-rech-card" aria-label="Efectuar rechazos"><h3>Efectuar rechazos</h3><p class="ch-sub">Clientes que el chofer marcó como "No se entregó" y facturas rechazadas en una entrega parcial. Es solo para tu control: el chofer no ve esta sección.</p><div id="ch-rech"></div></section>' +
       '<section class="ch-card ch-com-card" aria-label="Efectuar comodatos"><h3>Efectuar comodatos</h3><p class="ch-sub">Comodatos que el chofer pidió para el cliente desde la app (cantidades en bultos).</p><div id="ch-com"></div></section></div>' +
       '<section class="ch-card" aria-label="Camiones"><h3>Camiones hoy</h3><div id="ch-cams"></div></section></div>' +
       (esModulador() ? '<section class="ch-card ch-ancho" aria-label="Usuarios"><h3>Choferes y moduladores</h3><div id="ch-users"></div></section>' : '');
@@ -455,7 +455,8 @@
     Object.keys(st.visitas || {}).forEach(function (pat) {
       Object.keys(st.visitas[pat] || {}).forEach(function (cod) {
         var v = st.visitas[pat][cod];
-        if (!v || v.estado !== 'modulado') return;
+        // No se entregó, o entrega parcial con facturas rechazadas (el chofer marcó cuáles entregó).
+        if (!v || !(v.estado === 'modulado' || (v.estado === 'parcial' && v.rechazadas && v.rechazadas.length))) return;
         var r = Object.assign({}, v); r.pat = pat; r.cod = cod;
         out.push(r);
       });
@@ -468,13 +469,17 @@
     if (!el) return;
     var pend = pendientesRech(), hechos = listaRech().filter(function (r) { return r.control; }).sort(function (a, b) { return (b.control.tLocal || 0) - (a.control.tLocal || 0); });
     var item = function (r, abierto) {
-      var c = (st.rutas && st.rutas[r.pat] && st.rutas[r.pat].clientes[r.cod]) || {}, fs = c.facturas || [];
+      var c = (st.rutas && st.rutas[r.pat] && st.rutas[r.pat].clientes[r.cod]) || {}, fs = c.facturas || [], parc = r.estado === 'parcial';
+      if (parc) fs = fs.filter(function (f) { return r.rechazadas.indexOf(f.nro) >= 0; });
       var tot = fs.reduce(function (a, f) { return a + (+f.importe || 0); }, 0);
       var ses = st.sesiones[r.pat];
       return '<li class="ch-d rech' + (r.control ? ' ' + r.control.estado : '') + '"><div class="ch-d-cab">' + chapa(r.pat) + '<div><b>' + esc(r.cod + ' · ' + (c.nombre || '')) + '</b><span>' + esc(r.usuario && ses && ses.uid === r.uid ? ses.nombre || r.usuario : r.usuario || '') + ' · ' + hhmm(r.tLocal) + '</span></div>' +
         (abierto ? '' : '<span class="ch-pill ' + (r.control.estado === 'completado' ? 'aprobado' : '') + '">' + (r.control.estado === 'completado' ? 'Completado' : 'Ignorado') + '</span>') + '</div>' +
-        '<dl><dt>Motivo</dt><dd><b>' + esc(r.motivo || 'Sin motivo') + '</b>' + (r.nota ? ': ' + esc(r.nota) : '') + '</dd>' +
-        (fs.length ? '<dt>' + (fs.length > 1 ? 'Facturas' : 'Factura') + '</dt><dd>' + fs.map(function (f) { return esc(f.nro) + ' <span class="ch-sub">' + plata(f.importe) + '</span>'; }).join('<br>') + (fs.length > 1 ? '<br><b>Total ' + plata(tot) + '</b>' : '') + '</dd>' : '') +
+        (parc ? '<p class="ch-parcial">Entrega parcial: rechazar solo ' + (r.rechazadas.length === 1 ? 'esta factura' : 'estas ' + r.rechazadas.length + ' facturas') + '</p>' : '') +
+        '<dl>' + (parc ? (r.nota ? '<dt>Motivo</dt><dd>' + esc(r.nota) + '</dd>' : '') : '<dt>Motivo</dt><dd><b>' + esc(r.motivo || 'Sin motivo') + '</b>' + (r.nota ? ': ' + esc(r.nota) : '') + '</dd>') +
+        (parc && !fs.length ? '<dt>Rechazadas</dt><dd>' + esc(r.rechazadas.join(', ')) + (r.importeRech ? ' <span class="ch-sub">' + plata(r.importeRech) + '</span>' : '') + '</dd>' : '') +
+        (parc && r.entregadas && r.entregadas.length ? '<dt>Entregadas</dt><dd class="ch-sub">' + esc(r.entregadas.join(', ')) + '</dd>' : '') +
+        (fs.length ? '<dt>' + (parc ? (fs.length > 1 ? 'Rechazadas' : 'Rechazada') : fs.length > 1 ? 'Facturas' : 'Factura') + '</dt><dd>' + fs.map(function (f) { return esc(f.nro) + ' <span class="ch-sub">' + plata(f.importe) + '</span>'; }).join('<br>') + (fs.length > 1 ? '<br><b>Total ' + plata(tot) + '</b>' : '') + '</dd>' : '') +
         (c.domicilio ? '<dt>Domicilio</dt><dd>' + esc(c.domicilio + (c.localidad ? ', ' + c.localidad : '')) + '</dd>' : '') + '</dl>' +
         (abierto ? '<div class="ch-resp"><div><button type="button" class="ch-btn ok" data-rc="' + esc(r.pat + '/' + r.cod) + '">Completado</button><button type="button" class="ch-btn gris" data-ri="' + esc(r.pat + '/' + r.cod) + '">Ignorar</button></div></div>'
           : '<p class="ch-sub">' + (r.control.estado === 'completado' ? 'Completado' : 'Ignorado') + ' por ' + esc(r.control.por || '') + ' a las ' + hhmm(r.control.tLocal) + '</p>') + '</li>';

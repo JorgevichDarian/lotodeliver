@@ -303,7 +303,7 @@
       return '<li><button type="button" class="cli' + (vis ? ' hecho ' + vis.estado : '') + (usarOpt && i === 0 ? ' prox' : '') + '" data-cod="' + esc(c.codigo) + '">' +
         '<span class="n' + (usarOpt ? ' opt' : '') + '">' + (vis ? (vis.estado === 'modulado' ? '✕' : '✓') : usarOpt ? i + 1 : (c.n || '·')) + '</span>' +
         '<span class="cli-txt"><b>' + esc(c.nombre) + '</b><span>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</span>' +
-        (vis ? '<span class="cli-est">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + ' · ' + hhmm(vis.tLocal) + (st.local[c.codigo] ? ' · sin enviar' : '') + '</span>'
+        (vis ? '<span class="cli-est">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + (vis.rechazadas && vis.rechazadas.length ? ': ' + vis.rechazadas.length + (vis.rechazadas.length === 1 ? ' factura rechazada' : ' facturas rechazadas') : '') + ' · ' + hhmm(vis.tLocal) + (st.local[c.codigo] ? ' · sin enviar' : '') + '</span>'
           : '<span class="cli-ven">' + esc(c.ventana || 'Sin ventana') + '</span>' + (!c.vis && (c.facturas || []).length ? '<span class="cli-cobrar">A cobrar ' + plata(totalCobrar(c)) + '</span>' : '') + (!c.vis && avisoDe(c.codigo) ? '<span class="cli-av">Avisado ' + hhmm(avisoDe(c.codigo).tLocal) + '</span>' : '') + (st.checkin && st.checkin.cod === c.codigo ? '<span class="cli-ci">En el cliente <b class="reloj-ci" data-t="' + st.checkin.tIn + '">' + reloj(st.checkin.tIn) + '</b></span>' : '') + lineaNC(c.codigo) + (usarOpt ? lineaLlegada(c, ll) : '')) +
         '</span><span class="cod">' + esc(c.codigo) + '</span></button></li>';
     }).join('') + '</ul>';
@@ -431,7 +431,7 @@
     var h = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>' + esc(c.nombre) + '</h2><p>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</p>' +
       '<p class="ven">Ventana: <b>' + esc(c.ventana || 'Sin ventana') + '</b>' + (c.pago ? ' · Pago pendiente: <b>' + esc(c.pago) + '</b>' : '') + '</p></div>' +
       '<button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
-    if (vis) h += '<p class="ya ' + vis.estado + '">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + (vis.nota ? ' (' + esc(vis.nota) + ')' : '') + ' a las ' + hhmm(vis.tLocal) + '. Podés corregirlo abajo.</p>';
+    if (vis) h += '<p class="ya ' + vis.estado + '">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + (vis.nota ? ' (' + esc(vis.nota) + ')' : '') + ' a las ' + hhmm(vis.tLocal) + '.' + (vis.rechazadas && vis.rechazadas.length ? ' Facturas rechazadas: <b>' + esc(vis.rechazadas.join(', ')) + '</b>.' : '') + ' Podés corregirlo abajo.</p>';
     if (facts.length) {
       var nNC = facts.filter(esNotaCredito).length, dAp = descuentosAprobados(cod);
       h += '<div class="cobrar"><span>Total a cobrar</span><b>' + plata(totalCobrar(Object.assign({ codigo: cod }, c))) + '</b>' +
@@ -689,19 +689,46 @@
       };
     });
   }
+  // Entrega parcial: el cliente rechaza una o más facturas. El chofer marca cuáles SÍ entregó;
+  // las que quedan sin marcar van al modulador como rechazo a efectuar.
   function fichaParcial(cod) {
-    var c = ruta().clientes[cod];
-    abrirHoja('<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>Entrega parcial</h2><p>' + esc(c.nombre) + '</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
-      '<label class="campo">¿Qué no se entregó y por qué?<textarea id="nota" rows="3" placeholder="Por ejemplo: 2 bultos de 7790895000997, sin stock en el camión"></textarea></label>' +
+    var c = ruta().clientes[cod], fs = (c.facturas || []).filter(function (f) { return !esNotaCredito(f); });
+    var cab = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>Entrega parcial</h2><p>' + esc(c.nombre) + '</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
+    if (fs.length < 2) {
+      // Con una sola factura no hay facturas para elegir: se describe qué no se entregó.
+      abrirHoja(cab + (fs.length ? '<p class="sub">Este cliente tiene una sola factura. Si rechazó todo, usá "No se entregó".</p>' : '') +
+        '<label class="campo">¿Qué no se entregó y por qué?<textarea id="nota" rows="3" placeholder="Por ejemplo: 2 bultos de 7790895000997, sin stock en el camión"></textarea></label>' +
+        '<button type="button" class="btn ok grande ancho" id="b-parcial">Guardar entrega parcial</button>');
+      document.getElementById('b-parcial').onclick = function () {
+        var nota = document.getElementById('nota').value.trim();
+        if (!nota) { avisar('Contá qué no se entregó.', true); return; }
+        cargarVisita(cod, { estado: 'parcial', nota: nota });
+      };
+      return;
+    }
+    abrirHoja(cab + '<fieldset class="campo sel-facts"><legend>Seleccioná las facturas entregadas</legend>' +
+      fs.map(function (f, i) { return '<label class="sel-fact"><input type="checkbox" data-fi="' + i + '"><span><b>' + esc(f.nro) + '</b><small>' + plata(Math.abs(+f.importe || 0)) + '</small></span></label>'; }).join('') +
+      '</fieldset><p class="sub" id="pp-res" aria-live="polite"></p>' +
+      '<label class="campo">Motivo del rechazo (opcional)<textarea id="nota" rows="2" placeholder="Por ejemplo: el cliente no pidió la factura de gaseosas"></textarea></label>' +
       '<button type="button" class="btn ok grande ancho" id="b-parcial">Guardar entrega parcial</button>');
+    var marcadas = function () { return Array.prototype.filter.call($hoja.querySelectorAll('[data-fi]'), function (x) { return x.checked; }).map(function (x) { return fs[+x.getAttribute('data-fi')]; }); };
+    var res = function () {
+      var m = marcadas(), r = fs.length - m.length, el = document.getElementById('pp-res');
+      el.textContent = m.length ? m.length + ' entregada' + (m.length === 1 ? '' : 's') + ' (' + plata(m.reduce(function (a, f) { return a + Math.abs(+f.importe || 0); }, 0)) + ') · ' + r + ' rechazada' + (r === 1 ? '' : 's') : 'Marcá las facturas que el cliente recibió.';
+    };
+    Array.prototype.forEach.call($hoja.querySelectorAll('[data-fi]'), function (x) { x.onchange = res; });
+    res();
     document.getElementById('b-parcial').onclick = function () {
-      var nota = document.getElementById('nota').value.trim();
-      if (!nota) { avisar('Contá qué no se entregó.', true); return; }
-      cargarVisita(cod, { estado: 'parcial', nota: nota });
+      var m = marcadas(), nota = document.getElementById('nota').value.trim();
+      if (!m.length) { avisar('Marcá al menos una factura entregada. Si rechazó todo, usá "No se entregó".', true); return; }
+      if (m.length === fs.length) { avisar('Marcaste todas las facturas: eso es una entrega completa. Usá "Entregado".', true); return; }
+      var rech = fs.filter(function (f) { return m.indexOf(f) < 0; });
+      cargarVisita(cod, { estado: 'parcial', nota: nota || null, entregadas: m.map(function (f) { return f.nro; }), rechazadas: rech.map(function (f) { return f.nro; }),
+        importeRech: Math.round(rech.reduce(function (a, f) { return a + Math.abs(+f.importe || 0); }, 0) * 100) / 100 });
     };
   }
   function cargarVisita(cod, v) {
-    var x = { estado: v.estado, motivo: v.motivo || null, nota: v.nota || null, tLocal: Date.now(), t: fb.AHORA, uid: fb.sesion().uid, usuario: fb.sesion().usuario, ll: st.gps.ll || null, acc: st.gps.acc ? Math.round(st.gps.acc) : null };
+    var x = { estado: v.estado, motivo: v.motivo || null, nota: v.nota || null, entregadas: v.entregadas || null, rechazadas: v.rechazadas || null, importeRech: v.importeRech != null ? v.importeRech : null, tLocal: Date.now(), t: fb.AHORA, uid: fb.sesion().uid, usuario: fb.sesion().usuario, ll: st.gps.ll || null, acc: st.gps.acc ? Math.round(st.gps.acc) : null };
     var dm = cerrarDemora(cod);
     if (dm.tCheckin) {
       x.tCheckin = dm.tCheckin; x.demora = dm.demora;

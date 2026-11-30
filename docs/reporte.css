@@ -728,3 +728,4 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .ch-chat-f{display:flex;gap:8px;margin-top:8px}
 .ch-chat-f input{flex:1;min-width:0;font:inherit;padding:8px 10px;border:1px solid var(--linea);border-radius:6px;min-height:38px}
 .ch-chat-cerrado{margin:6px 0 0;font-size:12px;font-weight:700;color:var(--tenue)}
+.ch-parcial{margin:6px 0 0;padding:6px 10px;border-radius:6px;background:#FFF4CC;color:#7A5A00;font-size:13px;font-weight:700}

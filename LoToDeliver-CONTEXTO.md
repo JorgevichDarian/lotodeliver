@@ -124,3 +124,7 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - Chat en `dias/{día}/noconcretadas/{PAT}/{cod}/chat/{id}` = { de: chofer|modulador, nombre, texto, tLocal, t, uid }. Solo se escribe en estado gestion (y sin visita cargada); al confirmar o descartar la re-visita queda en solo lectura ("Chat cerrado"). Las reglas existentes de noconcretadas/$pat ya lo permiten.
 - App: pestaña nueva "No concretadas" en la barra inferior (pintarNcs, msjsNC, chatAbierto, ncSinLeer, marcarNcVistas, chatPend para mensajes sin señal). Badge con mensajes del modulador y cambios de estado no vistos. Aviso + vibración al pasar a gestión, al responder y con cada mensaje nuevo. En la ficha del cliente, botón "Abrir chat con el modulador".
 - Tablero: chat en la tarjeta (htmlChat), conserva lo escrito al redibujar (data-keep), suena con mensajes nuevos del chofer. Reporte de modulación: "En gestión" como respuesta, cantidad de mensajes y transcripción en el CSV (columna Chat).
+
+## Entrega parcial por facturas (v1.17.1)
+- App: "Entrega parcial" muestra "Seleccioná las facturas entregadas" (checkboxes, sin notas de crédito). Hay que marcar al menos una y no todas; motivo opcional. La visita guarda estado parcial + entregadas[], rechazadas[] (nros) e importeRech. Con una sola factura sigue el texto libre de antes.
+- Tablero: "Efectuar rechazos" incluye las parciales con facturas rechazadas, mostrando solo esas facturas (franja "Entrega parcial: rechazar solo...") y las entregadas aparte.
