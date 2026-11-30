@@ -758,24 +758,38 @@
   }
   function entregaNC(n) { return EST_ENT[n.entrega] || ['Sin entregar', 'sd']; }
   function filasModulacion() {
-    var D = rm.datos, nc = [], dem = {}, fins = [], vis = [];
+    var D = rm.datos, nc = [], dem = [], vis = [];
     D.dias.forEach(function (d) {
       var x = D.porDia[d] || { nc: {}, visitas: {} };
-      nc = nc.concat(ncDelDia(x, d));
-      fins = fins.concat(finales(x.visitas));
-      Object.keys(x.visitas).forEach(function (pat) { Object.keys(x.visitas[pat] || {}).forEach(function (cod) { var v = x.visitas[pat][cod]; if (v && /^(entregado|parcial|modulado)$/.test(v.estado)) vis.push({ dia: d, pat: pat, cod: cod, estado: v.estado, motivo: v.motivo, nota: v.nota, tLocal: v.tLocal, chofer: choferDe(v, pat) }); }); });
-      var lista = [];
-      Object.keys(x.visitas).forEach(function (pat) { Object.keys(x.visitas[pat] || {}).forEach(function (cod) { var v = x.visitas[pat][cod]; if (v && +v.demora > 0) lista.push({ pat: pat, cod: cod, demora: +v.demora, estado: v.estado }); }); });
-      listaNcDe(x.nc).forEach(function (n) { if (+n.demora > 0 && !(x.visitas[n.pat] && x.visitas[n.pat][n.cod])) lista.push({ pat: n.pat, cod: n.cod, demora: +n.demora, estado: 'no_concretada', nombre: n.cliente }); });
-      dem[d] = lista.sort(function (a, b) { return b.demora - a.demora; }).slice(0, 10);
+      ncDelDia(x, d).forEach(function (n) { n.chofer = choferNc(n); nc.push(n); });
+      Object.keys(x.visitas).forEach(function (pat) {
+        Object.keys(x.visitas[pat] || {}).forEach(function (cod) {
+          var v = x.visitas[pat][cod]; if (!v) return;
+          var ch = choferDe(v, pat);
+          if (/^(entregado|parcial|modulado)$/.test(v.estado)) vis.push({ dia: d, pat: pat, cod: cod, estado: v.estado, motivo: v.motivo, nota: v.nota, tLocal: v.tLocal, chofer: ch });
+          if (+v.demora > 0) dem.push({ dia: d, pat: pat, cod: cod, demora: +v.demora, estado: v.estado, chofer: ch });
+        });
+      });
+      listaNcDe(x.nc).forEach(function (n) { if (+n.demora > 0 && !(x.visitas[n.pat] && x.visitas[n.pat][n.cod])) dem.push({ dia: d, pat: n.pat, cod: n.cod, demora: +n.demora, estado: 'no_concretada', nombre: n.cliente, chofer: choferNc(n) }); });
     });
-    nc.sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : (b.tLocal || 0) - (a.tLocal || 0); });
-    var descs = D.descs.slice().sort(function (a, b) { return (b.tLocal || 0) - (a.tLocal || 0); });
-    vis.sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : (b.tLocal || 0) - (a.tLocal || 0); });
-    return { nc: nc, descs: descs, dem: dem, fins: fins, vis: vis };
+    var descs = D.descs.map(function (q) { q.chofer = choferDesc(q); return q; });
+    // Lista de choferes del período (para el filtro) y filtro aplicado a todo el reporte.
+    var ch = {}; vis.concat(nc, descs).forEach(function (x) { if (x.chofer) ch[x.chofer] = 1; });
+    var choferes = Object.keys(ch).sort(function (a, b) { return a.localeCompare(b); });
+    if (rm.chofer && !ch[rm.chofer]) rm.chofer = '';
+    var f = function (x) { return !rm.chofer || x.chofer === rm.chofer; };
+    nc = nc.filter(f); vis = vis.filter(f); descs = descs.filter(f); dem = dem.filter(f);
+    var porDia = {};
+    D.dias.forEach(function (d) { porDia[d] = dem.filter(function (x) { return x.dia === d; }).sort(function (a, b) { return b.demora - a.demora; }).slice(0, 10); });
+    var orden = function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : (b.tLocal || 0) - (a.tLocal || 0); };
+    nc.sort(orden); vis.sort(orden); descs.sort(orden);
+    return { nc: nc, descs: descs, dem: porDia, fins: vis, vis: vis, choferes: choferes };
   }
+  function nomUid(uid) { var u = st.usuarios && uid && st.usuarios[uid]; return u ? u.nombre || u.usuario : ''; }
+  function choferNc(n) { return nomUid(n.uid) && n.origen !== 'manual' ? nomUid(n.uid) : n.chofer || n.usuario || (n.pat ? 'Camión ' + n.pat : ''); }
+  function choferDesc(d) { return nomUid(d.uid) || d.nombre || d.usuario || (d.pat ? 'Camión ' + d.pat : ''); }
   // Nombre del chofer que cargó la visita (usuario de la app → nombre del alta de usuarios).
-  function choferDe(v, pat) { var u = st.usuarios && v.uid && st.usuarios[v.uid]; return (u && (u.nombre || u.usuario)) || v.usuario || ('Camión ' + pat); }
+  function choferDe(v, pat) { return nomUid(v.uid) || v.usuario || ('Camión ' + pat); }
   // Rechazos por chofer: [{ chofer, n, rech, pct }] ordenado por % de rechazo.
   function rechPorChofer(vis) {
     var m = {};
@@ -792,6 +806,7 @@
     var h = '<div class="rm-cab"><div><h2>Reporte de modulación</h2><p class="ch-sub">Histórico de visitas no concretadas, descuentos y demoras por cliente.</p></div>' +
       '<form class="rm-filtros" id="rm-f"><label>Desde<input type="date" name="desde" value="' + rm.desde + '" required></label><label>Hasta<input type="date" name="hasta" value="' + rm.hasta + '" required></label>' +
       '<span class="rm-rapidos"><button type="button" class="ch-mini" data-rr="0">Hoy</button><button type="button" class="ch-mini" data-rr="6">7 días</button><button type="button" class="ch-mini" data-rr="29">30 días</button></span>' +
+      (rm.datos ? '<label>Chofer<select id="rm-chofer" class="' + (rm.chofer ? 'activo' : '') + '"><option value="">Todos los choferes</option>' + filasModulacion().choferes.map(function (c) { return '<option' + (c === rm.chofer ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label>' : '') +
       '<label class="chk"><input type="checkbox" name="cd"' + (rm.conDesc ? ' checked' : '') + '> Ver descuentos</label>' +
       '<button class="ch-btn" type="submit"' + (rm.cargando ? ' disabled' : '') + '>' + (rm.cargando ? 'Leyendo…' : 'Ver reporte') + '</button>' +
       (rm.datos ? '<button type="button" class="ch-btn sec" id="rm-csv">Descargar Excel (CSV)</button>' : '') + '</form></div>' +
@@ -799,23 +814,21 @@
     if (rm.datos && !rm.cargando) {
       var R = filasModulacion(), D = rm.datos;
       h += (D.recortado ? '<p class="ch-sub">Se muestran los primeros 62 días del rango.</p>' : '') +
-        '<div class="kpis">' + htmlKpis(calcKpis(D.descs, R.nc, R.fins)) + '</div>';
+        '<div class="kpis">' + htmlKpis(calcKpis(R.descs, R.nc, R.vis)) + '</div>';
       // Resumen por día
       h += '<section class="ch-card rm-sec"><h3>Resumen por día</h3><div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th class="n">Clientes visitados</th><th class="n">Rechazo</th><th class="n">No concretadas</th><th class="n">Re-visitas</th>' + (rm.conDesc ? '<th class="n">Descuentos</th><th class="n">Resolución prom.</th>' : '') + '</tr></thead><tbody>' +
         D.dias.slice().reverse().map(function (d) {
-          var x = D.porDia[d] || { nc: {}, visitas: {} }, k = calcKpis(D.descs.filter(function (q) { return q.dia === d; }), ncDelDia(x, d), finales(x.visitas));
+          var deD = function (q) { return q.dia === d; }, k = calcKpis(R.descs.filter(deD), R.nc.filter(deD), R.vis.filter(deD));
           var cls = function (ok) { return ok == null ? '' : ok ? ' ok' : ' mal'; };
           return '<tr><td>' + fechaCorta(d) + '</td><td class="n">' + k.rech.n + '</td><td class="n' + cls(k.rech.pct == null ? null : k.rech.pct < OBJ.rech) + '">' + pct(k.rech.pct) + '</td><td class="n">' + k.rev.n + '</td><td class="n' + cls(k.rev.pct == null ? null : k.rev.pct >= OBJ.rev) + '">' + pct(k.rev.pct) + '</td>' +
             (rm.conDesc ? '<td class="n">' + (k.desc.n + k.desc.pend) + '</td><td class="n' + cls(k.desc.prom == null ? null : k.desc.prom < OBJ.desc) + '">' + dur(k.desc.prom) + '</td>' : '') + '</tr>';
         }).join('') + '</tbody></table></div></section>';
       // Rechazos (con filtro por chofer)
-      var porCh = rechPorChofer(R.vis), choferes = porCh.map(function (x) { return x.chofer; }).sort(function (a, b) { return a.localeCompare(b); });
-      if (rm.chofer && choferes.indexOf(rm.chofer) < 0) rm.chofer = '';
+      var porCh = rechPorChofer(R.vis);
       var rechs = R.vis.filter(function (v) { return v.estado === 'modulado' && (!rm.chofer || v.chofer === rm.chofer); });
-      h += '<section class="ch-card rm-sec rm-rech"><div class="rm-sec-cab"><h3>Rechazos <small>(' + rechs.length + ')</small></h3>' +
-        '<label class="rm-filtro-ch">Chofer <select id="rm-chofer"><option value="">Todos los choferes</option>' + choferes.map(function (c) { return '<option' + (c === rm.chofer ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
+      h += '<section class="ch-card rm-sec rm-rech"><div class="rm-sec-cab"><h3>Rechazos <small>(' + rechs.length + ')</small></h3>' + (rm.chofer ? '' : '<span class="ch-sub">Tocá un chofer para ver solo lo suyo en todo el reporte.</span>') + '</div>' +
         (porCh.length ? '<div class="rm-tabla-w"><table class="rm-tabla rm-tabla-ch"><thead><tr><th>Chofer</th><th class="n">Clientes visitados</th><th class="n">Rechazos</th><th class="n">% rechazo</th></tr></thead><tbody>' +
-          porCh.filter(function (x) { return !rm.chofer || x.chofer === rm.chofer; }).map(function (x) {
+          porCh.map(function (x) {
             return '<tr data-ch="' + esc(x.chofer) + '" class="' + (x.chofer === rm.chofer ? 'sel' : '') + '"><td>' + esc(x.chofer) + '</td><td class="n">' + x.n + '</td><td class="n">' + x.rech + '</td><td class="n ' + (x.pct < OBJ.rech ? 'ok' : 'mal') + '">' + pct(x.pct) + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<p class="ch-vacio">No hay visitas cargadas en la app en estas fechas.</p>') +
         (rechs.length ? '<h4 class="rm-sub">Detalle de rechazos' + (rm.chofer ? ' de ' + esc(rm.chofer) : '') + '</h4><div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th>Hora</th><th>Camión</th><th>Cliente</th><th>Chofer</th><th>Motivo</th></tr></thead><tbody>' +
@@ -912,6 +925,7 @@
   function csvModulacion() {
     var R = filasModulacion(), filas = [], c = function (v) { v = String(v == null ? '' : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var fila = function (a) { filas.push(a.map(c).join(';')); };
+    fila(['REPORTE DE MODULACIÓN', rm.desde + ' al ' + rm.hasta, rm.chofer ? 'Chofer: ' + rm.chofer : 'Todos los choferes']); fila([]);
     fila(['VISITAS NO CONCRETADAS']); fila(['Origen', 'Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Chofer', 'Motivo', 'Comentario', 'Respuesta', 'Comentario respuesta', 'Respondió', 'Hora respuesta', 'Demora visita (min)', 'Demora prom. cliente (min)', 'Estado de entrega']);
     R.nc.forEach(function (n) { fila([n.origen === 'manual' ? 'Manual' : 'App', n.dia, hhmm(n.tLocal), n.pat, n.cod, nombreCli(n.cod, n.cliente), n.chofer || n.usuario || '', n.motivo, n.nota, respNC(n), n.respuesta, n.respondio, n.tResp ? hhmm(n.tResp) : '', +n.demora > 0 ? String(n.demora).replace('.', ',') : '', (function () { var d = demProm(n.cod), v = d.hist != null ? d.hist : d.man; return v == null ? '' : v.toFixed(1).replace('.', ','); })(), entregaNC(n)[0]]); });
     if (rm.conDesc) {
@@ -926,7 +940,7 @@
     rm.datos.dias.forEach(function (d) { (R.dem[d] || []).forEach(function (x) { fila([d, x.pat, x.cod, nombreCli(x.cod, x.nombre), EST_VIS[x.estado] || '', String(x.demora).replace('.', ',')]); }); });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob(['﻿' + filas.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'reporte-modulacion_' + rm.desde + '_' + rm.hasta + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    a.download = 'reporte-modulacion_' + rm.desde + '_' + rm.hasta + (rm.chofer ? '_' + rm.chofer.replace(/[^\w]+/g, '-') : '') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   }
 
   var api = {

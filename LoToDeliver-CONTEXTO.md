@@ -116,3 +116,4 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - Visitas no concretadas del reporte: columnas "Demora visita" (campo demora del registro; en las manuales se carga opcional) y "Demora prom. cliente" (historial de demoras/ y demoraManual/). También en el CSV.
 - Motivo nuevo de visita no concretada: "Sin dinero" (MOTIVOS_NC en la app y en la carga manual del reporte). v1.16.1.
 - Reporte de modulación: sección "Rechazos" con filtro por chofer (rm.chofer): tabla por chofer (visitados, rechazos, % vs objetivo 3,5%) y detalle de rechazos. Chofer = usuarios/{uid}.nombre de la visita. También en el CSV. v1.16.2.
+- El filtro por chofer del reporte ahora es global (junto a las fechas): filtra KPI, resumen por día, rechazos, no concretadas, descuentos, demoras y el CSV. Chofer: usuarios/{uid}.nombre (visitas, NC de app, descuentos); en NC manuales el texto cargado. v1.16.3.
