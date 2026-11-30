@@ -32,6 +32,7 @@
       st.perfil = p; st.error = '';
       escuchar();
       pintar();
+      if (rm.el && !rm.el.hidden) api.abrirModulacion(rm.el);
     }, function (e) { st.error = e.message; pintar(); });
   }
   function escuchar() {
@@ -47,12 +48,13 @@
     oyentes = [
       fb.escuchar('dias/' + DIA, function (v) {
         v = v || {};
-        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cg = cambio('gps', v.gps);
+        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), cg = cambio('gps', v.gps);
         st.diaOk = true;
-        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.gps = v.gps || {};
+        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.gps = v.gps || {};
         if (cn) { pintarBadge(); pintarNC(); }
         if (cv) { pintarBadge(); pintarRechazos(); }
         if (cc) { pintarBadge(); pintarComodatos(); }
+        if (cm) pintarKpis();
         if (cg) { if (api.alGps) api.alGps(); pintarCamiones(); }
         if (cv || cs || co || cn) avisarCambio();
       }, err),
@@ -92,6 +94,7 @@
         est[cod] = { prom: s.reduce(function (a, b) { return a + b; }, 0) / s.length, n: m.length };
       });
       st.demEst = est; st.demMan = r[1] || {}; demVer++;
+      if (rm.el && !rm.el.hidden && rm.datos && !rm.formNC) pintarModulacion();
       if (api.alCambiar) api.alCambiar();
     }, function () { /* sin permiso todavía: se usa la demora general */ });
   }
@@ -277,6 +280,7 @@
   }
   function pintarBadge() {
     revisarNuevos();
+    pintarKpis();
     var t = document.getElementById('tab-choferes');
     if (!t) return;
     var n = pendientes().length, m = pendientesNC().length, rq = pendientesRech().length, cq = pendientesCom().length;
@@ -370,6 +374,7 @@
       '<button type="button" class="ch-btn sec" id="ch-salir">Salir</button></div></div>' +
       '<p class="ch-link">Enlace de la app para los choferes: <a href="' + APP_URL + '" target="_blank" rel="noopener">' + APP_URL.replace('https://', '') + '</a> <button type="button" class="ch-mini" id="ch-copiar">Copiar</button></p>' +
       '<div class="ch-son-fila"><button type="button" class="ch-son" id="ch-son" aria-pressed="true"></button><button type="button" class="ch-son-prueba" id="ch-son-prueba">Probar</button></div>' +
+      '<div class="kpis" id="ch-kpis" aria-label="Indicadores del día"></div>' +
       '<section class="ch-card ch-ancho ch-nc-card" aria-label="Visitas no concretadas"><h3>Visitas no concretadas</h3><p class="ch-sub">El chofer no pudo concretar la visita. Intentá salvar la entrega (por ejemplo, llamando al cliente) y confirmale si vuelve a pasar.</p><div id="ch-nc"></div></section>' +
       '<div class="ch-grid"><div class="ch-col"><section class="ch-card ch-desc-card" aria-label="Pedidos de descuento"><h3>Pedidos de descuento</h3><div id="ch-desc"></div></section>' +
       '<section class="ch-card ch-rech-card" aria-label="Efectuar rechazos"><h3>Efectuar rechazos</h3><p class="ch-sub">Clientes que el chofer marcó como "No se entregó" en la app. Es solo para tu control: el chofer no ve esta sección.</p><div id="ch-rech"></div></section>' +
@@ -380,7 +385,7 @@
     document.getElementById('ch-fuente').onchange = function (e) { cfg.fuente = e.target.value; guardar(CLAVE, cfg); if (api.alCambiar) api.alCambiar(true); };
     document.getElementById('ch-salir').onclick = function () { cerrar(); fb.salir(); st.perfil = null; st.rutas = null; if (api.alCambiar) api.alCambiar(true); pintar(); };
     document.getElementById('ch-copiar').onclick = function () { try { navigator.clipboard.writeText(APP_URL); this.textContent = 'Copiado'; } catch (e) { /* sin portapapeles */ } };
-    pintarNC(); pintarDescuentos(); pintarRechazos(); pintarComodatos(); pintarCamiones(); pintarChoferes(); pintarSonido();
+    pintarKpis(); pintarNC(); pintarDescuentos(); pintarRechazos(); pintarComodatos(); pintarCamiones(); pintarChoferes(); pintarSonido();
     var bs = document.getElementById('ch-son'), bp = document.getElementById('ch-son-prueba');
     if (bs) bs.onclick = function () { sonidoOn = !sonidoOn; try { localStorage.setItem(CLAVE_SON, sonidoOn ? '1' : '0'); } catch (e) { /* sin almacenamiento */ } pintarSonido(); if (sonidoOn) ding(); };
     if (bp) bp.onclick = function () { var a = sonidoOn; sonidoOn = true; ding(); sonidoOn = a; };
@@ -658,6 +663,243 @@
     }).catch(function (er) { msg.textContent = er.message; }).then(function () { b.disabled = false; });
   }
 
+  // ---------- KPI de modulación ----------
+  // Objetivos: descuentos resueltos en menos de 3 min, re-visitas confirmadas ≥ 65 % de las visitas
+  // no concretadas y rechazo de clientes por debajo del 3,5 % de los clientes visitados.
+  var OBJ = { desc: 3 * 60e3, rev: 65, rech: 3.5 };
+  function finales(visitas) { var out = []; Object.keys(visitas || {}).forEach(function (pat) { Object.keys(visitas[pat] || {}).forEach(function (cod) { var v = visitas[pat][cod]; if (v && /^(entregado|parcial|modulado)$/.test(v.estado)) out.push(v); }); }); return out; }
+  function listaNcDe(nc) { var out = []; Object.keys(nc || {}).forEach(function (pat) { Object.keys(nc[pat] || {}).forEach(function (cod) { var n = Object.assign({}, nc[pat][cod]); n.pat = pat; n.cod = cod; out.push(n); }); }); return out; }
+  function tResolucion(d) { var t0 = +d.t || +d.tLocal || 0, t1 = +d.tResp || 0; return d.estado !== 'pendiente' && t0 && t1 >= t0 ? t1 - t0 : null; }
+  function calcKpis(descs, ncs, fins) {
+    var tiempos = descs.map(tResolucion).filter(function (x) { return x != null; });
+    var rev = ncs.filter(function (n) { return n.estado === 'revisita'; }).length;
+    var rech = fins.filter(function (v) { return v.estado === 'modulado'; }).length;
+    return {
+      desc: { n: tiempos.length, pend: descs.filter(function (d) { return d.estado === 'pendiente'; }).length, prom: tiempos.length ? tiempos.reduce(function (a, b) { return a + b; }, 0) / tiempos.length : null },
+      rev: { n: ncs.length, si: rev, pct: ncs.length ? rev * 100 / ncs.length : null },
+      rech: { n: fins.length, si: rech, pct: fins.length ? rech * 100 / fins.length : null },
+    };
+  }
+  function dur(ms) { if (ms == null) return '—'; var s = Math.round(ms / 1000), m = Math.floor(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : m + ' min ' + ('0' + s % 60).slice(-2) + ' s'; }
+  function pct(x) { return x == null ? '—' : x.toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' %'; }
+  function htmlKpis(k) {
+    function tarjeta(tit, val, ok, obj, det) {
+      return '<div class="kpi ' + (ok == null ? 'sd' : ok ? 'ok' : 'mal') + '"><span class="kpi-tit">' + tit + '</span><b class="kpi-val">' + val + '</b>' +
+        '<span class="kpi-obj">' + (ok == null ? 'Sin datos' : ok ? '✓ En objetivo' : '✗ Fuera de objetivo') + ' · ' + obj + '</span><span class="kpi-det">' + det + '</span></div>';
+    }
+    return tarjeta('Resolución de descuentos', dur(k.desc.prom), k.desc.prom == null ? null : k.desc.prom < OBJ.desc, 'objetivo &lt; 3 min',
+        'Promedio de ' + k.desc.n + (k.desc.n === 1 ? ' pedido respondido' : ' pedidos respondidos') + (k.desc.pend ? ' · ' + k.desc.pend + ' sin responder' : '')) +
+      tarjeta('Re-visitas confirmadas', pct(k.rev.pct), k.rev.pct == null ? null : k.rev.pct >= OBJ.rev, 'objetivo ≥ 65 %',
+        k.rev.si + ' de ' + k.rev.n + (k.rev.n === 1 ? ' visita no concretada' : ' visitas no concretadas')) +
+      tarjeta('Rechazo de clientes', pct(k.rech.pct), k.rech.pct == null ? null : k.rech.pct < OBJ.rech, 'objetivo &lt; 3,5 %',
+        k.rech.si + ' de ' + k.rech.n + ' clientes visitados (“No se entregó”)');
+  }
+  function pintarKpis() {
+    var el = document.getElementById('ch-kpis'); if (!el) return;
+    var descs = Object.keys(st.desc || {}).map(function (k) { return st.desc[k]; }).filter(function (d) { return d && (!d.dia || d.dia === DIA); });
+    el.innerHTML = htmlKpis(calcKpis(descs, listaNcDe(st.nc).concat(Object.keys(st.ncman || {}).map(function (k) { return st.ncman[k]; })), finales(st.visitas)));
+  }
+
+  // ---------- pestaña "Reporte de modulación" (histórico) ----------
+  var rm = { el: null, desde: '', hasta: '', conDesc: true, cache: {}, datos: null, cargando: false, error: '' };
+  function diaMas(d, n) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); }
+  function fechaCorta(d) { var p = d.split('-'); return ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'][new Date(d + 'T12:00:00').getDay()] + ' ' + p[2] + '/' + p[1]; }
+  function nombreCli(cod, alt) { return alt || (api.nombreDe && api.nombreDe(cod)) || ''; }
+  function cargarDia(d) {
+    var hoy = LTFirebase.dia();
+    if (rm.cache[d] && d < hoy) return Promise.resolve(rm.cache[d]);
+    return Promise.all([fb.get('dias/' + d + '/noconcretadas'), fb.get('dias/' + d + '/visitas'), fb.get('dias/' + d + '/ncmanual')]).then(function (r) {
+      rm.cache[d] = { nc: r[0] || {}, visitas: r[1] || {}, ncman: r[2] || {} };
+      return rm.cache[d];
+    });
+  }
+  function cargarModulacion() {
+    if (!rm.desde || !rm.hasta || rm.desde > rm.hasta) { rm.error = 'Revisá las fechas.'; pintarModulacion(); return; }
+    var dias = [], d = rm.desde;
+    while (d <= rm.hasta && dias.length < 62) { dias.push(d); d = diaMas(d, 1); }
+    rm.cargando = true; rm.error = ''; pintarModulacion();
+    var q = '&orderBy=' + encodeURIComponent('"dia"') + '&startAt=' + encodeURIComponent('"' + rm.desde + '"') + '&endAt=' + encodeURIComponent('"' + rm.hasta + '"');
+    // De a 4 días por vez, para no ocupar todas las conexiones con Firebase.
+    var porDia = {}, i = 0;
+    function lote() {
+      var tanda = dias.slice(i, i + 4); i += 4;
+      if (!tanda.length) return Promise.resolve();
+      return Promise.all(tanda.map(function (x) { return cargarDia(x).then(function (v) { porDia[x] = v; }); })).then(lote);
+    }
+    Promise.all([fb.get('descuentos', q), lote()]).then(function (r) {
+      var descs = Object.keys(r[0] || {}).map(function (k) { var x = Object.assign({ id: k }, r[0][k]); return x; }).filter(function (x) { return x.dia >= rm.desde && x.dia <= rm.hasta; });
+      rm.datos = { dias: dias, porDia: porDia, descs: descs, recortado: d <= rm.hasta };
+    }).catch(function (e) { rm.error = 'No se pudo leer el histórico: ' + e.message; }).then(function () { rm.cargando = false; pintarModulacion(); });
+  }
+  // Visitas no concretadas del día: las de la app y las cargadas a mano en este reporte
+  // (dias/{día}/ncmanual/{id}, origen "manual"), con el estado de entrega del pedido ese día.
+  function visitaDe(visitas, pat, cod) {
+    if (pat && visitas[pat] && visitas[pat][cod]) return visitas[pat][cod];
+    var r = null; Object.keys(visitas || {}).forEach(function (p) { if (!r && visitas[p] && visitas[p][cod]) r = visitas[p][cod]; });
+    return r;
+  }
+  function ncDelDia(x, d) {
+    var out = listaNcDe(x.nc).map(function (n) { n.origen = 'app'; return n; });
+    Object.keys(x.ncman || {}).forEach(function (id) { var n = Object.assign({}, x.ncman[id]); n.id = id; n.origen = 'manual'; out.push(n); });
+    out.forEach(function (n) { n.dia = d; var v = visitaDe(x.visitas || {}, n.pat, n.cod); n.visitado = !!v; n.entrega = v ? v.estado : ''; });
+    return out;
+  }
+  var EST_ENT = { entregado: ['Entregado', 'ok'], parcial: ['Entrega parcial', 'parc'], modulado: ['No se entregó', 'mal'] };
+  function minTxt(x) { return x == null || !isFinite(x) ? '—' : (+x).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' min'; }
+  // Demora promedio del cliente (historial del check-in; si el modulador la fijó a mano, también esa).
+  function demProm(cod) {
+    var e = st.demEst && st.demEst[cod], m = st.demMan && st.demMan[cod];
+    return { hist: e ? e.prom : null, n: e ? e.n : 0, man: m && +m.min >= 0 ? +m.min : null };
+  }
+  function demPromHtml(cod) {
+    var d = demProm(cod);
+    if (d.hist == null && d.man == null) return '—';
+    return (d.hist != null ? minTxt(d.hist) + ' <small>(' + d.n + (d.n === 1 ? ' visita' : ' visitas') + ')</small>' : '') + (d.man != null ? (d.hist != null ? '<br>' : '') + '<small>Manual: ' + minTxt(d.man) + '</small>' : '');
+  }
+  function entregaNC(n) { return EST_ENT[n.entrega] || ['Sin entregar', 'sd']; }
+  function filasModulacion() {
+    var D = rm.datos, nc = [], dem = {}, fins = [];
+    D.dias.forEach(function (d) {
+      var x = D.porDia[d] || { nc: {}, visitas: {} };
+      nc = nc.concat(ncDelDia(x, d));
+      fins = fins.concat(finales(x.visitas));
+      var lista = [];
+      Object.keys(x.visitas).forEach(function (pat) { Object.keys(x.visitas[pat] || {}).forEach(function (cod) { var v = x.visitas[pat][cod]; if (v && +v.demora > 0) lista.push({ pat: pat, cod: cod, demora: +v.demora, estado: v.estado }); }); });
+      listaNcDe(x.nc).forEach(function (n) { if (+n.demora > 0 && !(x.visitas[n.pat] && x.visitas[n.pat][n.cod])) lista.push({ pat: n.pat, cod: n.cod, demora: +n.demora, estado: 'no_concretada', nombre: n.cliente }); });
+      dem[d] = lista.sort(function (a, b) { return b.demora - a.demora; }).slice(0, 10);
+    });
+    nc.sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : (b.tLocal || 0) - (a.tLocal || 0); });
+    var descs = D.descs.slice().sort(function (a, b) { return (b.tLocal || 0) - (a.tLocal || 0); });
+    return { nc: nc, descs: descs, dem: dem, fins: fins };
+  }
+  var EST_VIS = { entregado: 'Entregado', parcial: 'Parcial', modulado: 'No se entregó', no_concretada: 'No concretada' };
+  function respNC(n) { return n.estado === 'revisita' ? 'Re-visita confirmada' : n.estado === 'norevisitar' ? 'No re-visitar' : n.visitado ? 'Sin respuesta (ya visitado)' : 'Sin respuesta'; }
+  function itemsDesc(d) { return (d.items && d.items.length ? d.items : d.sku ? [{ sku: d.sku, cantidad: d.cantidad }] : []).map(function (i) { return (i.sku || '') + (i.desc ? ' - ' + i.desc : '') + (i.cantidad != null ? ' (' + i.cantidad + ' bultos)' : ''); }).join(' · '); }
+  function pintarModulacion() {
+    var el = rm.el; if (!el || el.hidden) return;
+    if (!fb) { el.innerHTML = '<div class="ch-card"><p>Falta conectar la app con Firebase.</p></div>'; return; }
+    if (!fb.sesion() || !st.perfil) { el.innerHTML = '<div class="ch-card"><h2>Reporte de modulación</h2><p>Para ver el reporte, entrá primero con tu usuario en la pestaña <a href="#choferes">App choferes</a>.</p></div>'; return; }
+    var h = '<div class="rm-cab"><div><h2>Reporte de modulación</h2><p class="ch-sub">Histórico de visitas no concretadas, descuentos y demoras por cliente.</p></div>' +
+      '<form class="rm-filtros" id="rm-f"><label>Desde<input type="date" name="desde" value="' + rm.desde + '" required></label><label>Hasta<input type="date" name="hasta" value="' + rm.hasta + '" required></label>' +
+      '<span class="rm-rapidos"><button type="button" class="ch-mini" data-rr="0">Hoy</button><button type="button" class="ch-mini" data-rr="6">7 días</button><button type="button" class="ch-mini" data-rr="29">30 días</button></span>' +
+      '<label class="chk"><input type="checkbox" name="cd"' + (rm.conDesc ? ' checked' : '') + '> Ver descuentos</label>' +
+      '<button class="ch-btn" type="submit"' + (rm.cargando ? ' disabled' : '') + '>' + (rm.cargando ? 'Leyendo…' : 'Ver reporte') + '</button>' +
+      (rm.datos ? '<button type="button" class="ch-btn sec" id="rm-csv">Descargar Excel (CSV)</button>' : '') + '</form></div>' +
+      (rm.error ? '<p class="ch-error">' + esc(rm.error) + '</p>' : '');
+    if (rm.datos && !rm.cargando) {
+      var R = filasModulacion(), D = rm.datos;
+      h += (D.recortado ? '<p class="ch-sub">Se muestran los primeros 62 días del rango.</p>' : '') +
+        '<div class="kpis">' + htmlKpis(calcKpis(D.descs, R.nc, R.fins)) + '</div>';
+      // Resumen por día
+      h += '<section class="ch-card rm-sec"><h3>Resumen por día</h3><div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th class="n">Clientes visitados</th><th class="n">Rechazo</th><th class="n">No concretadas</th><th class="n">Re-visitas</th>' + (rm.conDesc ? '<th class="n">Descuentos</th><th class="n">Resolución prom.</th>' : '') + '</tr></thead><tbody>' +
+        D.dias.slice().reverse().map(function (d) {
+          var x = D.porDia[d] || { nc: {}, visitas: {} }, k = calcKpis(D.descs.filter(function (q) { return q.dia === d; }), ncDelDia(x, d), finales(x.visitas));
+          var cls = function (ok) { return ok == null ? '' : ok ? ' ok' : ' mal'; };
+          return '<tr><td>' + fechaCorta(d) + '</td><td class="n">' + k.rech.n + '</td><td class="n' + cls(k.rech.pct == null ? null : k.rech.pct < OBJ.rech) + '">' + pct(k.rech.pct) + '</td><td class="n">' + k.rev.n + '</td><td class="n' + cls(k.rev.pct == null ? null : k.rev.pct >= OBJ.rev) + '">' + pct(k.rev.pct) + '</td>' +
+            (rm.conDesc ? '<td class="n">' + (k.desc.n + k.desc.pend) + '</td><td class="n' + cls(k.desc.prom == null ? null : k.desc.prom < OBJ.desc) + '">' + dur(k.desc.prom) + '</td>' : '') + '</tr>';
+        }).join('') + '</tbody></table></div></section>';
+      // Visitas no concretadas
+      h += '<section class="ch-card rm-sec rm-nc"><div class="rm-sec-cab"><h3>Visitas no concretadas <small>(' + R.nc.length + ')</small></h3><button type="button" class="ch-btn sec" id="rm-nc-nueva" aria-expanded="' + !!rm.formNC + '">' + (rm.formNC ? 'Cerrar carga manual' : '+ Cargar visita no concretada') + '</button></div>' +
+        (rm.formNC ? formNcManual() : '') +
+        (R.nc.length ? '<div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Origen</th><th>Día</th><th>Hora</th><th>Camión</th><th>Cliente</th><th>Chofer</th><th>Motivo</th><th>Respuesta</th><th>Respondió</th><th class="n">Demora visita</th><th class="n">Demora prom. cliente</th><th>Estado de entrega</th><th></th></tr></thead><tbody>' +
+        R.nc.map(function (n) {
+          var en = entregaNC(n);
+          return '<tr><td><span class="rm-origen ' + n.origen + '">' + (n.origen === 'manual' ? 'Manual' : 'App') + '</span></td><td>' + fechaCorta(n.dia) + '</td><td>' + hhmm(n.tLocal) + '</td><td>' + esc(n.pat || '') + '</td><td><b>' + esc(n.cod) + '</b> ' + esc(nombreCli(n.cod, n.cliente)) + '</td><td>' + esc(n.chofer || n.usuario || '') + '</td>' +
+            '<td>' + esc(n.motivo || '') + (n.nota ? '<br><small>' + esc(n.nota) + '</small>' : '') + '</td><td><span class="rm-est ' + (n.estado === 'revisita' ? 'ok' : n.estado === 'norevisitar' ? 'mal' : 'sd') + '">' + respNC(n) + '</span>' + (n.respuesta ? '<br><small>' + esc(n.respuesta) + '</small>' : '') + '</td>' +
+            '<td>' + esc(n.respondio || '') + (n.tResp ? ' <small>' + hhmm(n.tResp) + '</small>' : '') + '</td>' +
+            '<td class="n' + (+n.demora >= 20 ? ' mal' : '') + '">' + minTxt(+n.demora > 0 ? +n.demora : null) + '</td><td class="n">' + demPromHtml(n.cod) + '</td>' +
+            '<td><span class="rm-est ' + en[1] + '">' + en[0] + '</span></td>' +
+            '<td>' + (n.origen === 'manual' ? '<button type="button" class="rm-borrar" data-nc-borrar="' + esc(n.dia + '/' + n.id) + '" title="Borrar esta línea manual" aria-label="Borrar la línea manual de ' + esc(n.cod) + '">✕</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<p class="ch-vacio">No hubo visitas no concretadas en estas fechas.</p>') + '</section>';
+      // Descuentos
+      if (rm.conDesc) h += '<section class="ch-card rm-sec rm-desc"><h3>Descuentos <small>(' + R.descs.length + ')</small></h3>' + (R.descs.length ? '<div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th>Hora</th><th>Camión</th><th>Cliente</th><th>Factura</th><th>Motivo</th><th>SKU</th><th>Estado</th><th class="n">Monto</th><th class="n">Resolución</th><th>Respondió</th></tr></thead><tbody>' +
+        R.descs.map(function (d) {
+          var tr = tResolucion(d);
+          return '<tr><td>' + fechaCorta(d.dia) + '</td><td>' + hhmm(d.tLocal) + '</td><td>' + esc(d.pat || '') + '</td><td><b>' + esc(d.cliente || '') + '</b> ' + esc(nombreCli(d.cliente, d.nombreCliente)) + '</td><td>' + esc(d.factura || '') + '</td><td>' + esc(d.motivo || '') + '</td><td><small>' + esc(itemsDesc(d)) + '</small></td>' +
+            '<td><span class="rm-est ' + (d.estado === 'aprobado' ? 'ok' : d.estado === 'rechazado' ? 'mal' : 'sd') + '">' + (d.estado === 'aprobado' ? 'Aprobado' : d.estado === 'rechazado' ? 'Rechazado' : 'Pendiente') + '</span></td>' +
+            '<td class="n">' + (d.monto != null ? plata(d.monto) : '—') + '</td><td class="n' + (tr == null ? '' : tr < OBJ.desc ? ' ok' : ' mal') + '">' + dur(tr) + '</td><td>' + esc(d.respondio || '') + '</td></tr>';
+        }).join('') + '</tbody></table></div><p class="ch-sub">Total aprobado: <b>' + plata(R.descs.filter(function (d) { return d.estado === 'aprobado'; }).reduce(function (a, d) { return a + (+d.monto || 0); }, 0)) + '</b></p>' : '<p class="ch-vacio">No hubo pedidos de descuento en estas fechas.</p>') + '</section>';
+      // Clientes con mayor demora por día
+      var conDem = D.dias.filter(function (d) { return R.dem[d] && R.dem[d].length; }).reverse();
+      h += '<section class="ch-card rm-sec"><h3>Clientes con mayor demora por día</h3><p class="ch-sub">Tiempo entre el check-in y el cierre de la visita en la app. Los 10 más largos de cada día.</p>' +
+        (conDem.length ? '<div class="rm-dem">' + conDem.map(function (d) {
+          return '<div class="rm-dia"><h4>' + fechaCorta(d) + '</h4><ol>' + R.dem[d].map(function (x) {
+            return '<li><span class="rm-cli"><b>' + esc(x.cod) + '</b> ' + esc(nombreCli(x.cod, x.nombre)) + '<small>' + esc(x.pat) + ' · ' + (EST_VIS[x.estado] || '') + '</small></span><b class="rm-min' + (x.demora >= 20 ? ' mal' : '') + '">' + x.demora.toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' min</b></li>';
+          }).join('') + '</ol></div>';
+        }).join('') + '</div>' : '<p class="ch-vacio">No hay demoras registradas (los choferes tienen que usar el check-in en la app).</p>') + '</section>';
+    } else if (rm.cargando) h += '<p class="ch-vacio">Leyendo el histórico…</p>';
+    el.innerHTML = h;
+    var f = document.getElementById('rm-f');
+    f.onsubmit = function (e) { e.preventDefault(); rm.desde = f.desde.value; rm.hasta = f.hasta.value; rm.conDesc = f.cd.checked; cargarModulacion(); };
+    f.cd.onchange = function () { rm.conDesc = f.cd.checked; pintarModulacion(); };
+    Array.prototype.forEach.call(f.querySelectorAll('[data-rr]'), function (b) {
+      b.onclick = function () { var hoy = LTFirebase.dia(); rm.hasta = hoy; rm.desde = diaMas(hoy, -+b.getAttribute('data-rr')); rm.conDesc = f.cd.checked; cargarModulacion(); };
+    });
+    var bc = document.getElementById('rm-csv'); if (bc) bc.onclick = csvModulacion;
+    var bn = document.getElementById('rm-nc-nueva'); if (bn) bn.onclick = function () { rm.formNC = !rm.formNC; pintarModulacion(); if (rm.formNC) { var c0 = document.querySelector('#rm-fnc [name=cod]'); if (c0) c0.focus(); } };
+    var fnc = document.getElementById('rm-fnc'); if (fnc) atarNcManual(fnc);
+    Array.prototype.forEach.call(el.querySelectorAll('[data-nc-borrar]'), function (b) {
+      b.onclick = function () {
+        if (!confirm('¿Borrar esta visita no concretada cargada a mano?')) return;
+        var p = b.getAttribute('data-nc-borrar').split('/'); b.disabled = true;
+        fb.del('dias/' + p[0] + '/ncmanual/' + p[1]).then(function () { delete rm.cache[p[0]]; cargarModulacion(); }, function (e) { alert('No se pudo borrar: ' + e.message); b.disabled = false; });
+      };
+    });
+  }
+  function formNcManual() {
+    var pats = {};
+    Object.keys(st.rutas || {}).forEach(function (p) { pats[p] = 1; });
+    if (rm.datos) rm.datos.dias.forEach(function (d) { var x = rm.datos.porDia[d] || {}; Object.keys(x.visitas || {}).concat(Object.keys(x.nc || {})).forEach(function (p) { pats[p] = 1; }); });
+    var hoy = LTFirebase.dia(), dia = rm.hasta && rm.hasta < hoy ? rm.hasta : hoy;
+    return '<form class="rm-fnc" id="rm-fnc"><p class="ch-sub">Para registrar una visita no concretada que no se cargó en la app (por ejemplo, avisada por teléfono). Queda con origen "Manual".</p><div class="rm-fnc-g">' +
+      '<label>Día<input type="date" name="dia" value="' + dia + '" max="' + hoy + '" required></label>' +
+      '<label>Hora<input type="time" name="hora"></label>' +
+      '<label>Camión<input name="pat" list="rm-pats" autocapitalize="characters" placeholder="AA123BB" required></label>' +
+      '<datalist id="rm-pats">' + Object.keys(pats).sort().map(function (p) { return '<option value="' + esc(p) + '">'; }).join('') + '</datalist>' +
+      '<label>Código cliente<input name="cod" inputmode="numeric" required></label>' +
+      '<label class="rm-ancho">Cliente<input name="nom" placeholder="Se completa con el código"></label>' +
+      '<label>Chofer<input name="chofer"></label>' +
+      '<label>Demora de la visita (min)<input name="demora" type="number" inputmode="decimal" min="0" step="any" placeholder="Opcional"></label>' +
+      '<label>Motivo<select name="motivo"><option>Cerrado</option><option>Camino intransitable</option><option>Otro</option></select></label>' +
+      '<label class="rm-ancho">Comentario<input name="nota" placeholder="Opcional"></label>' +
+      '<label>Respuesta<select name="estado"><option value="revisita">Re-visita confirmada</option><option value="norevisitar">No re-visitar</option><option value="pendiente">Sin respuesta</option></select></label>' +
+      '<label class="rm-ancho">Comentario de la respuesta<input name="resp" placeholder="Opcional"></label>' +
+      '</div><p class="ch-error" id="rm-fnc-err"></p><div class="rm-fnc-acc"><button class="ch-btn" type="submit">Guardar línea</button><button type="button" class="ch-btn gris" id="rm-fnc-cancelar">Cancelar</button></div></form>';
+  }
+  function atarNcManual(f) {
+    f.cod.oninput = function () { var n = nombreCli(f.cod.value.trim()); if (!n && st.rutas) Object.keys(st.rutas).forEach(function (p) { var c = st.rutas[p].clientes && st.rutas[p].clientes[f.cod.value.trim()]; if (c && !n) { n = c.nombre; if (!f.pat.value) f.pat.value = p; } }); if (n) f.nom.value = n; };
+    document.getElementById('rm-fnc-cancelar').onclick = function () { rm.formNC = false; pintarModulacion(); };
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var err = document.getElementById('rm-fnc-err'), cod = f.cod.value.trim(), pat = f.pat.value.trim().toUpperCase().replace(/\s+/g, ''), dia = f.dia.value;
+      if (f.motivo.value === 'Otro' && !f.nota.value.trim()) { err.textContent = 'Con motivo "Otro", contá el motivo en el comentario.'; f.nota.focus(); return; }
+      var t = f.hora.value ? new Date(dia + 'T' + f.hora.value + ':00').getTime() : null, quien = st.perfil.nombre || fb.sesion().usuario;
+      var rec = { origen: 'manual', pat: pat, cod: cod, cliente: f.nom.value.trim() || nombreCli(cod) || null, chofer: f.chofer.value.trim() || null, demora: +f.demora.value > 0 ? Math.round(+f.demora.value * 10) / 10 : null, motivo: f.motivo.value, nota: f.nota.value.trim() || null,
+        estado: f.estado.value, respuesta: f.resp.value.trim() || null, respondio: f.estado.value === 'pendiente' ? null : quien, tResp: null, tLocal: t, cargadoPor: quien, uid: fb.sesion().uid, tCarga: fb.AHORA };
+      var b = f.querySelector('[type=submit]'); b.disabled = true; err.textContent = '';
+      fb.post('dias/' + dia + '/ncmanual', rec).then(function () {
+        delete rm.cache[dia]; rm.formNC = false;
+        if (dia < rm.desde) rm.desde = dia; if (dia > rm.hasta) rm.hasta = dia;
+        cargarModulacion();
+      }, function (e2) { err.textContent = 'No se pudo guardar: ' + e2.message + (/permiso|denied/i.test(e2.message) ? ' (¿publicaste las reglas nuevas de Firebase?)' : ''); b.disabled = false; });
+    };
+  }
+  function csvModulacion() {
+    var R = filasModulacion(), filas = [], c = function (v) { v = String(v == null ? '' : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var fila = function (a) { filas.push(a.map(c).join(';')); };
+    fila(['VISITAS NO CONCRETADAS']); fila(['Origen', 'Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Chofer', 'Motivo', 'Comentario', 'Respuesta', 'Comentario respuesta', 'Respondió', 'Hora respuesta', 'Demora visita (min)', 'Demora prom. cliente (min)', 'Estado de entrega']);
+    R.nc.forEach(function (n) { fila([n.origen === 'manual' ? 'Manual' : 'App', n.dia, hhmm(n.tLocal), n.pat, n.cod, nombreCli(n.cod, n.cliente), n.chofer || n.usuario || '', n.motivo, n.nota, respNC(n), n.respuesta, n.respondio, n.tResp ? hhmm(n.tResp) : '', +n.demora > 0 ? String(n.demora).replace('.', ',') : '', (function () { var d = demProm(n.cod), v = d.hist != null ? d.hist : d.man; return v == null ? '' : v.toFixed(1).replace('.', ','); })(), entregaNC(n)[0]]); });
+    if (rm.conDesc) {
+      fila([]); fila(['DESCUENTOS']); fila(['Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Factura', 'Motivo', 'SKU', 'Estado', 'Monto', 'Resolución (min)', 'Respondió', 'Respuesta']);
+      R.descs.forEach(function (d) { var tr = tResolucion(d); fila([d.dia, hhmm(d.tLocal), d.pat, d.cliente, nombreCli(d.cliente, d.nombreCliente), d.factura, d.motivo, itemsDesc(d), d.estado, d.monto != null ? String(d.monto).replace('.', ',') : '', tr == null ? '' : (tr / 6e4).toFixed(1).replace('.', ','), d.respondio, d.respuesta]); });
+    }
+    fila([]); fila(['CLIENTES CON MAYOR DEMORA POR DÍA']); fila(['Día', 'Camión', 'Código', 'Cliente', 'Estado', 'Demora (min)']);
+    rm.datos.dias.forEach(function (d) { (R.dem[d] || []).forEach(function (x) { fila([d, x.pat, x.cod, nombreCli(x.cod, x.nombre), EST_VIS[x.estado] || '', String(x.demora).replace('.', ',')]); }); });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + filas.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'reporte-modulacion_' + rm.desde + '_' + rm.hasta + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  }
+
   var api = {
     configurado: !!fb,
     activo: function () { return !!(fb && fb.sesion() && st.perfil && cfg.fuente === 'app'); },
@@ -679,6 +921,12 @@
     },
     dia: function () { return DIA; },
     pendientes: function () { return pendientes().length; },
+    // Pestaña "Reporte de modulación".
+    abrirModulacion: function (el) {
+      rm.el = el;
+      if (!rm.desde) { var hoy = LTFirebase.dia(); rm.hasta = hoy; rm.desde = diaMas(hoy, -6); }
+      if (!rm.datos && !rm.cargando && fb && fb.sesion() && st.perfil) cargarModulacion(); else pintarModulacion();
+    },
     pendientesNC: function () { return pendientesNC().length; },
     // Demora estimada de un cliente: { min, fuente: 'manual' | 'historial', n } o null (usar la general).
     demoraCliente: function (cod) {

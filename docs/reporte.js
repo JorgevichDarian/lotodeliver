@@ -107,6 +107,8 @@
       pintar();
     };
     LTChoferes.alGps = function () { if (window.LTMapa) LTMapa.refrescarGps(); };
+    // Nombre del cliente según la base de clientes (para el reporte de modulación).
+    LTChoferes.nombreDe = function (cod) { var v = vt && vt.mapa && vt.mapa[cod]; return (v && v.nombre) || ''; };
   }
 
   function actualizar(tipo) {
@@ -1521,24 +1523,26 @@
   $('cs-lista').addEventListener('click', function (e) { var b = e.target.closest('[data-cs]'); if (b) { $('cs-lista').innerHTML = ''; csMostrar(b.getAttribute('data-cs')); } });
 
   function mostrarVista() {
-    var v = location.hash === '#consultas' ? 'consultas' : location.hash === '#guia' ? 'guia' : location.hash === '#historico' ? 'historico' : location.hash === '#mapa' ? 'mapa' : location.hash === '#choferes' ? 'choferes' : 'tablero';
+    var v = location.hash === '#modulacion' ? 'modulacion' : location.hash === '#consultas' ? 'consultas' : location.hash === '#guia' ? 'guia' : location.hash === '#historico' ? 'historico' : location.hash === '#mapa' ? 'mapa' : location.hash === '#choferes' ? 'choferes' : 'tablero';
     $('main').hidden = v !== 'tablero';
     $('guia').hidden = v !== 'guia';
     $('historico').hidden = v !== 'historico';
     $('mapa').hidden = v !== 'mapa';
     $('choferes').hidden = v !== 'choferes';
     $('consultas').hidden = v !== 'consultas';
+    $('modulacion').hidden = v !== 'modulacion';
     document.body.classList.toggle('ver-guia', v !== 'tablero');
     document.body.classList.toggle('ver-mapa', v === 'mapa');
     document.body.classList.toggle('ver-consultas', v === 'consultas');
     if (v === 'consultas') { csBuscar(); setTimeout(function () { $('cs-q').focus(); }, 50); }
-    ['tablero', 'mapa', 'choferes', 'historico', 'consultas', 'guia'].forEach(function (k) {
+    ['tablero', 'mapa', 'choferes', 'historico', 'consultas', 'modulacion', 'guia'].forEach(function (k) {
       $('tab-' + k).classList.toggle('act', v === k);
       $('tab-' + k).setAttribute('aria-selected', String(v === k));
     });
     if (v === 'historico') abrirHistorico();
     if (window.LTMapa) window.LTMapa.visible(v === 'mapa');
     if (v === 'choferes' && window.LTChoferes) LTChoferes.abrir($('choferes'));
+    if (v === 'modulacion' && window.LTChoferes && LTChoferes.abrirModulacion) LTChoferes.abrirModulacion($('modulacion'));
   }
   window.addEventListener('hashchange', function () { mostrarVista(); window.scrollTo(0, 0); });
   mostrarVista();
