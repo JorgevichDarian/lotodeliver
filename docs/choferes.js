@@ -758,11 +758,12 @@
   }
   function entregaNC(n) { return EST_ENT[n.entrega] || ['Sin entregar', 'sd']; }
   function filasModulacion() {
-    var D = rm.datos, nc = [], dem = {}, fins = [];
+    var D = rm.datos, nc = [], dem = {}, fins = [], vis = [];
     D.dias.forEach(function (d) {
       var x = D.porDia[d] || { nc: {}, visitas: {} };
       nc = nc.concat(ncDelDia(x, d));
       fins = fins.concat(finales(x.visitas));
+      Object.keys(x.visitas).forEach(function (pat) { Object.keys(x.visitas[pat] || {}).forEach(function (cod) { var v = x.visitas[pat][cod]; if (v && /^(entregado|parcial|modulado)$/.test(v.estado)) vis.push({ dia: d, pat: pat, cod: cod, estado: v.estado, motivo: v.motivo, nota: v.nota, tLocal: v.tLocal, chofer: choferDe(v, pat) }); }); });
       var lista = [];
       Object.keys(x.visitas).forEach(function (pat) { Object.keys(x.visitas[pat] || {}).forEach(function (cod) { var v = x.visitas[pat][cod]; if (v && +v.demora > 0) lista.push({ pat: pat, cod: cod, demora: +v.demora, estado: v.estado }); }); });
       listaNcDe(x.nc).forEach(function (n) { if (+n.demora > 0 && !(x.visitas[n.pat] && x.visitas[n.pat][n.cod])) lista.push({ pat: n.pat, cod: n.cod, demora: +n.demora, estado: 'no_concretada', nombre: n.cliente }); });
@@ -770,7 +771,16 @@
     });
     nc.sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : (b.tLocal || 0) - (a.tLocal || 0); });
     var descs = D.descs.slice().sort(function (a, b) { return (b.tLocal || 0) - (a.tLocal || 0); });
-    return { nc: nc, descs: descs, dem: dem, fins: fins };
+    vis.sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : (b.tLocal || 0) - (a.tLocal || 0); });
+    return { nc: nc, descs: descs, dem: dem, fins: fins, vis: vis };
+  }
+  // Nombre del chofer que cargó la visita (usuario de la app → nombre del alta de usuarios).
+  function choferDe(v, pat) { var u = st.usuarios && v.uid && st.usuarios[v.uid]; return (u && (u.nombre || u.usuario)) || v.usuario || ('Camión ' + pat); }
+  // Rechazos por chofer: [{ chofer, n, rech, pct }] ordenado por % de rechazo.
+  function rechPorChofer(vis) {
+    var m = {};
+    vis.forEach(function (v) { var k = m[v.chofer] || (m[v.chofer] = { chofer: v.chofer, n: 0, rech: 0 }); k.n++; if (v.estado === 'modulado') k.rech++; });
+    return Object.keys(m).map(function (k) { var x = m[k]; x.pct = x.n ? x.rech * 100 / x.n : 0; return x; }).sort(function (a, b) { return b.pct - a.pct || b.rech - a.rech || a.chofer.localeCompare(b.chofer); });
   }
   var EST_VIS = { entregado: 'Entregado', parcial: 'Parcial', modulado: 'No se entregó', no_concretada: 'No concretada' };
   function respNC(n) { return n.estado === 'revisita' ? 'Re-visita confirmada' : n.estado === 'norevisitar' ? 'No re-visitar' : n.visitado ? 'Sin respuesta (ya visitado)' : 'Sin respuesta'; }
@@ -798,6 +808,19 @@
           return '<tr><td>' + fechaCorta(d) + '</td><td class="n">' + k.rech.n + '</td><td class="n' + cls(k.rech.pct == null ? null : k.rech.pct < OBJ.rech) + '">' + pct(k.rech.pct) + '</td><td class="n">' + k.rev.n + '</td><td class="n' + cls(k.rev.pct == null ? null : k.rev.pct >= OBJ.rev) + '">' + pct(k.rev.pct) + '</td>' +
             (rm.conDesc ? '<td class="n">' + (k.desc.n + k.desc.pend) + '</td><td class="n' + cls(k.desc.prom == null ? null : k.desc.prom < OBJ.desc) + '">' + dur(k.desc.prom) + '</td>' : '') + '</tr>';
         }).join('') + '</tbody></table></div></section>';
+      // Rechazos (con filtro por chofer)
+      var porCh = rechPorChofer(R.vis), choferes = porCh.map(function (x) { return x.chofer; }).sort(function (a, b) { return a.localeCompare(b); });
+      if (rm.chofer && choferes.indexOf(rm.chofer) < 0) rm.chofer = '';
+      var rechs = R.vis.filter(function (v) { return v.estado === 'modulado' && (!rm.chofer || v.chofer === rm.chofer); });
+      h += '<section class="ch-card rm-sec rm-rech"><div class="rm-sec-cab"><h3>Rechazos <small>(' + rechs.length + ')</small></h3>' +
+        '<label class="rm-filtro-ch">Chofer <select id="rm-chofer"><option value="">Todos los choferes</option>' + choferes.map(function (c) { return '<option' + (c === rm.chofer ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></label></div>' +
+        (porCh.length ? '<div class="rm-tabla-w"><table class="rm-tabla rm-tabla-ch"><thead><tr><th>Chofer</th><th class="n">Clientes visitados</th><th class="n">Rechazos</th><th class="n">% rechazo</th></tr></thead><tbody>' +
+          porCh.filter(function (x) { return !rm.chofer || x.chofer === rm.chofer; }).map(function (x) {
+            return '<tr data-ch="' + esc(x.chofer) + '" class="' + (x.chofer === rm.chofer ? 'sel' : '') + '"><td>' + esc(x.chofer) + '</td><td class="n">' + x.n + '</td><td class="n">' + x.rech + '</td><td class="n ' + (x.pct < OBJ.rech ? 'ok' : 'mal') + '">' + pct(x.pct) + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<p class="ch-vacio">No hay visitas cargadas en la app en estas fechas.</p>') +
+        (rechs.length ? '<h4 class="rm-sub">Detalle de rechazos' + (rm.chofer ? ' de ' + esc(rm.chofer) : '') + '</h4><div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th>Hora</th><th>Camión</th><th>Cliente</th><th>Chofer</th><th>Motivo</th></tr></thead><tbody>' +
+          rechs.map(function (v) { return '<tr><td>' + fechaCorta(v.dia) + '</td><td>' + hhmm(v.tLocal) + '</td><td>' + esc(v.pat) + '</td><td><b>' + esc(v.cod) + '</b> ' + esc(nombreCli(v.cod)) + '</td><td>' + esc(v.chofer) + '</td><td>' + esc(v.motivo || '') + (v.nota ? '<br><small>' + esc(v.nota) + '</small>' : '') + '</td></tr>'; }).join('') +
+          '</tbody></table></div>' : (porCh.length ? '<p class="ch-vacio">Sin rechazos' + (rm.chofer ? ' de ' + esc(rm.chofer) : '') + ' en estas fechas.</p>' : '')) + '</section>';
       // Visitas no concretadas
       h += '<section class="ch-card rm-sec rm-nc"><div class="rm-sec-cab"><h3>Visitas no concretadas <small>(' + R.nc.length + ')</small></h3><button type="button" class="ch-btn sec" id="rm-nc-nueva" aria-expanded="' + !!rm.formNC + '">' + (rm.formNC ? 'Cerrar carga manual' : '+ Cargar visita no concretada') + '</button></div>' +
         (rm.formNC ? formNcManual() : '') +
@@ -836,6 +859,8 @@
       b.onclick = function () { var hoy = LTFirebase.dia(); rm.hasta = hoy; rm.desde = diaMas(hoy, -+b.getAttribute('data-rr')); rm.conDesc = f.cd.checked; cargarModulacion(); };
     });
     var bc = document.getElementById('rm-csv'); if (bc) bc.onclick = csvModulacion;
+    var sch = document.getElementById('rm-chofer'); if (sch) sch.onchange = function () { rm.chofer = sch.value; pintarModulacion(); var s2 = document.getElementById('rm-chofer'); if (s2) s2.focus(); };
+    Array.prototype.forEach.call(el.querySelectorAll('.rm-tabla-ch tr[data-ch]'), function (tr) { tr.onclick = function () { rm.chofer = rm.chofer === tr.getAttribute('data-ch') ? '' : tr.getAttribute('data-ch'); pintarModulacion(); }; });
     var bn = document.getElementById('rm-nc-nueva'); if (bn) bn.onclick = function () { rm.formNC = !rm.formNC; pintarModulacion(); if (rm.formNC) { var c0 = document.querySelector('#rm-fnc [name=cod]'); if (c0) c0.focus(); } };
     var fnc = document.getElementById('rm-fnc'); if (fnc) atarNcManual(fnc);
     Array.prototype.forEach.call(el.querySelectorAll('[data-nc-borrar]'), function (b) {
@@ -893,6 +918,10 @@
       fila([]); fila(['DESCUENTOS']); fila(['Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Factura', 'Motivo', 'SKU', 'Estado', 'Monto', 'Resolución (min)', 'Respondió', 'Respuesta']);
       R.descs.forEach(function (d) { var tr = tResolucion(d); fila([d.dia, hhmm(d.tLocal), d.pat, d.cliente, nombreCli(d.cliente, d.nombreCliente), d.factura, d.motivo, itemsDesc(d), d.estado, d.monto != null ? String(d.monto).replace('.', ',') : '', tr == null ? '' : (tr / 6e4).toFixed(1).replace('.', ','), d.respondio, d.respuesta]); });
     }
+    fila([]); fila(['RECHAZOS POR CHOFER' + (rm.chofer ? ' (' + rm.chofer + ')' : '')]); fila(['Chofer', 'Clientes visitados', 'Rechazos', '% rechazo']);
+    rechPorChofer(R.vis).filter(function (x) { return !rm.chofer || x.chofer === rm.chofer; }).forEach(function (x) { fila([x.chofer, x.n, x.rech, x.pct.toFixed(1).replace('.', ',')]); });
+    fila([]); fila(['Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Chofer', 'Motivo', 'Detalle']);
+    R.vis.filter(function (v) { return v.estado === 'modulado' && (!rm.chofer || v.chofer === rm.chofer); }).forEach(function (v) { fila([v.dia, hhmm(v.tLocal), v.pat, v.cod, nombreCli(v.cod), v.chofer, v.motivo, v.nota]); });
     fila([]); fila(['CLIENTES CON MAYOR DEMORA POR DÍA']); fila(['Día', 'Camión', 'Código', 'Cliente', 'Estado', 'Demora (min)']);
     rm.datos.dias.forEach(function (d) { (R.dem[d] || []).forEach(function (x) { fila([d, x.pat, x.cod, nombreCli(x.cod, x.nombre), EST_VIS[x.estado] || '', String(x.demora).replace('.', ',')]); }); });
     var a = document.createElement('a');

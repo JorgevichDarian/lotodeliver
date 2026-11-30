@@ -704,3 +704,10 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .rm-fnc-g input,.rm-fnc-g select{font:inherit;font-weight:400;padding:6px 8px;border:1px solid var(--linea);border-radius:6px;min-height:36px;background:#fff}
 .rm-fnc-acc{display:flex;gap:8px}
 @media (max-width:900px){.rm-fnc-g{grid-template-columns:1fr 1fr}}
+.rm-rech{border-top:3px solid var(--rojo)}
+.rm-filtro-ch{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--tinta2)}
+.rm-filtro-ch select{font:inherit;font-weight:400;padding:6px 8px;border:1px solid var(--linea);border-radius:6px;min-height:36px;min-width:220px;background:#fff}
+.rm-tabla-ch tr[data-ch]{cursor:pointer}
+.rm-tabla-ch tr[data-ch]:hover td{background:var(--asfalto)}
+.rm-tabla-ch tr.sel td{background:#FFF4E8}
+.rm-sub{margin:16px 0 6px;font-size:15px}
