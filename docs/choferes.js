@@ -785,6 +785,14 @@
     nc.sort(orden); vis.sort(orden); descs.sort(orden);
     return { nc: nc, descs: descs, dem: porDia, fins: vis, vis: vis, choferes: choferes };
   }
+  function ventanaCli(cod) { return (api.ventanaDe && api.ventanaDe(cod)) || '—'; }
+  // true si la visita fue fuera de la ventana del cliente (solo si la ventana tiene horarios).
+  function fueraVentana(n) {
+    if (!n.tLocal) return false;
+    var w = ventanaCli(n.cod), t = new Date(n.tLocal), m = t.getHours() * 60 + t.getMinutes(), rangos = [];
+    w.replace(/(\d{1,2}):(\d{2}) a (\d{1,2}):(\d{2})/g, function (_, a, b, c, d) { rangos.push([+a * 60 + +b, +c * 60 + +d]); });
+    return rangos.length > 0 && !rangos.some(function (r) { return m >= r[0] && m <= r[1]; });
+  }
   function nomUid(uid) { var u = st.usuarios && uid && st.usuarios[uid]; return u ? u.nombre || u.usuario : ''; }
   function choferNc(n) { return nomUid(n.uid) && n.origen !== 'manual' ? nomUid(n.uid) : n.chofer || n.usuario || (n.pat ? 'Camión ' + n.pat : ''); }
   function choferDesc(d) { return nomUid(d.uid) || d.nombre || d.usuario || (d.pat ? 'Camión ' + d.pat : ''); }
@@ -837,10 +845,10 @@
       // Visitas no concretadas
       h += '<section class="ch-card rm-sec rm-nc"><div class="rm-sec-cab"><h3>Visitas no concretadas <small>(' + R.nc.length + ')</small></h3><button type="button" class="ch-btn sec" id="rm-nc-nueva" aria-expanded="' + !!rm.formNC + '">' + (rm.formNC ? 'Cerrar carga manual' : '+ Cargar visita no concretada') + '</button></div>' +
         (rm.formNC ? formNcManual() : '') +
-        (R.nc.length ? '<div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Origen</th><th>Día</th><th>Hora</th><th>Camión</th><th>Cliente</th><th>Chofer</th><th>Motivo</th><th>Respuesta</th><th>Respondió</th><th class="n">Demora visita</th><th class="n">Demora prom. cliente</th><th>Estado de entrega</th><th></th></tr></thead><tbody>' +
+        (R.nc.length ? '<div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Origen</th><th>Día</th><th>Hora</th><th>Ventana</th><th>Camión</th><th>Cliente</th><th>Chofer</th><th>Motivo</th><th>Respuesta</th><th>Respondió</th><th class="n">Demora visita</th><th class="n">Demora prom. cliente</th><th>Estado de entrega</th><th></th></tr></thead><tbody>' +
         R.nc.map(function (n) {
           var en = entregaNC(n);
-          return '<tr><td><span class="rm-origen ' + n.origen + '">' + (n.origen === 'manual' ? 'Manual' : 'App') + '</span></td><td>' + fechaCorta(n.dia) + '</td><td>' + hhmm(n.tLocal) + '</td><td>' + esc(n.pat || '') + '</td><td><b>' + esc(n.cod) + '</b> ' + esc(nombreCli(n.cod, n.cliente)) + '</td><td>' + esc(n.chofer || n.usuario || '') + '</td>' +
+          return '<tr><td><span class="rm-origen ' + n.origen + '">' + (n.origen === 'manual' ? 'Manual' : 'App') + '</span></td><td>' + fechaCorta(n.dia) + '</td><td>' + hhmm(n.tLocal) + '</td><td class="rm-vent' + (fueraVentana(n) ? ' fuera' : '') + '"' + (fueraVentana(n) ? ' title="Visita fuera de la ventana del cliente"' : '') + '>' + esc(ventanaCli(n.cod)).replace(/; /g, '<br>') + '</td><td>' + esc(n.pat || '') + '</td><td><b>' + esc(n.cod) + '</b> ' + esc(nombreCli(n.cod, n.cliente)) + '</td><td>' + esc(n.chofer || n.usuario || '') + '</td>' +
             '<td>' + esc(n.motivo || '') + (n.nota ? '<br><small>' + esc(n.nota) + '</small>' : '') + '</td><td><span class="rm-est ' + (n.estado === 'revisita' ? 'ok' : n.estado === 'norevisitar' ? 'mal' : 'sd') + '">' + respNC(n) + '</span>' + (n.respuesta ? '<br><small>' + esc(n.respuesta) + '</small>' : '') + '</td>' +
             '<td>' + esc(n.respondio || '') + (n.tResp ? ' <small>' + hhmm(n.tResp) + '</small>' : '') + '</td>' +
             '<td class="n' + (+n.demora >= 20 ? ' mal' : '') + '">' + minTxt(+n.demora > 0 ? +n.demora : null) + '</td><td class="n">' + demPromHtml(n.cod) + '</td>' +
@@ -926,8 +934,8 @@
     var R = filasModulacion(), filas = [], c = function (v) { v = String(v == null ? '' : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var fila = function (a) { filas.push(a.map(c).join(';')); };
     fila(['REPORTE DE MODULACIÓN', rm.desde + ' al ' + rm.hasta, rm.chofer ? 'Chofer: ' + rm.chofer : 'Todos los choferes']); fila([]);
-    fila(['VISITAS NO CONCRETADAS']); fila(['Origen', 'Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Chofer', 'Motivo', 'Comentario', 'Respuesta', 'Comentario respuesta', 'Respondió', 'Hora respuesta', 'Demora visita (min)', 'Demora prom. cliente (min)', 'Estado de entrega']);
-    R.nc.forEach(function (n) { fila([n.origen === 'manual' ? 'Manual' : 'App', n.dia, hhmm(n.tLocal), n.pat, n.cod, nombreCli(n.cod, n.cliente), n.chofer || n.usuario || '', n.motivo, n.nota, respNC(n), n.respuesta, n.respondio, n.tResp ? hhmm(n.tResp) : '', +n.demora > 0 ? String(n.demora).replace('.', ',') : '', (function () { var d = demProm(n.cod), v = d.hist != null ? d.hist : d.man; return v == null ? '' : v.toFixed(1).replace('.', ','); })(), entregaNC(n)[0]]); });
+    fila(['VISITAS NO CONCRETADAS']); fila(['Origen', 'Día', 'Hora', 'Ventana', 'Camión', 'Código', 'Cliente', 'Chofer', 'Motivo', 'Comentario', 'Respuesta', 'Comentario respuesta', 'Respondió', 'Hora respuesta', 'Demora visita (min)', 'Demora prom. cliente (min)', 'Estado de entrega']);
+    R.nc.forEach(function (n) { fila([n.origen === 'manual' ? 'Manual' : 'App', n.dia, hhmm(n.tLocal), ventanaCli(n.cod).replace('—', ''), n.pat, n.cod, nombreCli(n.cod, n.cliente), n.chofer || n.usuario || '', n.motivo, n.nota, respNC(n), n.respuesta, n.respondio, n.tResp ? hhmm(n.tResp) : '', +n.demora > 0 ? String(n.demora).replace('.', ',') : '', (function () { var d = demProm(n.cod), v = d.hist != null ? d.hist : d.man; return v == null ? '' : v.toFixed(1).replace('.', ','); })(), entregaNC(n)[0]]); });
     if (rm.conDesc) {
       fila([]); fila(['DESCUENTOS']); fila(['Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Factura', 'Motivo', 'SKU', 'Estado', 'Monto', 'Resolución (min)', 'Respondió', 'Respuesta']);
       R.descs.forEach(function (d) { var tr = tResolucion(d); fila([d.dia, hhmm(d.tLocal), d.pat, d.cliente, nombreCli(d.cliente, d.nombreCliente), d.factura, d.motivo, itemsDesc(d), d.estado, d.monto != null ? String(d.monto).replace('.', ',') : '', tr == null ? '' : (tr / 6e4).toFixed(1).replace('.', ','), d.respondio, d.respuesta]); });

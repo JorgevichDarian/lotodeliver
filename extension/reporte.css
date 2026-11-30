@@ -713,3 +713,5 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .rm-sub{margin:16px 0 6px;font-size:15px}
 .rm-filtros select{font:inherit;font-weight:400;padding:6px 8px;border:1px solid var(--linea);border-radius:6px;min-height:36px;min-width:200px;background:#fff}
 .rm-filtros select.activo{border-color:var(--naranja);background:#FFF4E8;font-weight:600}
+.rm-tabla td.rm-vent{white-space:nowrap;font-variant-numeric:tabular-nums}
+.rm-tabla td.rm-vent.fuera{color:#9B1C1C;font-weight:700}

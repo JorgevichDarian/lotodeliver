@@ -109,6 +109,8 @@
     LTChoferes.alGps = function () { if (window.LTMapa) LTMapa.refrescarGps(); };
     // Nombre del cliente según la base de clientes (para el reporte de modulación).
     LTChoferes.nombreDe = function (cod) { var v = vt && vt.mapa && vt.mapa[cod]; return (v && v.nombre) || ''; };
+    // Ventana horaria del cliente según la base de clientes ('' si no tiene).
+    LTChoferes.ventanaDe = function (cod) { var v = vt && vt.mapa && vt.mapa[cod]; return v && v.f && v.f.length ? textoVentana(v.f) : v && v.nota ? v.nota : ''; };
   }
 
   function actualizar(tipo) {
