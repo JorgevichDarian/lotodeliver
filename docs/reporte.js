@@ -390,7 +390,7 @@
     if (c.est === 'parcial') return '<span class="pill p-re">' + (dev ? 'Devolución parcial' : 'Rechazo parcial') + '</span>';
     if (c.est === 'entregado') return '<span class="pill p-ok">Entregado</span>';
     if (c.nc) return '<span class="pill p-nc" title="' + esc('Visita no concretada: ' + c.nc.motivo + (c.nc.nota ? ' (' + c.nc.nota + ')' : '') + ' a las ' + hhmm(c.nc.t)) + '">' +
-      (c.nc.estado === 'revisita' ? 'Re-visita confirmada' : c.nc.estado === 'norevisitar' ? 'No re-visitar' : 'No concretada') + '</span><span class="motivo">' + esc(c.nc.motivo) + (c.nc.nota ? ': ' + esc(c.nc.nota) : '') + '</span>';
+      (c.nc.estado === 'revisita' ? 'Re-visita confirmada' : c.nc.estado === 'norevisitar' ? 'No re-visitar' : c.nc.estado === 'gestion' ? 'No concretada · en gestión' : 'No concretada') + '</span><span class="motivo">' + esc(c.nc.motivo) + (c.nc.nota ? ': ' + esc(c.nc.nota) : '') + '</span>';
     if (c.nbEstado) return '<span class="pill p-pe">' + esc(c.nbEstado.replace(/_/g, ' ').toLowerCase().replace(/^./, function (x) { return x.toUpperCase(); })) + '</span>';
     return '<span class="pill p-pe">' + (c.leidoNextbyn ? 'Pendiente' : 'En reparto') + '</span>';
   }

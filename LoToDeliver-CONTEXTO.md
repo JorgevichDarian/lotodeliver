@@ -118,3 +118,9 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - Reporte de modulación: sección "Rechazos" con filtro por chofer (rm.chofer): tabla por chofer (visitados, rechazos, % vs objetivo 3,5%) y detalle de rechazos. Chofer = usuarios/{uid}.nombre de la visita. También en el CSV. v1.16.2.
 - El filtro por chofer del reporte ahora es global (junto a las fechas): filtra KPI, resumen por día, rechazos, no concretadas, descuentos, demoras y el CSV. Chofer: usuarios/{uid}.nombre (visitas, NC de app, descuentos); en NC manuales el texto cargado. v1.16.3.
 - Visitas no concretadas del reporte: columna "Ventana" (base de clientes, `LTChoferes.ventanaDe`), en rojo si la visita fue fuera de la ventana. También en el CSV. v1.16.4.
+
+## Visitas no concretadas: "En gestión" + chat (v1.17.0)
+- Estado nuevo `gestion` (temporal) además de pendiente / revisita / norevisitar. El modulador lo pone con el botón "En gestión" (guarda gestiona, tGestion, tCambio). Sigue en la lista de abiertas del tablero.
+- Chat en `dias/{día}/noconcretadas/{PAT}/{cod}/chat/{id}` = { de: chofer|modulador, nombre, texto, tLocal, t, uid }. Solo se escribe en estado gestion (y sin visita cargada); al confirmar o descartar la re-visita queda en solo lectura ("Chat cerrado"). Las reglas existentes de noconcretadas/$pat ya lo permiten.
+- App: pestaña nueva "No concretadas" en la barra inferior (pintarNcs, msjsNC, chatAbierto, ncSinLeer, marcarNcVistas, chatPend para mensajes sin señal). Badge con mensajes del modulador y cambios de estado no vistos. Aviso + vibración al pasar a gestión, al responder y con cada mensaje nuevo. En la ficha del cliente, botón "Abrir chat con el modulador".
+- Tablero: chat en la tarjeta (htmlChat), conserva lo escrito al redibujar (data-keep), suena con mensajes nuevos del chofer. Reporte de modulación: "En gestión" como respuesta, cantidad de mensajes y transcripción en el CSV (columna Chat).

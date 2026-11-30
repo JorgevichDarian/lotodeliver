@@ -203,12 +203,23 @@
       st.nc = v || {};
       // Aviso cuando el modulador responde una visita no concretada.
       Object.keys(st.nc).forEach(function (cod) {
-        var a = antes[cod], b = st.nc[cod], c = ruta() && ruta().clientes[cod];
-        if (a && a.estado === 'pendiente' && b.estado !== 'pendiente' && b.tLocal === a.tLocal) {
-          avisar((c ? c.nombre + ': ' : '') + (b.estado === 'revisita' ? 'el modulador confirmó la re-visita.' : 'el modulador indicó no volver.') + (b.respuesta ? ' ' + b.respuesta : ''), b.estado !== 'revisita');
+        var a = antes[cod], b = st.nc[cod], c = ruta() && ruta().clientes[cod], pre = c ? c.nombre + ': ' : '';
+        if (!a || !b || b.tLocal !== a.tLocal) return;
+        var avisoTxt = '', malo = false;
+        if (a.estado !== b.estado) {
+          if (b.estado === 'gestion') avisoTxt = pre + 'el modulador está gestionando la visita. Abrí "No concretadas" para chatear.';
+          else if (b.estado === 'revisita') avisoTxt = pre + 'el modulador confirmó la re-visita.' + (b.respuesta ? ' ' + b.respuesta : '');
+          else if (b.estado === 'norevisitar') { avisoTxt = pre + 'el modulador indicó no volver.' + (b.respuesta ? ' ' + b.respuesta : ''); malo = true; }
+        } else if (st.vista !== 'nc') {
+          var nuevos = msjsNC(b).filter(function (m) { return m.de === 'modulador' && !(a.chat && a.chat[m.id]); });
+          if (nuevos.length) avisoTxt = pre + 'mensaje del modulador: ' + nuevos[nuevos.length - 1].texto;
+        }
+        if (avisoTxt) {
+          avisar(avisoTxt, malo);
           if (navigator.vibrate) try { navigator.vibrate([200, 100, 200]); } catch (e) { /* sin vibración */ }
         }
       });
+      if (st.vista === 'nc') marcarNcVistas();
       pintarTodo();
     }, errorOyente)];
     $app.innerHTML =
@@ -218,6 +229,7 @@
       '<section id="v-clientes" class="vista"></section>' +
       '<section id="v-mapa" class="vista" hidden><div id="mapa"></div><button type="button" class="flot" id="b-centrar">Centrar en mí</button></section>' +
       '<section id="v-desc" class="vista" hidden></section>' +
+      '<section id="v-nc" class="vista" hidden></section>' +
       '<nav class="nav" id="nav"></nav>';
     document.getElementById('b-menu').onclick = menu;
     document.getElementById('b-centrar').onclick = function () { if (mapa && st.gps.ll) mapa.setView(st.gps.ll, 16); else if (!st.gps.ll) avisar('Todavía no hay ubicación del GPS.'); };
@@ -234,7 +246,7 @@
   }
   function pintarTodo() {
     if (!st.pat || !document.getElementById('v-clientes')) return;
-    pintarEstado(); pintarNav(); pintarClientes(); pintarDescuentos(); pintarMapa();
+    pintarEstado(); pintarNav(); pintarClientes(); pintarDescuentos(); pintarNcs(); pintarMapa();
   }
   function pintarEstado() {
     var g = document.getElementById('est-gps'), r = document.getElementById('est-red');
@@ -251,11 +263,11 @@
   function pintarNav() {
     var nav = document.getElementById('nav');
     if (!nav) return;
-    var nuevas = misDescuentos().filter(function (d) { return d.estado !== 'pendiente' && !d.visto; }).length;
-    var it = [['clientes', 'Clientes', '<path d="M4 6h16M4 12h16M4 18h10"/>'], ['mapa', 'Mapa', '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>'], ['desc', 'Descuentos', '<path d="M19 5 5 19M7.5 7.5h.01M16.5 16.5h.01"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/>']];
+    var nuevas = misDescuentos().filter(function (d) { return d.estado !== 'pendiente' && !d.visto; }).length, ncNuevas = ncSinLeer();
+    var it = [['clientes', 'Clientes', '<path d="M4 6h16M4 12h16M4 18h10"/>'], ['mapa', 'Mapa', '<path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>'], ['desc', 'Descuentos', '<path d="M19 5 5 19M7.5 7.5h.01M16.5 16.5h.01"/><circle cx="7.5" cy="7.5" r="2.5"/><circle cx="16.5" cy="16.5" r="2.5"/>'], ['nc', 'No concretadas', '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>']];
     nav.innerHTML = it.map(function (x) {
       return '<button type="button" data-v="' + x[0] + '" aria-current="' + (st.vista === x[0]) + '"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + x[2] + '</svg>' + x[1] +
-        (x[0] === 'desc' && nuevas ? '<i class="badge">' + nuevas + '</i>' : '') + '</button>';
+        (x[0] === 'desc' && nuevas ? '<i class="badge">' + nuevas + '</i>' : '') + (x[0] === 'nc' && ncNuevas ? '<i class="badge">' + ncNuevas + '</i>' : '') + '</button>';
     }).join('');
     Array.prototype.forEach.call(nav.querySelectorAll('button'), function (b) { b.onclick = function () { verVista(b.getAttribute('data-v')); }; });
   }
@@ -264,8 +276,9 @@
     if (!desdeAtras && v !== 'clientes' && st.vista === 'clientes') { if (enBase) { enBase = false; history.pushState({ lt: 'app' }, ''); } history.pushState({ lt: 'vista' }, ''); }
     else if (!desdeAtras && v === 'clientes' && st.vista !== 'clientes' && history.state && history.state.lt === 'vista') { history.back(); return; }
     st.vista = v;
-    ['clientes', 'mapa', 'desc'].forEach(function (k) { document.getElementById('v-' + (k === 'desc' ? 'desc' : k)).hidden = k !== v; });
+    ['clientes', 'mapa', 'desc', 'nc'].forEach(function (k) { document.getElementById('v-' + k).hidden = k !== v; });
     if (v === 'desc') marcarVistos();
+    if (v === 'nc') { marcarNcVistas(); pintarNcs(); }
     pintarNav();
     if (v === 'mapa') { pintarMapa(); setTimeout(function () { if (mapa) mapa.invalidateSize(); }, 50); }
     window.scrollTo(0, 0);
@@ -426,7 +439,7 @@
           (dAp.length ? ' menos ' + (dAp.length === 1 ? '1 descuento aprobado' : dAp.length + ' descuentos aprobados') : '') + ' · detalle abajo</small>' : '') + '</div>';
     }
     var nc = !vis && st.nc[cod];
-    if (nc) h += '<p class="ya nc ' + nc.estado + '">' + textoNC(nc) + '</p>';
+    if (nc) h += '<p class="ya nc ' + nc.estado + '">' + textoNC(nc) + '</p>' + (nc.estado === 'gestion' || msjsNC(nc).length ? '<button type="button" class="btn morado-sec ancho" data-ver-nc>Abrir chat con el modulador</button>' : '');
     if (!vis) {
       var ci = st.checkin;
       if (ci && ci.cod === cod) h += '<div class="ci-activo"><span>En el cliente desde las ' + hhmm(ci.tIn) + '</span><b class="reloj-ci" data-t="' + ci.tIn + '">' + reloj(ci.tIn) + '</b>' +
@@ -471,6 +484,7 @@
     });
     $hoja.querySelector('[data-desc]').onclick = function () { formDescuento({ cliente: cod }); };
     $hoja.querySelector('[data-com]').onclick = function () { formComodato(cod); };
+    var bvn = $hoja.querySelector('[data-ver-nc]'); if (bvn) bvn.onclick = function () { cerrarHoja(); setTimeout(function () { verVista('nc'); var x = document.getElementById('nc-' + cod); if (x) x.scrollIntoView({ block: 'start' }); }, 120); };
     $hoja.querySelector('[data-nc]').onclick = function () { fichaNoConcretada(cod); };
     var bwa = $hoja.querySelector('[data-wa]'); if (bwa) bwa.onclick = function () { avisoWhatsapp(cod); };
     var bci = $hoja.querySelector('[data-ci]'); if (bci) bci.onclick = function () { checkIn(cod); fichaCliente(cod); };
@@ -630,12 +644,13 @@
     var base = 'Visita no concretada (' + esc(n.motivo) + (n.nota ? ': ' + esc(n.nota) : '') + ') a las ' + hhmm(n.tLocal);
     if (n.estado === 'revisita') return base + '. <b>Re-visita confirmada</b>' + (n.respuesta ? ': ' + esc(n.respuesta) : '') + '.';
     if (n.estado === 'norevisitar') return base + '. <b>El modulador indicó no volver</b>' + (n.respuesta ? ': ' + esc(n.respuesta) : '') + '. Marcá "No se entregó".';
+    if (n.estado === 'gestion') return base + '. <b>El modulador la está gestionando.</b> Respondé por el chat en "No concretadas".';
     return base + '. Esperando la respuesta del modulador.';
   }
   function lineaNC(cod) {
     var n = !visita(cod) && st.nc[cod];
     if (!n) return '';
-    var t = n.estado === 'revisita' ? 'Re-visitar: confirmado por el modulador' : n.estado === 'norevisitar' ? 'No re-visitar: marcá No se entregó' : 'No concretada (' + n.motivo + '): esperando al modulador';
+    var t = n.estado === 'revisita' ? 'Re-visitar: confirmado por el modulador' : n.estado === 'norevisitar' ? 'No re-visitar: marcá No se entregó' : n.estado === 'gestion' ? 'En gestión: mirá el chat en No concretadas' : 'No concretada (' + n.motivo + '): esperando al modulador';
     return '<span class="cli-nc ' + n.estado + '">' + esc(t) + '</span>';
   }
   function fichaNoConcretada(cod) {
@@ -748,6 +763,74 @@
       };
     });
   }
+  // ---------- visitas no concretadas: seguimiento y chat con el modulador ----------
+  // El chat vive en dias/{día}/noconcretadas/{PAT}/{cod}/chat/{id} = { de: 'chofer'|'modulador', nombre, texto, tLocal }.
+  // Solo se puede escribir mientras el modulador la tiene "En gestión"; al confirmar o descartar la re-visita se cierra.
+  var chatPend = []; // mensajes del chofer que todavía no volvieron de Firebase (sin señal)
+  function msjsNC(n) {
+    var m = Object.keys((n && n.chat) || {}).map(function (k) { var x = Object.assign({ id: k }, n.chat[k]); return x; });
+    return m.sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
+  }
+  function chatAbierto(n, cod) { return n.estado === 'gestion' && !visita(cod); }
+  function claveNc(cod, n) { return cod + '_' + (n.tLocal || 0); }
+  function ncSinLeer() {
+    var vistas = leer('ldAppNcVistas', {}), tot = 0;
+    Object.keys(st.nc || {}).forEach(function (cod) {
+      var n = st.nc[cod], v = vistas[claveNc(cod, n)] || 0;
+      tot += msjsNC(n).filter(function (m) { return m.de === 'modulador' && (m.tLocal || 0) > v; }).length;
+      if (n.estado !== 'pendiente' && (n.tCambio || 0) > v) tot++;
+    });
+    return tot;
+  }
+  function marcarNcVistas() {
+    var vistas = leer('ldAppNcVistas', {}), ahora = Date.now();
+    Object.keys(st.nc || {}).forEach(function (cod) { vistas[claveNc(cod, st.nc[cod])] = ahora; });
+    guardar('ldAppNcVistas', vistas);
+  }
+  var EST_NC = { pendiente: 'Esperando al modulador', gestion: 'En gestión', revisita: 'Re-visitar', norevisitar: 'No re-visitar' };
+  function pintarNcs() {
+    var v = document.getElementById('v-nc');
+    if (!v || !st.pat) return;
+    // Conservar lo que el chofer está escribiendo si llega un mensaje mientras tanto.
+    var escritos = {}, foco = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-chat-in');
+    Array.prototype.forEach.call(v.querySelectorAll('[data-chat-in]'), function (i) { escritos[i.getAttribute('data-chat-in')] = i.value; });
+    var cods = Object.keys(st.nc || {}).sort(function (a, b) {
+      var A = st.nc[a], B = st.nc[b], abA = chatAbierto(A, a) ? 0 : A.estado === 'pendiente' && !visita(a) ? 1 : 2, abB = chatAbierto(B, b) ? 0 : B.estado === 'pendiente' && !visita(b) ? 1 : 2;
+      return abA - abB || (B.tLocal || 0) - (A.tLocal || 0);
+    });
+    var h = '<p class="sub">Las visitas no concretadas que avisaste ' + (DIA === HOY ? 'hoy' : 'el ' + fechaCorta(DIA)) + '. Cuando el modulador la pone "En gestión" se abre un chat para coordinar; se cierra al confirmar o descartar la re-visita.</p>';
+    if (!cods.length) h += '<p class="vacio">No avisaste visitas no concretadas. Se avisan desde la ficha del cliente → "Visita no concretada".</p>';
+    h += '<ul class="ncs">' + cods.map(function (cod) {
+      var n = st.nc[cod], c = (ruta() && ruta().clientes[cod]) || {}, vis = visita(cod), est = vis ? 'visitado' : n.estado, ab = chatAbierto(n, cod);
+      var msjs = msjsNC(n), propios = chatPend.filter(function (p) { return p.cod === cod && p.tNc === n.tLocal && !msjs.some(function (m) { return m.tLocal === p.tLocal && m.de === 'chofer'; }); });
+      var lista = msjs.concat(propios.map(function (p) { return { de: 'chofer', texto: p.texto, tLocal: p.tLocal, enviando: true }; }));
+      return '<li class="ncc ' + est + '" id="nc-' + esc(cod) + '"><div class="d-cab"><b>' + esc(cod + ' · ' + (n.cliente || c.nombre || '')) + '</b><span class="pill nc-' + est + '">' + (vis ? 'Ya visitado' : EST_NC[n.estado] || n.estado) + '</span></div>' +
+        '<p class="mot">' + esc(n.motivo) + (n.nota ? ': ' + esc(n.nota) : '') + ' · ' + hhmm(n.tLocal) + '</p>' +
+        (n.respuesta && n.estado !== 'gestion' ? '<p class="resp"><b>' + esc(n.respondio || 'Modulador') + ':</b> ' + esc(n.respuesta) + '</p>' : '') +
+        (lista.length || ab ? '<div class="chat" role="log" aria-label="Chat con el modulador">' + (lista.length ? lista.map(function (m) {
+          return '<div class="msj ' + (m.de === 'chofer' ? 'yo' : 'el') + '"><span>' + esc(m.texto) + '</span><small>' + (m.de === 'chofer' ? '' : esc(m.nombre || 'Modulador') + ' · ') + hhmm(m.tLocal) + (m.enviando ? ' · enviando…' : '') + '</small></div>';
+        }).join('') : '<p class="chat-vacio">El modulador está gestionando la visita. Escribile si necesitás coordinar algo.</p>') + '</div>' : '') +
+        (ab ? '<form class="chat-f" data-chat="' + esc(cod) + '"><input data-chat-in="' + esc(cod) + '" maxlength="500" placeholder="Escribí un mensaje" aria-label="Mensaje para el modulador" autocomplete="off"><button type="submit" class="btn prim" aria-label="Enviar">Enviar</button></form>'
+          : lista.length ? '<p class="chat-cerrado">' + (n.estado === 'pendiente' && !vis ? 'Esperando que el modulador abra la gestión.' : 'Chat cerrado.') + '</p>' : '') + '</li>';
+    }).join('') + '</ul>';
+    v.innerHTML = h;
+    Array.prototype.forEach.call(v.querySelectorAll('[data-chat-in]'), function (i) { var k = i.getAttribute('data-chat-in'); if (escritos[k]) i.value = escritos[k]; if (foco === k) i.focus(); });
+    Array.prototype.forEach.call(v.querySelectorAll('.chat'), function (c) { c.scrollTop = c.scrollHeight; });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-chat]'), function (f) {
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        var cod = f.getAttribute('data-chat'), inp = f.querySelector('input'), txt = inp.value.trim(), n = st.nc[cod];
+        if (!txt || !n || !chatAbierto(n, cod)) return;
+        var m = { de: 'chofer', nombre: st.perfil.nombre || fb.sesion().usuario, texto: txt, tLocal: Date.now(), t: fb.AHORA, uid: fb.sesion().uid };
+        chatPend.push({ cod: cod, tNc: n.tLocal, texto: txt, tLocal: m.tLocal });
+        fb.encolar('post', 'dias/' + DIA + '/noconcretadas/' + st.pat + '/' + cod + '/chat', m);
+        inp.value = '';
+        pintarNcs();
+        var i2 = v.querySelector('[data-chat-in="' + cod + '"]'); if (i2) i2.focus();
+      };
+    });
+  }
+
   // ---------- comodatos ----------
   // El chofer pide envases/pallets en comodato para el cliente; le llega al modulador en
   // "Efectuar comodatos" del Tablero (dias/{día}/comodatos/{PAT}/{id}). Cantidades en bultos.

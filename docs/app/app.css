@@ -246,3 +246,24 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 .fila-com{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:600}
 .fila-com input{width:96px;flex:0 0 auto;text-align:right}
 .motivos .btn:last-child:nth-child(odd){grid-column:1/-1}
+/* Visitas no concretadas: seguimiento y chat */
+.ncs{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.ncc{background:#fff;border:1.5px solid var(--linea);border-left:5px solid #7B3FC4;border-radius:12px;padding:12px 14px}
+.ncc.revisita{border-left-color:var(--verde)}.ncc.norevisitar{border-left-color:var(--rojo)}.ncc.visitado{border-left-color:#9AA1AC}
+.ncc.gestion{border-color:#C9B3EA;border-left-color:#7B3FC4;box-shadow:0 0 0 3px #EFE6FB}
+.ncc .mot{margin:4px 0 0;color:var(--tinta2)}
+.pill.nc-pendiente{background:var(--ambar-f);color:#7A4500}.pill.nc-gestion{background:#EFE6FB;color:#5B2A9C}
+.pill.nc-revisita{background:var(--verde-f);color:#11663A}.pill.nc-norevisitar{background:var(--rojo-f);color:#9B1C1C}.pill.nc-visitado{background:#ECEEF1;color:#4A5160}
+.chat{margin-top:10px;background:#F6F4FA;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto}
+.msj{max-width:85%;display:flex;flex-direction:column;gap:2px}
+.msj span{padding:8px 11px;border-radius:14px;font-size:16px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+.msj small{font-size:12px;color:var(--tenue);padding:0 4px}
+.msj.el{align-self:flex-start}.msj.el span{background:#fff;border:1px solid #DDD3EE;border-bottom-left-radius:4px}
+.msj.yo{align-self:flex-end;align-items:flex-end}.msj.yo span{background:#7B3FC4;color:#fff;border-bottom-right-radius:4px}
+.chat-vacio{margin:0;color:var(--tenue);font-size:14px}
+.chat-f{display:flex;gap:8px;margin-top:8px}
+.chat-f input{flex:1;min-width:0;font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid var(--linea);border-radius:10px;min-height:48px}
+.chat-f .btn{min-height:48px;padding:0 16px}
+.chat-cerrado{margin:8px 0 0;font-size:14px;color:var(--tenue);font-weight:600}
+.btn.morado-sec{background:#EFE6FB;color:#5B2A9C;border-color:#C9B3EA;margin-top:8px}
+.nav button{font-size:12px}

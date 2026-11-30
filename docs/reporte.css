@@ -715,3 +715,16 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .rm-filtros select.activo{border-color:var(--naranja);background:#FFF4E8;font-weight:600}
 .rm-tabla td.rm-vent{white-space:nowrap;font-variant-numeric:tabular-nums}
 .rm-tabla td.rm-vent.fuera{color:#9B1C1C;font-weight:700}
+/* Visitas no concretadas: En gestión + chat con el chofer */
+.ch-btn.gest{background:#7B3FC4}
+.ch-pill.gestion{background:#EFE6FB;color:#5B2A9C}
+.ch-d.nc.gestion{box-shadow:0 0 0 3px #EFE6FB}
+.ch-chat{margin:10px 0 0;background:#F6F4FA;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;max-height:280px;overflow-y:auto}
+.ch-msj{max-width:80%;display:flex;flex-direction:column;gap:2px}
+.ch-msj span{padding:7px 10px;border-radius:12px;font-size:14px;line-height:1.35;white-space:pre-wrap;overflow-wrap:anywhere}
+.ch-msj small{font-size:11px;color:var(--tenue);padding:0 4px}
+.ch-msj.el{align-self:flex-start}.ch-msj.el span{background:#fff;border:1px solid #DDD3EE;border-bottom-left-radius:3px}
+.ch-msj.yo{align-self:flex-end;align-items:flex-end}.ch-msj.yo span{background:#7B3FC4;color:#fff;border-bottom-right-radius:3px}
+.ch-chat-f{display:flex;gap:8px;margin-top:8px}
+.ch-chat-f input{flex:1;min-width:0;font:inherit;padding:8px 10px;border:1px solid var(--linea);border-radius:6px;min-height:38px}
+.ch-chat-cerrado{margin:6px 0 0;font-size:12px;font-weight:700;color:var(--tenue)}

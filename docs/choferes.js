@@ -268,7 +268,7 @@
   // Suena solo por pedidos nuevos (no al abrir el Tablero ni por los que ya estaban).
   function revisarNuevos() {
     if (!esModulador() || !st.descOk || !st.diaOk) return;
-    var ids = pendientesRech().map(function (r) { return 'r:' + r.pat + '/' + r.cod + '/' + (r.tLocal || ''); }).concat(Object.keys(st.desc || {}).filter(function (k) { return st.desc[k] && st.desc[k].estado === 'pendiente'; }).map(function (k) { return 'd:' + k; }).concat(pendientesNC().map(function (n) { return 'n:' + n.pat + '/' + n.cod + '/' + (n.tLocal || ''); }))).concat(pendientesCom().map(function (x) { return 'c:' + x.pat + '/' + x.id; }));
+    var ids = pendientesRech().map(function (r) { return 'r:' + r.pat + '/' + r.cod + '/' + (r.tLocal || ''); }).concat(Object.keys(st.desc || {}).filter(function (k) { return st.desc[k] && st.desc[k].estado === 'pendiente'; }).map(function (k) { return 'd:' + k; }).concat(pendientesNC().map(function (n) { return 'n:' + n.pat + '/' + n.cod + '/' + (n.tLocal || ''); }))).concat(pendientesCom().map(function (x) { return 'c:' + x.pat + '/' + x.id; })).concat([].concat.apply([], pendientesNC().map(function (n) { return msjsNC(n).filter(function (m) { return m.de === 'chofer'; }).map(function (m) { return 'm:' + n.pat + '/' + n.cod + '/' + m.id; }); })));
     if (conocidos === null) { conocidos = {}; ids.forEach(function (i) { conocidos[i] = 1; }); return; }
     var hay = ids.some(function (i) { return !conocidos[i]; });
     ids.forEach(function (i) { conocidos[i] = 1; });
@@ -305,38 +305,75 @@
     });
     return out;
   }
+  // Abiertas: esperando respuesta o "En gestión" (con chat con el chofer).
   function pendientesNC() {
-    return listaNC().filter(function (n) { return n.estado === 'pendiente' && !n.visitado; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
+    return listaNC().filter(function (n) { return (n.estado === 'pendiente' || n.estado === 'gestion') && !n.visitado; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
+  }
+  function msjsNC(n) {
+    return Object.keys(n.chat || {}).map(function (k) { return Object.assign({ id: k }, n.chat[k]); }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
+  }
+  function htmlChat(n, abierto) {
+    var m = msjsNC(n);
+    if (!m.length && !abierto) return '';
+    return '<div class="ch-chat" role="log" aria-label="Chat con el chofer">' + (m.length ? m.map(function (x) {
+      return '<div class="ch-msj ' + (x.de === 'modulador' ? 'yo' : 'el') + '"><span>' + esc(x.texto) + '</span><small>' + esc(x.nombre || (x.de === 'modulador' ? 'Modulador' : 'Chofer')) + ' · ' + hhmm(x.tLocal) + '</small></div>';
+    }).join('') : '<p class="ch-sub">Todavía no hay mensajes. El chofer ve este chat en la app, en "No concretadas".</p>') + '</div>' +
+      (abierto ? '' : '<p class="ch-chat-cerrado">Chat cerrado</p>');
   }
   function pintarNC() {
     var el = document.getElementById('ch-nc');
     if (!el) return;
     var pend = pendientesNC();
-    var resp = listaNC().filter(function (n) { return n.estado !== 'pendiente' || n.visitado; }).sort(function (a, b) { return (b.tResp || b.tLocal || 0) - (a.tResp || a.tLocal || 0); });
+    var resp = listaNC().filter(function (n) { return !((n.estado === 'pendiente' || n.estado === 'gestion') && !n.visitado); }).sort(function (a, b) { return (b.tResp || b.tLocal || 0) - (a.tResp || a.tLocal || 0); });
     var cli = function (n) { var r = st.rutas && st.rutas[n.pat] && st.rutas[n.pat].clientes[n.cod]; return r || {}; };
     var item = function (n, abierto) {
-      var c = cli(n), id = n.pat + '/' + n.cod;
-      var pill = n.visitado ? '<span class="ch-pill">Ya visitado</span>' : n.estado === 'revisita' ? '<span class="ch-pill aprobado">Re-visita</span>' : '<span class="ch-pill rechazado">No re-visitar</span>';
-      return '<li class="ch-d nc ' + n.estado + '"><div class="ch-d-cab">' + chapa(n.pat) + '<div><b>' + esc(n.cod + ' · ' + (n.cliente || c.nombre || '')) + '</b><span>' + esc(n.chofer || n.usuario) + ' · ' + hhmm(n.tLocal) + (n.intento > 1 ? ' · ' + n.intento + '.º aviso' : '') + '</span></div>' + (abierto ? '' : pill) + '</div>' +
+      var c = cli(n), id = n.pat + '/' + n.cod, enG = n.estado === 'gestion';
+      var pill = n.visitado ? '<span class="ch-pill">Ya visitado</span>' : n.estado === 'revisita' ? '<span class="ch-pill aprobado">Re-visita</span>' : n.estado === 'norevisitar' ? '<span class="ch-pill rechazado">No re-visitar</span>' : '<span class="ch-pill">Sin respuesta</span>';
+      return '<li class="ch-d nc ' + n.estado + '"><div class="ch-d-cab">' + chapa(n.pat) + '<div><b>' + esc(n.cod + ' · ' + (n.cliente || c.nombre || '')) + '</b><span>' + esc(n.chofer || n.usuario) + ' · ' + hhmm(n.tLocal) + (n.intento > 1 ? ' · ' + n.intento + '.º aviso' : '') + '</span></div>' +
+        (abierto ? (enG ? '<span class="ch-pill gestion">En gestión' + (n.gestiona ? ' · ' + esc(n.gestiona) : '') + '</span>' : '') : pill) + '</div>' +
         '<dl><dt>Motivo</dt><dd><b>' + esc(n.motivo) + '</b>' + (n.nota ? ': ' + esc(n.nota) : '') + '</dd>' +
         (c.domicilio ? '<dt>Domicilio</dt><dd>' + esc(c.domicilio + (c.localidad ? ', ' + c.localidad : '')) + '</dd>' : '') +
         (c.ventana ? '<dt>Ventana</dt><dd>' + esc(c.ventana) + '</dd>' : '') +
         (c.tel && c.tel.length ? '<dt>Teléfono</dt><dd>' + c.tel.map(function (t) { return esc(t.t); }).join(' / ') + '</dd>' : '') + '</dl>' +
-        (abierto ? '<div class="ch-resp"><textarea rows="2" placeholder="Mensaje para el chofer (opcional). Ej.: el cliente abre a las 15, pasá después" data-rn="' + esc(id) + '"></textarea>' +
-          '<div><button type="button" class="ch-btn ok" data-rv="' + esc(id) + '">Confirmar re-visita</button><button type="button" class="ch-btn malo" data-nr="' + esc(id) + '">No re-visitar</button></div></div>'
+        (abierto && enG ? htmlChat(n, true) + '<form class="ch-chat-f" data-chat="' + esc(id) + '"><input data-keep="c:' + esc(id) + '" maxlength="500" placeholder="Mensaje para el chofer" aria-label="Mensaje para el chofer" autocomplete="off"><button type="submit" class="ch-btn">Enviar</button></form>' : !abierto ? htmlChat(n, false) : '') +
+        (abierto ? '<div class="ch-resp"><textarea rows="2" placeholder="' + (enG ? 'Comentario final (opcional)' : 'Mensaje para el chofer (opcional). Ej.: el cliente abre a las 15, pasá después') + '" data-rn="' + esc(id) + '" data-keep="r:' + esc(id) + '"></textarea>' +
+          '<div>' + (enG ? '' : '<button type="button" class="ch-btn gest" data-eg="' + esc(id) + '">En gestión</button>') + '<button type="button" class="ch-btn ok" data-rv="' + esc(id) + '">Confirmar re-visita</button><button type="button" class="ch-btn malo" data-nr="' + esc(id) + '">No re-visitar</button></div></div>'
           : (n.respuesta ? '<p class="ch-r">' + esc(n.respondio || '') + ': ' + esc(n.respuesta) + '</p>' : '') + (n.tResp ? '<p class="ch-sub">Respondido ' + hhmm(n.tResp) + '</p>' : '')) + '</li>';
     };
-    var activo = document.activeElement && document.activeElement.getAttribute && document.activeElement.getAttribute('data-rn');
-    if (activo && pend.some(function (n) { return n.pat + '/' + n.cod === activo; })) return;
+    // Conservar lo que se está escribiendo (mensaje o comentario) y el foco al volver a dibujar.
+    var keep = {}, act = document.activeElement, foco = act && act.getAttribute && act.getAttribute('data-keep'), sel = foco && act.selectionStart;
+    Array.prototype.forEach.call(el.querySelectorAll('[data-keep]'), function (x) { keep[x.getAttribute('data-keep')] = x.value; });
+    var abiertoDet = el.querySelector('.ch-hechos') && el.querySelector('.ch-hechos').open;
     el.innerHTML = (pend.length ? '<ul class="ch-lista">' + pend.map(function (n) { return item(n, true); }).join('') + '</ul>' : '<p class="ch-vacio">No hay visitas no concretadas esperando respuesta.</p>') +
-      (resp.length ? '<details class="ch-hechos"><summary>Respondidas o resueltas hoy (' + resp.length + ')</summary><ul class="ch-lista">' + resp.map(function (n) { return item(n, false); }).join('') + '</ul></details>' : '');
+      (resp.length ? '<details class="ch-hechos"' + (abiertoDet ? ' open' : '') + '><summary>Respondidas o resueltas hoy (' + resp.length + ')</summary><ul class="ch-lista">' + resp.map(function (n) { return item(n, false); }).join('') + '</ul></details>' : '');
+    Array.prototype.forEach.call(el.querySelectorAll('[data-keep]'), function (x) { var k = x.getAttribute('data-keep'); if (keep[k]) x.value = keep[k]; if (k === foco) { x.focus(); try { x.setSelectionRange(sel, sel); } catch (e) { /* no aplica */ } } });
+    Array.prototype.forEach.call(el.querySelectorAll('.ch-chat'), function (c) { c.scrollTop = c.scrollHeight; });
+    var quien = function () { return st.perfil.nombre || fb.sesion().usuario; };
     Array.prototype.forEach.call(el.querySelectorAll('[data-rv],[data-nr]'), function (b) {
       b.onclick = function () {
         var id = b.getAttribute('data-rv') || b.getAttribute('data-nr'), ok = b.hasAttribute('data-rv');
         var txt = (el.querySelector('[data-rn="' + id + '"]') || {}).value || '';
         b.disabled = true;
-        fb.patch('dias/' + DIA + '/noconcretadas/' + id, { estado: ok ? 'revisita' : 'norevisitar', respuesta: txt.trim() || null, respondio: st.perfil.nombre || fb.sesion().usuario, tResp: fb.AHORA, uidResp: fb.sesion().uid })
+        fb.patch('dias/' + DIA + '/noconcretadas/' + id, { estado: ok ? 'revisita' : 'norevisitar', respuesta: txt.trim() || null, respondio: quien(), tResp: fb.AHORA, tCambio: Date.now(), uidResp: fb.sesion().uid })
           .then(null, function (e) { alert('No se pudo guardar la respuesta: ' + e.message); b.disabled = false; });
+      };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-eg]'), function (b) {
+      b.onclick = function () {
+        b.disabled = true;
+        fb.patch('dias/' + DIA + '/noconcretadas/' + b.getAttribute('data-eg'), { estado: 'gestion', gestiona: quien(), tGestion: fb.AHORA, tCambio: Date.now() })
+          .then(null, function (e) { alert('No se pudo guardar: ' + e.message); b.disabled = false; });
+      };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-chat]'), function (f) {
+      f.onsubmit = function (e) {
+        e.preventDefault();
+        var id = f.getAttribute('data-chat'), inp = f.querySelector('input'), txt = inp.value.trim();
+        if (!txt) return;
+        inp.disabled = true;
+        fb.post('dias/' + DIA + '/noconcretadas/' + id + '/chat', { de: 'modulador', nombre: quien(), texto: txt, tLocal: Date.now(), t: fb.AHORA, uid: fb.sesion().uid })
+          .then(function () { inp.value = ''; delete keep['c:' + id]; }, function (er) { alert('No se pudo enviar: ' + er.message); })
+          .then(function () { var i2 = el.querySelector('[data-keep="c:' + id + '"]') || inp; i2.disabled = false; if (i2 === inp) inp.value = ''; i2.value = ''; i2.focus(); });
       };
     });
   }
@@ -805,7 +842,7 @@
     return Object.keys(m).map(function (k) { var x = m[k]; x.pct = x.n ? x.rech * 100 / x.n : 0; return x; }).sort(function (a, b) { return b.pct - a.pct || b.rech - a.rech || a.chofer.localeCompare(b.chofer); });
   }
   var EST_VIS = { entregado: 'Entregado', parcial: 'Parcial', modulado: 'No se entregó', no_concretada: 'No concretada' };
-  function respNC(n) { return n.estado === 'revisita' ? 'Re-visita confirmada' : n.estado === 'norevisitar' ? 'No re-visitar' : n.visitado ? 'Sin respuesta (ya visitado)' : 'Sin respuesta'; }
+  function respNC(n) { return n.estado === 'gestion' ? 'En gestión' + (n.visitado ? ' (ya visitado)' : '') : n.estado === 'revisita' ? 'Re-visita confirmada' : n.estado === 'norevisitar' ? 'No re-visitar' : n.visitado ? 'Sin respuesta (ya visitado)' : 'Sin respuesta'; }
   function itemsDesc(d) { return (d.items && d.items.length ? d.items : d.sku ? [{ sku: d.sku, cantidad: d.cantidad }] : []).map(function (i) { return (i.sku || '') + (i.desc ? ' - ' + i.desc : '') + (i.cantidad != null ? ' (' + i.cantidad + ' bultos)' : ''); }).join(' · '); }
   function pintarModulacion() {
     var el = rm.el; if (!el || el.hidden) return;
@@ -849,7 +886,7 @@
         R.nc.map(function (n) {
           var en = entregaNC(n);
           return '<tr><td><span class="rm-origen ' + n.origen + '">' + (n.origen === 'manual' ? 'Manual' : 'App') + '</span></td><td>' + fechaCorta(n.dia) + '</td><td>' + hhmm(n.tLocal) + '</td><td class="rm-vent' + (fueraVentana(n) ? ' fuera' : '') + '"' + (fueraVentana(n) ? ' title="Visita fuera de la ventana del cliente"' : '') + '>' + esc(ventanaCli(n.cod)).replace(/; /g, '<br>') + '</td><td>' + esc(n.pat || '') + '</td><td><b>' + esc(n.cod) + '</b> ' + esc(nombreCli(n.cod, n.cliente)) + '</td><td>' + esc(n.chofer || n.usuario || '') + '</td>' +
-            '<td>' + esc(n.motivo || '') + (n.nota ? '<br><small>' + esc(n.nota) + '</small>' : '') + '</td><td><span class="rm-est ' + (n.estado === 'revisita' ? 'ok' : n.estado === 'norevisitar' ? 'mal' : 'sd') + '">' + respNC(n) + '</span>' + (n.respuesta ? '<br><small>' + esc(n.respuesta) + '</small>' : '') + '</td>' +
+            '<td>' + esc(n.motivo || '') + (n.nota ? '<br><small>' + esc(n.nota) + '</small>' : '') + '</td><td><span class="rm-est ' + (n.estado === 'revisita' ? 'ok' : n.estado === 'norevisitar' ? 'mal' : 'sd') + '">' + respNC(n) + '</span>' + (n.respuesta ? '<br><small>' + esc(n.respuesta) + '</small>' : '') + (msjsNC(n).length ? '<br><small title="' + esc(msjsNC(n).map(function (m) { return hhmm(m.tLocal) + ' ' + (m.nombre || m.de) + ': ' + m.texto; }).join('\n')) + '">💬 ' + msjsNC(n).length + (msjsNC(n).length === 1 ? ' mensaje' : ' mensajes') + '</small>' : '') + '</td>' +
             '<td>' + esc(n.respondio || '') + (n.tResp ? ' <small>' + hhmm(n.tResp) + '</small>' : '') + '</td>' +
             '<td class="n' + (+n.demora >= 20 ? ' mal' : '') + '">' + minTxt(+n.demora > 0 ? +n.demora : null) + '</td><td class="n">' + demPromHtml(n.cod) + '</td>' +
             '<td><span class="rm-est ' + en[1] + '">' + en[0] + '</span></td>' +
@@ -934,8 +971,8 @@
     var R = filasModulacion(), filas = [], c = function (v) { v = String(v == null ? '' : v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     var fila = function (a) { filas.push(a.map(c).join(';')); };
     fila(['REPORTE DE MODULACIÓN', rm.desde + ' al ' + rm.hasta, rm.chofer ? 'Chofer: ' + rm.chofer : 'Todos los choferes']); fila([]);
-    fila(['VISITAS NO CONCRETADAS']); fila(['Origen', 'Día', 'Hora', 'Ventana', 'Camión', 'Código', 'Cliente', 'Chofer', 'Motivo', 'Comentario', 'Respuesta', 'Comentario respuesta', 'Respondió', 'Hora respuesta', 'Demora visita (min)', 'Demora prom. cliente (min)', 'Estado de entrega']);
-    R.nc.forEach(function (n) { fila([n.origen === 'manual' ? 'Manual' : 'App', n.dia, hhmm(n.tLocal), ventanaCli(n.cod).replace('—', ''), n.pat, n.cod, nombreCli(n.cod, n.cliente), n.chofer || n.usuario || '', n.motivo, n.nota, respNC(n), n.respuesta, n.respondio, n.tResp ? hhmm(n.tResp) : '', +n.demora > 0 ? String(n.demora).replace('.', ',') : '', (function () { var d = demProm(n.cod), v = d.hist != null ? d.hist : d.man; return v == null ? '' : v.toFixed(1).replace('.', ','); })(), entregaNC(n)[0]]); });
+    fila(['VISITAS NO CONCRETADAS']); fila(['Origen', 'Día', 'Hora', 'Ventana', 'Camión', 'Código', 'Cliente', 'Chofer', 'Motivo', 'Comentario', 'Respuesta', 'Comentario respuesta', 'Respondió', 'Hora respuesta', 'Chat', 'Demora visita (min)', 'Demora prom. cliente (min)', 'Estado de entrega']);
+    R.nc.forEach(function (n) { fila([n.origen === 'manual' ? 'Manual' : 'App', n.dia, hhmm(n.tLocal), ventanaCli(n.cod).replace('—', ''), n.pat, n.cod, nombreCli(n.cod, n.cliente), n.chofer || n.usuario || '', n.motivo, n.nota, respNC(n), n.respuesta, n.respondio, n.tResp ? hhmm(n.tResp) : '', msjsNC(n).map(function (m) { return hhmm(m.tLocal) + ' ' + (m.nombre || m.de) + ': ' + m.texto; }).join(' | '), +n.demora > 0 ? String(n.demora).replace('.', ',') : '', (function () { var d = demProm(n.cod), v = d.hist != null ? d.hist : d.man; return v == null ? '' : v.toFixed(1).replace('.', ','); })(), entregaNC(n)[0]]); });
     if (rm.conDesc) {
       fila([]); fila(['DESCUENTOS']); fila(['Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Factura', 'Motivo', 'SKU', 'Estado', 'Monto', 'Resolución (min)', 'Respondió', 'Respuesta']);
       R.descs.forEach(function (d) { var tr = tResolucion(d); fila([d.dia, hhmm(d.tLocal), d.pat, d.cliente, nombreCli(d.cliente, d.nombreCliente), d.factura, d.motivo, itemsDesc(d), d.estado, d.monto != null ? String(d.monto).replace('.', ',') : '', tr == null ? '' : (tr / 6e4).toFixed(1).replace('.', ','), d.respondio, d.respuesta]); });
