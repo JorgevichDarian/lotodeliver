@@ -1127,7 +1127,7 @@
       return '<section class="rj-sec ' + cls + '"><h3><span>' + tit + ' <small>(' + n + ')</small></span>' + (tot != null ? '<b>' + plata(tot) + '</b>' : '') + '</h3>' + (n ? cuerpo : '<p class="rj-vacio">' + vacio + '</p>') + '</section>';
     };
     var estD = { pendiente: 'Sin respuesta', aprobado: 'Aprobado', rechazado: 'Rechazado' };
-    abrirHoja('<div class="hoja-cab"><div><span class="cod">' + esc(r.pat) + ' · ' + fechaCorta(r.dia) + '</span><h2>Resumen de jornada</h2><p>' + esc(r.chofer) + ' · cerrada a las ' + hhmm(r.t) + '</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
+    abrirHoja('<div class="hoja-cab"><div><span class="cod">' + esc(r.pat) + ' · ' + fechaCorta(r.dia) + '</span><h2>Resumen de jornada</h2><p class="rj-prueba">Versión en prueba, aún no confirmada. Cualquier corrección/mejora comunicarse con Darian</p><p>' + esc(r.chofer) + ' · cerrada a las ' + hhmm(r.t) + '</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
       '<div class="rj-kpis"><div><small>Entregados</small><b>' + r.ent.length + '</b><span>' + plata(suma(r.ent)) + '</span></div><div class="mal"><small>Rechazos</small><b>' + r.rech.length + '</b><span>' + plata(suma(r.rech)) + '</span></div>' +
       '<div class="desc"><small>Descuentos</small><b>' + r.desc.length + '</b><span>' + plata(suma(dAp)) + '</span></div><div class="com"><small>Comodatos</small><b>' + r.com.length + '</b><span>pedidos</span></div></div>' +
       (r.sinVis ? '<p class="sub">' + r.sinVis + (r.sinVis === 1 ? ' cliente quedó' : ' clientes quedaron') + ' sin visitar o sin concretar.</p>' : '') +
