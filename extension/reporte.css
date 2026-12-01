@@ -755,3 +755,11 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .app-desc{margin:0 0 10px;padding:8px 12px;border-left:4px solid #F2C230;background:#FFFBEA;border-radius:6px;font-size:14px}
 .app-desc ul{margin:4px 0 0;padding-left:0;list-style:none}
 .app-desc li{padding:3px 0}
+/* Jornada cerrada: tiempo real hasta el cierre */
+.dia .hecho.cerrado{background:#5B6A80;opacity:.55}
+.dia .hecho.cerrado.tarde{background:#C2410C;opacity:.6}
+.dia .cierre{position:absolute;top:8px;width:3px;height:24px;margin-left:-1px;background:#1F2733;border-radius:2px}
+.dia .cierre.tarde{background:#C2410C}
+.dia .cierre span{position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:800;color:#1F2733;white-space:nowrap;background:#fff;padding:0 3px;border-radius:3px}
+.dia .cierre.tarde span{color:#C2410C}
+.c-fin .big.tarde{color:#C2410C}

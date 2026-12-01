@@ -238,7 +238,10 @@
         if (ini > v1) { e.tarde = Math.round((ini - v1) / 6e4); e.aviso = 'Levantó ruta tarde: ' + hhmm(ini) + ' (' + e.tarde + ' min después de las ' + v[1] + ')'; }
         else if (ini < v0 - 15 * 6e4) e.aviso = 'Levantó ruta antes de horario: ' + hhmm(ini) + ' (ventana ' + v[0] + ' a ' + v[1] + ')';
       }
-      var h = ini ? (ahora - ini) / 36e5 : null;
+      // Jornada cerrada: el tiempo real termina en el cierre (no sigue corriendo hasta ahora).
+      e.cierre = e.estado === 'CERRADA' && e.cierre ? new Date(e.cierre) : null;
+      var hasta = e.cierre && ini && e.cierre > ini ? e.cierre : ahora;
+      var h = ini ? (hasta - ini) / 36e5 : null;
       e.horas = h;
       e.ritmo = h && h > 0.05 ? e.hechos / h : null;
       e.fin = null;
@@ -385,10 +388,12 @@
       '<div class="ventana" style="left:' + E.x(aHora(ahora, v[0])) + '%;width:' + (E.x(aHora(ahora, v[1])) - E.x(aHora(ahora, v[0]))) + '%"></div>';
     var ini = e.inicio ? new Date(e.inicio) : null;
     var xi = ini && ini.getHours() >= 4 ? E.x(ini) : 0;
-    var xa = E.x(ahora);
+    var xa = E.x(ahora), xc = e.cierre ? E.x(e.cierre) : null;
     if (ini) {
-      c += '<div class="hecho" style="left:' + xi + '%;width:' + Math.max(0, xa - xi) + '%' + (e.estado === 'CERRADA' ? ';opacity:.35' : '') + '"></div>';
+      var xr = xc != null ? xc : xa, tardeReal = e.cierre && e.plan && e.cierre - e.plan.fin > 15 * 6e4;
+      c += '<div class="hecho' + (e.cierre ? ' cerrado' + (tardeReal ? ' tarde' : '') : '') + '" style="left:' + xi + '%;width:' + Math.max(0, xr - xi) + '%' + (e.estado === 'CERRADA' && !e.cierre ? ';opacity:.35' : '') + '"></div>';
       if (ini.getHours() >= 4) c += '<div class="ini" style="left:' + xi + '%"></div>';
+      if (e.cierre) c += '<div class="cierre' + (tardeReal ? ' tarde' : '') + '" style="left:' + xc + '%" title="Cerró la jornada a las ' + hhmm(e.cierre) + '"><span>' + hhmm(e.cierre) + '</span></div>';
     }
     if (e.fin) {
       var fuera = E.fuera(e.fin), xf = fuera ? 100 : E.x(e.fin);
@@ -403,8 +408,13 @@
     c += '<div class="obj" style="left:' + E.x(obj) + '%"></div><div class="ahora" style="left:' + xa + '%"></div></div>';
     return c;
   }
+  function difPlan(real, plan) {
+    var m = Math.round((real - plan) / 6e4);
+    return Math.abs(m) < 1 ? 'igual al plan' : (m > 0 ? '+' : '−') + (Math.abs(m) >= 60 ? Math.floor(Math.abs(m) / 60) + ' h ' + (Math.abs(m) % 60) + ' min' : Math.abs(m) + ' min') + ' vs plan';
+  }
   function lineaTitulo(e) {
     var t = 'Inicio ' + hhmm(e.inicio);
+    if (e.cierre) t += ', cerró ' + hhmm(e.cierre);
     if (e.fin) t += ', fin estimado ' + hhmm(e.fin);
     if (e.plan) t += '. ' + textoPlan(e.plan);
     return t;
@@ -1149,9 +1159,9 @@
         '<div class="avance" title="' + e.entregados + ' entregados, ' + e.parciales + ' parciales, ' + e.rechazos + ' rechazos, ' + e.pendientes + ' pendientes"><i class="e" style="width:' + ancho(e.entregados) + '%"></i><i class="p" style="width:' + ancho(e.parciales) + '%"></i><i class="r" style="width:' + ancho(e.rechazos) + '%"></i></div>' +
         (otCam[e.patente] && otCam[e.patente].total ? '<span class="mini" title="OT en vivo: a tiempo sobre visitados (' + otCam[e.patente].ok + ' de ' + otCam[e.patente].visitados + '). OT del día: ' + pct(otCam[e.patente].ok, otCam[e.patente].total) + ' sobre ' + otCam[e.patente].total + ' pedidos.">OT vivo ' + pct(otCam[e.patente].ok, otCam[e.patente].visitados) + '</span>' : '') + '</div>' +
         '<div class="c-ritmo n"><span class="big">' + (e.ritmo ? e.ritmo.toFixed(1) : '—') + '</span><span class="mini">cli/h</span></div>' +
-        '<div class="c-fin n"' + (e.plan ? ' title="' + esc(textoPlan(e.plan)) + '"' : '') + '><span class="big">' + (e.fin ? hhmm(e.fin) : '—') + '</span><span class="mini">' +
+        '<div class="c-fin n"' + (e.plan ? ' title="' + esc(textoPlan(e.plan)) + '"' : '') + '><span class="big' + (e.cierre && e.plan && e.cierre - e.plan.fin > 15 * 6e4 ? ' tarde' : '') + '"' + (e.cierre ? ' title="Hora real de cierre de jornada"' : '') + '>' + (e.fin ? hhmm(e.fin) : e.cierre ? hhmm(e.cierre) : '—') + '</span><span class="mini">' +
         (e.plan ? '<b class="plan-txt' + (e.plan.fin > aHora(ahora, objetivo(ahora)) ? ' tarde' : '') + '">plan ' + hhmm(e.plan.fin) + '</b> ' : '') +
-        (e.fin && e.fin.toDateString() !== ahora.toDateString() ? 'mañana' : e.estado === 'ABIERTA' && e.pendientes ? (e.sinAvanceMin < 1 ? 'visita hace <1 min' : 'visita hace ' + Math.round(e.sinAvanceMin) + ' min') : e.estado === 'CERRADA' ? 'cerrada' : '') +
+        (e.fin && e.fin.toDateString() !== ahora.toDateString() ? 'mañana' : e.estado === 'ABIERTA' && e.pendientes ? (e.sinAvanceMin < 1 ? 'visita hace <1 min' : 'visita hace ' + Math.round(e.sinAvanceMin) + ' min') : e.estado === 'CERRADA' ? (e.cierre ? 'real' + (e.plan ? ' · ' + difPlan(e.cierre, e.plan.fin) : '') : 'cerrada') : '') +
         '</span></div></div>';
       if (abierto) h += '<div class="det">' + detalle(e, E, ahora) + '</div>';
     });
@@ -1167,7 +1177,7 @@
         return '<li data-ir="' + esc(e.patente) + '" style="--c:' + COLOR[e.sem] + '">' + chapa(e.patente) + '<div>' + e.alertas.map(function (a) { return '<p>' + esc(a) + '</p>'; }).join('') + '</div></li>';
       }).join('') + '</ul>' : '<p class="sinalertas">Sin alertas por ahora.</p>') + '</aside></div>';
 
-    h += '<p class="nota">La línea de cada camión va desde que levantó ruta hasta ahora; la parte punteada es la proyección al ritmo actual. ' +
+    h += '<p class="nota">La línea de cada camión va desde que levantó ruta hasta ahora (o hasta que cerró la jornada, marcado con su hora); la parte punteada es la proyección al ritmo actual. ' +
       'Línea punteada vertical: fin objetivo. Franja rayada: ventana de apertura (' + ventanaApertura(ahora).join(' a ') + '). ' +
       'Ritmo = clientes visitados por hora desde el inicio de jornada. "Visita hace" se mide desde que este reporte vio el último cambio.</p>';
     $('contenido').innerHTML = h;
