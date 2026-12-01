@@ -50,23 +50,24 @@
         v = v || {};
         var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), cg = cambio('gps', v.gps);
         st.diaOk = true;
+        var cr = cambio('rutas', v.rutas); if (cr) st.rutas = v.rutas || {};
         st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.gps = v.gps || {};
         if (cn) { pintarBadge(); pintarNC(); }
         if (cv) { pintarBadge(); pintarRechazos(); }
         if (cc) { pintarBadge(); pintarComodatos(); }
         if (cm) pintarKpis();
         if (cg) { if (api.alGps) api.alGps(); pintarCamiones(); }
-        if (cv || cs || co || cn) avisarCambio();
+        if (cv || cs || co || cn || cr) avisarCambio();
       }, err),
       fb.escuchar('descuentos', function (v) { st.desc = v || {}; st.descOk = true; pintarBadge(); pintarDescuentos(); }, err, '&orderBy=' + encodeURIComponent('"dia"') + '&equalTo=' + encodeURIComponent('"' + DIA + '"')),
     ];
-    leerRutas();
+    // La hoja de ruta llega por la misma conexión en vivo del día (no hace falta pedirla aparte).
     leerViejos();
     leerDemoras();
     clearInterval(timer);
     timer = setInterval(function () {
       if (sigueHoy && LTFirebase.dia() !== DIA) { DIA = LTFirebase.dia(); st.rutas = null; escuchar(); return; } // cambió el día
-      leerRutas(); leerViejos(); leerDemoras();
+      leerViejos(); leerDemoras();
     }, 5 * 6e4);
     if (esModulador()) fb.get('usuarios').then(function (u) { st.usuarios = u || {}; pintarChoferes(); }, function () {});
   }
@@ -223,19 +224,39 @@
     });
     return out;
   }
+  // Publica la hoja de ruta camión por camión (rutas/{PAT}) y solo los que cambiaron: con muchos camiones
+  // y el detalle de productos, un único envío de todo el día puede tardar más de lo que Firebase espera.
   function alLeerChess(ch, vt, nbReal) {
     if (!fb || !fb.sesion() || !esModulador() || publicando || !ch || !ch.data) return;
     if (ch.dia && ch.dia !== DIA) return; // lectura de Chess de otro día
-    var rutas = armarRutas(ch, vt, nbReal), firma = JSON.stringify(rutas);
-    if (!Object.keys(rutas).length) return;
-    if (st.pub.dia === DIA && st.pub.firma === firma && st.rutas && Object.keys(st.rutas).length) return;
-    publicando = true; pintarCamiones();
-    Object.keys(rutas).forEach(function (p) { rutas[p].at = fb.AHORA; });
-    fb.put('dias/' + DIA + '/rutas', rutas).then(function () {
-      st.pub = { dia: DIA, firma: firma, at: Date.now(), n: Object.keys(rutas).length };
+    var rutas = armarRutas(ch, vt, nbReal), pats = Object.keys(rutas);
+    if (!pats.length) return;
+    var firmas = {}; pats.forEach(function (p) { firmas[p] = JSON.stringify(rutas[p]); });
+    var previas = st.pub.dia === DIA && st.pub.firmas ? st.pub.firmas : {};
+    var cambian = pats.filter(function (p) { return previas[p] !== firmas[p] || !(st.rutas && st.rutas[p]); });
+    var sobran = Object.keys(st.rutas || {}).filter(function (p) { return !rutas[p]; });
+    if (!cambian.length && !sobran.length) return;
+    publicando = true; st.pubProg = { hechos: 0, total: cambian.length + sobran.length }; pintarCamiones();
+    var ok = Object.assign({}, previas), fallas = [];
+    Object.keys(ok).forEach(function (p) { if (!rutas[p]) delete ok[p]; });
+    function uno(p, intento) {
+      var r = Object.assign({}, rutas[p], { at: fb.AHORA });
+      return fb.put('dias/' + DIA + '/rutas/' + p, r).then(function () { ok[p] = firmas[p]; }, function (e) {
+        if (intento < 2) return new Promise(function (res) { setTimeout(res, 2000 * intento); }).then(function () { return uno(p, intento + 1); });
+        fallas.push(p + ' (' + e.message + ')');
+      }).then(function () { st.pubProg.hechos++; pintarCamiones(); });
+    }
+    // De a 3 camiones a la vez.
+    var cola = cambian.slice(), trabajos = [];
+    function hilo() { var p = cola.shift(); return p ? uno(p, 1).then(hilo) : Promise.resolve(); }
+    for (var i = 0; i < 3; i++) trabajos.push(hilo());
+    Promise.all(trabajos).then(function () {
+      return Promise.all(sobran.map(function (p) { return fb.del('dias/' + DIA + '/rutas/' + p).then(null, function () { /* se reintenta en la próxima lectura */ }); }));
+    }).then(function () {
+      st.pub = { dia: DIA, firmas: ok, at: Date.now(), n: pats.length - fallas.length };
       guardar('ldTabPublicado', st.pub);
-      return leerRutas();
-    }, function (e) { st.error = 'No se pudo publicar la hoja de ruta: ' + e.message; }).then(function () { publicando = false; pintar(); });
+      st.error = fallas.length ? 'No se pudieron publicar ' + fallas.length + ' camiones: ' + fallas.join(', ') + '. Se reintenta solo con la próxima lectura de Chess.' : '';
+    }).then(function () { publicando = false; st.pubProg = null; pintar(); });
   }
 
   // ---------- pestaña App choferes ----------
@@ -620,7 +641,7 @@
     var el = document.getElementById('ch-cams');
     if (!el) return;
     var rutas = st.rutas || {}, pats = Object.keys(rutas).sort();
-    var h = '<p class="ch-sub">' + (publicando ? 'Publicando la hoja de ruta…' : st.pub.dia === DIA ? 'Hoja de ruta publicada a las ' + hhmm(st.pub.at) + ' (' + st.pub.n + ' camiones). Se vuelve a publicar sola cuando cambia Chess.' : 'La hoja de ruta se publica sola cada vez que el Tablero lee Chess.') + '</p>';
+    var h = '<p class="ch-sub">' + (publicando ? 'Publicando la hoja de ruta…' + (st.pubProg ? ' (' + st.pubProg.hechos + ' de ' + st.pubProg.total + ' camiones)' : '') : st.pub.dia === DIA ? 'Hoja de ruta publicada a las ' + hhmm(st.pub.at) + ' (' + st.pub.n + ' camiones). Se vuelve a publicar sola cuando cambia Chess.' : 'La hoja de ruta se publica sola cada vez que el Tablero lee Chess.') + '</p>';
     if (!pats.length) h += '<p class="ch-vacio">Todavía no hay hoja de ruta publicada hoy. Tocá <b>Chess</b> o <b>Actualizar todo</b> arriba.</p>';
     else {
       h += '<table class="ch-tabla"><thead><tr><th>Camión</th><th>Chofer en la app</th><th class="n">Visitados</th><th class="n" title="Avisos de próximo cliente enviados por WhatsApp">Avisos WA</th><th>GPS</th></tr></thead><tbody>' + pats.map(function (p) {
