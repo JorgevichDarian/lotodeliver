@@ -132,3 +132,9 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 ## Resumen de jornada en la app
 - Al cerrar jornada (menú ⋮) se arma `resumenJornada()` antes de soltar el camión y se muestra `verResumen()`: tarjetas Entregados / Rechazos / Descuentos / Comodatos y listas por cliente con montos. Montos = facturas menos notas de crédito; en parciales, lo rechazado son las facturas rechazadas. Descuentos: total de los aprobados. Comodatos: copia local del día y total en bultos por artículo.
 - Se guarda en localStorage `ldAppUltimoResumen`; en la pantalla de camiones aparece "Ver resumen de la jornada de PAT" para ese día.
+
+## Ajustes al cálculo de ruta (v1.18.0)
+- App (optimo.js): cada parada usa su demora (`dem`: demoraManual o promedio de los últimos 10 check-in sin extremos, leído de demoras/ y demoraManual/ por `cargarDemoras`); si no tiene, la general (mediana del día o 10 min).
+- Prioridad (`prioridadDe`): supermercados por razón social (RE_SUPER: COTO, INC, SAIEP, DORINKA, COOPERATIVA OBRERA, Carrefour, La Anónima, Changomás, Vea, Jumbo, Disco, Makro, Vital, Diarco, Yaguar, Maxiconsumo, "supermercado"...) y pedidos >= 100 bultos (suma de bultos de las facturas). Peso w = 0,35 súper + 0,35 grande + min(0,5; bultos/600); el costo suma w × minutos hasta su llegada. Partida extra "prioritarios primero". En la lista se ve la etiqueta azul "Súper" / "N bultos".
+- Ruta inicial: al abrir el camión sin ruta calculada y sin visitas, se calcula sola desde el CD (CD_LL) desde la apertura (07:30, sáb 08:00) o la hora actual si es más tarde. El chofer la recalcula con "Recalcular desde mi ubicación". optimo/{PAT} lleva desdeCD.
+- Tablero (reporte.js): manejo con OSRM table (× 1,25 camión) entre CD y clientes de cada camión, una consulta por camión en cola (1/s), cache en memoria (`osrm`, `minManejo`, `kmManejo`). Fallback línea recta × 1,3 a 25 km/h mientras carga.

@@ -4,9 +4,14 @@
    - Tiempos de manejo: matriz de OSRM (router.project-osrm.org, auto, por calles y sentido de
      circulación), corregida por un factor de camión. Si OSRM no responde: distancia en línea recta
      × 1,35 a 25 km/h.
+   - Tiempo en cada cliente: la demora propia del cliente (historial de check-in o fijada a mano);
+     si no tiene, la general.
    - Costo de un orden: hora de fin + penalidad por cada minuto que se llega después de que cierra
      la ventana (y una penalidad fija por cliente fuera de ventana). Si se llega antes de que abra,
      se espera.
+   - Prioridad: supermercados y pedidos grandes (100 bultos o más) suman un costo por cada minuto
+     que se demora su llegada (peso según bultos), así tienden a ir primero sin desviar demasiado
+     la ruta ni romper ventanas de otros clientes.
    - Búsqueda: varias soluciones de partida (vecino más cercano, el que cierra primero, inserción
      más barata y el orden de la hoja de ruta) mejoradas con Or-opt (mover tramos de 1 a 3 clientes)
      y 2-opt hasta que no mejoran. */
@@ -68,7 +73,7 @@
 
   // Recorre un orden (índices de parada, 1..n; el 0 es el origen) y calcula llegadas y penalidades.
   function evaluar(orden, M, P, t0, servicio, conDetalle) {
-    var t = t0, prev = 0, tarde = 0, nTarde = 0, espera = 0, kmT = 0, det = conDetalle ? [] : null;
+    var t = t0, prev = 0, tarde = 0, nTarde = 0, espera = 0, kmT = 0, prio = 0, det = conDetalle ? [] : null;
     for (var i = 0; i < orden.length; i++) {
       var k = orden[i], v = P[k - 1].v;
       t += M.min[prev][k];
@@ -82,11 +87,12 @@
         } else { atraso = t - v[v.length - 1][1]; tarde += atraso; nTarde++; est = 'tarde'; }
       }
       if (det) det.push({ i: k - 1, llega: llega, inicio: t, est: est, atraso: atraso });
-      t += servicio;
+      if (P[k - 1].w) prio += P[k - 1].w * (t - t0);
+      t += P[k - 1].s != null ? P[k - 1].s : servicio;
       prev = k;
     }
-    var costo = (t - t0) + tarde * PEN_MIN_TARDE + nTarde * PEN_CLIENTE_TARDE;
-    return { costo: costo, fin: t, tarde: tarde, nTarde: nTarde, espera: espera, km: kmT, det: det };
+    var costo = (t - t0) + tarde * PEN_MIN_TARDE + nTarde * PEN_CLIENTE_TARDE + prio;
+    return { costo: costo, fin: t, tarde: tarde, nTarde: nTarde, espera: espera, km: kmT, prio: prio, det: det };
   }
 
   function mejorar(orden, f) {
@@ -149,7 +155,7 @@
         var vb = P[best - 1].v;
         t += M.min[prev][best];
         for (var q = 0; q < vb.length; q++) if (vb[q][1] >= t) { t = Math.max(t, vb[q][0]); break; }
-        t += servicio;
+        t += P[best - 1].s != null ? P[best - 1].s : servicio;
         libres.splice(libres.indexOf(best), 1); o.push(best); prev = best;
       }
       partidas.push(o);
@@ -172,6 +178,17 @@
     // 5) El orden de la hoja de ruta.
     partidas.push(todos.slice().sort(function (a, b) { return (P[a - 1].orden || 9999) - (P[b - 1].orden || 9999); }));
 
+    // 6) Prioritarios primero (por peso y cercanía), después el resto por vecino más cercano.
+    (function () {
+      var o = [], prev = 0, libres = todos.slice();
+      while (libres.length) {
+        var pr = libres.filter(function (k) { return P[k - 1].w; }), cand = pr.length ? pr : libres;
+        cand.sort(function (a, b) { return (M.min[prev][a] - (P[a - 1].w || 0) * 30) - (M.min[prev][b] - (P[b - 1].w || 0) * 30); });
+        prev = cand[0]; o.push(prev); libres.splice(libres.indexOf(prev), 1);
+      }
+      partidas.push(o);
+    })();
+
     var mejor = null;
     partidas.forEach(function (o) {
       var r = mejorar(o, f);
@@ -183,12 +200,13 @@
       hoja: { fin: base.fin, nTarde: base.nTarde, km: base.km } };
   }
 
-  // Calcula todo: origen [lat, lng], clientes [{ codigo, ll, ventana, n }], t0 en minutos, servicio en minutos.
+  // Calcula todo: origen [lat, lng], clientes [{ codigo, ll, ventana, n, dem (min, opcional), w (prioridad) }],
+  // t0 en minutos, servicio en minutos (demora general para los que no tienen la suya).
   // Devuelve una promesa con { orden: [códigos], llegadas: { código: {…} }, sinUbicacion: [códigos], fuente, km, … }.
   function calcular(origen, clientes, t0, servicio, fetchFn) {
     var con = clientes.filter(function (c) { return c.ll && isFinite(c.ll[0]) && isFinite(c.ll[1]); });
     var sin = clientes.filter(function (c) { return con.indexOf(c) < 0; }).map(function (c) { return c.codigo; });
-    var P = con.map(function (c) { return { v: ventanas(c.ventana), orden: c.n }; });
+    var P = con.map(function (c) { return { v: ventanas(c.ventana), orden: c.n, s: c.dem != null && isFinite(c.dem) ? +c.dem : null, w: +c.w || 0 }; });
     var pts = [origen].concat(con.map(function (c) { return c.ll; }));
     var conMatriz = pts.length > 100 ? Promise.resolve(matrizRecta(pts)) : matrizOsrm(pts, fetchFn).catch(function () { return matrizRecta(pts); });
     return conMatriz.then(function (M) {

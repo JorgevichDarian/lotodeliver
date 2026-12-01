@@ -290,9 +290,60 @@
 
   // ---------- horario proyectado de la ruta ----------
   // Desde el inicio de ruta (o la apertura, si todavía no salió): viaje del CD al primer cliente, entre
-  // clientes en el orden de la hoja de ruta y de vuelta al CD, en línea recta × 1,3 (calles) a 25 km/h,
-  // más la demora por cliente.
-  var VEL_KMH = 25, FACTOR_CALLES = 1.3;
+  // clientes en el orden de la ruta y de vuelta al CD, más la demora por cliente.
+  // Manejo: tiempos por calle de OSRM (sentido de circulación incluido) corregidos para camión (× 1,25),
+  // los mismos que usa la app para la ruta óptima. Mientras no llegan (o si OSRM no responde) se
+  // estima en línea recta × 1,3 a 25 km/h.
+  var VEL_KMH = 25, FACTOR_CALLES = 1.3, FACTOR_CAMION = 1.25;
+  var osrm = { min: {}, km: {}, pedidos: {}, cola: [], activo: false, ok: 0 };
+  function claveLL(p) { return (+p[0]).toFixed(4) + ',' + (+p[1]).toFixed(4); }
+  function minManejo(a, b) {
+    var m = osrm.min[claveLL(a) + '|' + claveLL(b)];
+    return m != null ? m : kmEntre(a, b) / VEL_KMH * 60;
+  }
+  function kmManejo(a, b) { var k = osrm.km[claveLL(a) + '|' + claveLL(b)]; return k != null ? k : kmEntre(a, b); }
+  function camionOsrm(a, b) { return osrm.min[claveLL(a) + '|' + claveLL(b)] != null; }
+  // Pide a OSRM la matriz de tiempos entre el CD y los clientes del camión (una vez por conjunto de puntos).
+  function pedirMatriz(pts) {
+    var uni = {}, lista = [];
+    pts.forEach(function (p) { if (p && isFinite(p[0]) && isFinite(p[1])) { var k = claveLL(p); if (!uni[k]) { uni[k] = 1; lista.push(p); } } });
+    if (lista.length < 2 || lista.length > 100) return;
+    var firma = lista.map(claveLL).sort().join(';');
+    if (osrm.pedidos[firma]) return;
+    var falta = lista.some(function (a) { return lista.some(function (b) { return a !== b && osrm.min[claveLL(a) + '|' + claveLL(b)] == null; }); });
+    if (!falta) { osrm.pedidos[firma] = 1; return; }
+    osrm.pedidos[firma] = 1;
+    osrm.cola.push(lista);
+    siguienteOsrm();
+  }
+  function siguienteOsrm() {
+    if (osrm.activo || !osrm.cola.length) return;
+    osrm.activo = true;
+    var lista = osrm.cola.shift();
+    var url = 'https://router.project-osrm.org/table/v1/driving/' + lista.map(function (p) { return (+p[1]).toFixed(6) + ',' + (+p[0]).toFixed(6); }).join(';') + '?annotations=duration,distance';
+    fetch(url).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || j.code !== 'Ok') return;
+      lista.forEach(function (a, i) {
+        lista.forEach(function (b, k) {
+          if (i === k) return;
+          var d = j.durations[i][k], m = j.distances && j.distances[i][k];
+          if (d != null) osrm.min[claveLL(a) + '|' + claveLL(b)] = d / 60 * FACTOR_CAMION;
+          if (m != null) osrm.km[claveLL(a) + '|' + claveLL(b)] = m / 1000;
+        });
+      });
+      osrm.ok++;
+      cacheProy = {};
+      clearTimeout(osrm.tPintar); osrm.tPintar = setTimeout(pintar, 300);
+    }).catch(function () { /* sin OSRM: queda la estimación en línea recta */ }).then(function () {
+      osrm.activo = false;
+      setTimeout(siguienteOsrm, 1100); // el servidor público pide no más de una consulta por segundo
+    });
+  }
+  function puntosCamion(pat) {
+    var pts = [cfg.cdLL];
+    listaClientes(pat).forEach(function (c) { var v = vt && vt.mapa && c.codigo ? vt.mapa[c.codigo] : null; if (v && v.ll) pts.push(v.ll); });
+    return pts;
+  }
   function kmEntre(a, b) {
     var r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
     var x = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
@@ -305,17 +356,18 @@
       .sort(function (a, b) { return a.k - b.k || a.i - b.i; }).map(function (x) { return x.c; });
     var ini = e.inicio ? new Date(e.inicio) : null;
     if (!ini || ini.getHours() < 4) ini = aHora(ahora, ventanaApertura(ahora)[0]);
-    var km = 0, sinLl = 0, prev = cfg.cdLL, n = 0, demTot = 0, fuentes = { manual: 0, historial: 0, general: 0 };
+    pedirMatriz(puntosCamion(pat));
+    var km = 0, manejo = 0, sinLl = 0, prev = cfg.cdLL, n = 0, demTot = 0, fuentes = { manual: 0, historial: 0, general: 0 }, porCalle = true;
     orden.forEach(function (c) {
       var v = vt && vt.mapa && c.codigo ? vt.mapa[c.codigo] : null;
-      if (v && v.ll) { if (prev) km += kmEntre(prev, v.ll); prev = v.ll; } else sinLl++;
+      if (v && v.ll) { if (prev) { km += kmManejo(prev, v.ll); manejo += minManejo(prev, v.ll); porCalle = porCalle && camionOsrm(prev, v.ll); } prev = v.ll; } else sinLl++;
       var d = demoraPlan(c.codigo);
       demTot += d.min; fuentes[d.fuente]++;
       n++;
     });
-    if (cfg.cdLL && prev && prev !== cfg.cdLL) km += kmEntre(prev, cfg.cdLL);
-    var manejo = km / VEL_KMH * 60, total = manejo + demTot;
-    return { ini: ini, fin: new Date(ini.getTime() + total * 6e4), km: km, manejo: manejo, n: n, sinLl: sinLl, conCD: !!cfg.cdLL, demTot: demTot, fuentes: fuentes };
+    if (cfg.cdLL && prev && prev !== cfg.cdLL) { km += kmManejo(prev, cfg.cdLL); manejo += minManejo(prev, cfg.cdLL); porCalle = porCalle && camionOsrm(prev, cfg.cdLL); }
+    var total = manejo + demTot;
+    return { ini: ini, fin: new Date(ini.getTime() + total * 6e4), km: km, manejo: manejo, n: n, sinLl: sinLl, conCD: !!cfg.cdLL, demTot: demTot, fuentes: fuentes, porCalle: porCalle };
   }
   function textoPlan(p) {
     var f = p.fuentes, det = [];
@@ -323,7 +375,7 @@
     if (f.manual) det.push(f.manual + ' con demora fijada a mano');
     if (f.general) det.push(f.general + ' con la general de ' + cfg.demora + ' min');
     return 'Horario proyectado: sale ' + hhmm(p.ini) + ', termina ~' + hhmm(p.fin) + ' (' + p.n + ' clientes con ' + Math.round(p.demTot) + ' min de demora: ' + det.join(', ') + '; + ' +
-      Math.round(p.km) + ' km a ' + VEL_KMH + ' km/h = ' + Math.round(p.manejo) + ' min de manejo' + (p.conCD ? ', con ida y vuelta al CD' : ', sin el viaje desde y hacia el CD') + ')' +
+      Math.round(p.km) + ' km = ' + Math.round(p.manejo) + ' min de manejo ' + (p.porCalle ? 'en camión por calle' : 'estimado en línea recta a ' + VEL_KMH + ' km/h (calculando por calle…)') + (p.conCD ? ', con ida y vuelta al CD' : ', sin el viaje desde y hacia el CD') + ')' +
       (p.sinLl ? '. ' + p.sinLl + ' clientes sin ubicación: solo suman la demora.' : '.');
   }
 
@@ -667,9 +719,10 @@
   // (fijada a mano, la de su historial de check-in o la general).
   function proyeccion(pat, ahora) {
     var dv = window.LTChoferes && LTChoferes.demVersion ? LTChoferes.demVersion() : 0;
-    var k = pat + '|' + (nb && nb.at) + '|' + (ch && ch.at) + '|' + (vt && vt.at) + '|' + Math.floor(ahora / 6e4) + '|' + dv + '|' + cfg.demora + '|' + cfg.cdLL;
+    var k = pat + '|' + (nb && nb.at) + '|' + (ch && ch.at) + '|' + (vt && vt.at) + '|' + Math.floor(ahora / 6e4) + '|' + dv + '|' + cfg.demora + '|' + cfg.cdLL + '|' + osrm.ok;
     if (cacheProy[k]) return cacheProy[k];
     var lista = listaClientes(pat), res = { porCli: {}, riesgo: 0, justo: 0, m: null };
+    pedirMatriz(puntosCamion(pat));
     var llDe = function (c) { var v = vt && vt.mapa && c.codigo ? vt.mapa[c.codigo] : null; return v && v.ll ? v.ll : null; };
     // Punto de partida: la última visita con hora.
     var ult = null;
@@ -693,7 +746,7 @@
       var ll = llDe(c), dem = demoraPlan(c.codigo).min, eta;
       if (c.enCliente) { eta = c.enCliente; t = Math.max(ahora.getTime(), c.enCliente + dem * 6e4); }
       else {
-        if (pos && ll) t += kmEntre(pos, ll) / VEL_KMH * 36e5;
+        if (pos && ll) t += minManejo(pos, ll) * 6e4;
         eta = t;
         t += dem * 6e4;
       }
@@ -714,7 +767,7 @@
       res.porCli[claveCli(c)] = { eta: eta, riesgo: riesgo, pos: i + 1, m: dem, enCliente: !!c.enCliente };
     });
     res.m = pend.length ? sumaDem / pend.length : +cfg.demora || 10;
-    res.fin = pend.length ? new Date(t + (pos && cfg.cdLL ? kmEntre(pos, cfg.cdLL) / VEL_KMH * 36e5 : 0)) : null;
+    res.fin = pend.length ? new Date(t + (pos && cfg.cdLL ? minManejo(pos, cfg.cdLL) * 6e4 : 0)) : null;
     if (Object.keys(cacheProy).length > 200) cacheProy = {};
     cacheProy[k] = res;
     return res;
@@ -761,7 +814,7 @@
   }
   var TXT_RIESGO = { riesgo: 'En riesgo', justo: 'Justo', antes: 'Llega antes', ok: 'Pendiente', sin: 'Pendiente' };
   function tituloOT(r) {
-    var t = (r.eta && r.st === 'pend' ? TXT_RIESGO[r.riesgo] + '. Llegada estimada ' + hhmm(r.eta) + ' (' + r.pos + '.º en la secuencia; demora de este cliente ' + fmtMin(r.minCli) + ', manejo a ' + VEL_KMH + ' km/h)' : TXT_OT[r.st]) + '. Ventana: ' + (r.f.length ? textoVentana(r.f) : 'sin ventana (el OT se da por cumplido)');
+    var t = (r.eta && r.st === 'pend' ? TXT_RIESGO[r.riesgo] + '. Llegada estimada ' + hhmm(r.eta) + ' (' + r.pos + '.º en la secuencia; demora de este cliente ' + fmtMin(r.minCli) + ', manejo en camión por calle)' : TXT_OT[r.st]) + '. Ventana: ' + (r.f.length ? textoVentana(r.f) : 'sin ventana (el OT se da por cumplido)');
     if (r.h) t += '. Entrega: ' + hhmm(r.h.t) + (r.h.fuente === 'reporte' ? ' (hora en que el reporte vio el cambio)' : r.h.fuente === 'chess' ? ' (liquidación de Chess' + (r.h.prox ? ', a ' + Math.round(r.h.prox) + ' m del cliente' : '') + ')' : r.h.fuente === 'app' ? ' (marcada por el chofer en la app)' : ' (Nextbyn)');
     if (r.st === 'sinhora') t += '. Ni la liquidación de Chess ni Nextbyn informan la hora de esta entrega.';
     return t;
@@ -770,7 +823,7 @@
     var p = proyeccion(pat, ahora);
     if (!p || (!p.riesgo && !p.justo && !Object.keys(p.porCli).length)) return '';
     var fuente = nb && nb.fuente === 'app' ? 'orden de la hoja de ruta publicada para la app' : nb && nb.cli && nb.cli.colSeq ? 'columna ' + nb.cli.colSeq + ' de Nextbyn' : 'orden de la lista de Clientes de Nextbyn';
-    return '<span class="ot-res" title="' + esc('Secuencia: ' + fuente + '. Llegadas: desde la última visita, manejo entre clientes a ' + VEL_KMH + ' km/h más la demora de cada cliente (promedio ' + fmtMin(p.m) + ').') + '">En riesgo <b>' + p.riesgo + '</b> <small>' + (p.justo ? p.justo + ' justos, ' : '') + 'demora prom. ' + fmtMin(p.m) + (p.fin ? ' · vuelve al CD ~' + hhmm(p.fin) : '') + '</small></span>';
+    return '<span class="ot-res" title="' + esc('Secuencia: ' + fuente + '. Llegadas: desde la última visita, manejo entre clientes en camión por calle (OSRM × 1,25) más la demora de cada cliente (promedio ' + fmtMin(p.m) + ').') + '">En riesgo <b>' + p.riesgo + '</b> <small>' + (p.justo ? p.justo + ' justos, ' : '') + 'demora prom. ' + fmtMin(p.m) + (p.fin ? ' · vuelve al CD ~' + hhmm(p.fin) : '') + '</small></span>';
   }
   // ---------- ruta óptima de la app: orden de los pendientes y cumplimiento ----------
   function optDe(pat) {

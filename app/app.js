@@ -190,6 +190,9 @@
     st.checkin = ci && ci.dia === DIA && ci.pat === st.pat ? ci : null;
     var g = leer('ldAppOptimo', null);
     st.opt = g && g.dia === DIA && g.pat === st.pat && g.uid === fb.sesion().uid ? g : null;
+    // Ruta óptima inicial: si todavía no hay una para este camión y día, se calcula sola desde el CD.
+    var patIni = st.pat;
+    cargarDemoras().then(function () { esperarRutaInicial(patIni, 0); });
     oyentesRuta.forEach(function (o) { o.cerrar(); });
     oyentesRuta = [fb.escuchar('dias/' + DIA + '/visitas/' + st.pat, function (v) {
       st.visitas = v || {};
@@ -313,7 +316,7 @@
     v.innerHTML = h;
     Array.prototype.forEach.call(v.querySelectorAll('.seg button'), function (b) { b.onclick = function () { st.filtro = b.getAttribute('data-f'); pintarClientes(); }; });
     Array.prototype.forEach.call(v.querySelectorAll('.cli'), function (b) { b.onclick = function () { fichaCliente(b.getAttribute('data-cod')); }; });
-    var bo = document.getElementById('b-opt'); if (bo) bo.onclick = calcularOptimo;
+    var bo = document.getElementById('b-opt'); if (bo) bo.onclick = function () { calcularOptimo(bo.hasAttribute('data-cd')); };
     var bv = document.getElementById('b-opt-ver'); if (bv) bv.onclick = function () { st.verOpt = !st.verOpt; pintarClientes(); pintarMapa(); };
   }
 
@@ -351,25 +354,72 @@
         { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
     });
   }
-  function calcularOptimo() {
+  // ---------- datos para la ruta óptima: demora por cliente y prioridad ----------
+  var CD_LL = [-38.889468, -68.103915];
+  var MUESTRAS_DEM = 10;
+  // Demora de cada cliente con el mismo criterio que el Tablero: la fijada a mano por el modulador o el
+  // promedio de sus últimos 10 check-in (sin el más alto ni el más bajo cuando hay 5 o más).
+  function cargarDemoras() {
+    if (st.demCarga && Date.now() - st.demCarga < 30 * 6e4) return Promise.resolve();
+    return Promise.all([fb.get('demoras'), fb.get('demoraManual')]).then(function (r) {
+      var out = {};
+      Object.keys(r[0] || {}).forEach(function (cod) {
+        var m = Object.keys(r[0][cod] || {}).map(function (k) { return r[0][cod][k]; }).filter(function (x) { return x && +x.d > 0 && +x.d <= 180; });
+        m.sort(function (a, b) { return String(a.dia).localeCompare(String(b.dia)) || (a.t || 0) - (b.t || 0); });
+        m = m.slice(-MUESTRAS_DEM).map(function (x) { return +x.d; }).sort(function (a, b) { return a - b; });
+        if (m.length >= 5) m = m.slice(1, -1);
+        if (m.length) out[cod] = { min: m.reduce(function (a, b) { return a + b; }, 0) / m.length, fuente: 'historial' };
+      });
+      Object.keys(r[1] || {}).forEach(function (cod) { var x = r[1][cod]; if (x && +x.min >= 0) out[cod] = { min: +x.min, fuente: 'manual' }; });
+      st.dem = out; st.demCarga = Date.now();
+    }, function () { /* sin conexión: se usa la demora general */ });
+  }
+  function demoraDe(cod) { var d = st.dem && st.dem[cod]; return d ? Math.max(1, Math.min(120, d.min)) : null; }
+  // Prioridad: supermercados y cadenas (por razón social) y pedidos de 100 bultos o más.
+  var RE_SUPER = /\b(COTO|INC|S\.?\s?A\.?\s?I\.?\s?E\.?\s?P\.?|SAIEP|DORINKA|COOPERATIVA OBRERA|COOP\.? OBRERA|CARREFOUR|LA AN[OÓ]NIMA|AN[OÓ]NIMA|CHANGOM[AÁ]S|WALMART|JUMBO|VEA|DISCO|MAKRO|VITAL|DIARCO|YAGUAR|MAXICONSUMO|SUPERMERCADOS?|HIPERMERCADOS?|AUTOSERVICIO MAYORISTA)\b/i;
+  var BULTOS_GRANDE = 100;
+  function bultosDe(c) {
+    if (c.bultos != null) return +c.bultos || 0;
+    return (c.facturas || []).filter(function (f) { return !esNotaCredito(f); }).reduce(function (a, f) { return a + (f.items || []).reduce(function (b, i) { return b + (+i.bultos || 0); }, 0); }, 0);
+  }
+  function esSuper(c) { return RE_SUPER.test(String(c.nombre || '')); }
+  function prioridadDe(c) {
+    var sup = esSuper(c), b = bultosDe(c), grande = b >= BULTOS_GRANDE;
+    if (!sup && !grande) return { w: 0 };
+    // Peso: costo (en minutos) por cada minuto que se atrasa su llegada. Crece con el tamaño del pedido.
+    var w = (sup ? 0.35 : 0) + (grande ? 0.35 : 0) + Math.min(0.5, b / 600);
+    return { w: Math.round(w * 100) / 100, sup: sup, grande: grande, bultos: Math.round(b) };
+  }
+  function esperarRutaInicial(pat, n) {
+    if (st.pat !== pat || st.opt || st.calculando) return;
+    var r = ruta();
+    if (!r || !r.clientes) { if (n < 20) setTimeout(function () { esperarRutaInicial(pat, n + 1); }, 1500); return; }
+    if (clientes().some(function (c) { return c.vis; })) return; // ya empezó: recalcula el chofer
+    calcularOptimo(true);
+  }
+
+  function calcularOptimo(desdeCD) {
     if (st.calculando || !window.LTOptimo) return;
+    desdeCD = desdeCD === true;
     var pend = clientes().filter(function (c) { return !c.vis; });
     if (!pend.length) return;
     st.calculando = true; pintarClientes();
     var origen = null, servicio = servicioMin(), t0 = horaSalida();
-    ubicacion().then(function (ll) {
+    if (desdeCD && DIA === HOY) { var p0 = HOY.split('-'), ap = new Date(+p0[0], +p0[1] - 1, +p0[2]).getDay() === 6 ? 8 * 60 : 7 * 60 + 30; t0 = Math.max(t0, ap); }
+    cargarDemoras().then(function () { return desdeCD ? CD_LL : ubicacion(); }).then(function (ll) {
       origen = ll;
-      return LTOptimo.calcular(origen, pend.map(function (c) { return { codigo: c.codigo, ll: c.ll, ventana: c.ventana, n: c.n }; }), t0, servicio);
+      return LTOptimo.calcular(origen, pend.map(function (c) { return { codigo: c.codigo, ll: c.ll, ventana: c.ventana, n: c.n, dem: demoraDe(c.codigo), w: prioridadDe(c).w }; }), t0, servicio);
     }).then(function (res) {
-      st.opt = { dia: DIA, pat: st.pat, uid: fb.sesion().uid, at: Date.now(), origen: origen, res: res, g: null };
+      res.desdeCD = desdeCD;
+      st.opt = { dia: DIA, pat: st.pat, uid: fb.sesion().uid, at: Date.now(), origen: origen, res: res, g: null, desdeCD: desdeCD };
       st.verOpt = true;
       guardar('ldAppOptimo', st.opt);
       // El Tablero la usa para ordenar los pendientes y medir el cumplimiento.
       fb.encolar('post', 'dias/' + DIA + '/optimo/' + st.pat, {
-        orden: res.orden, km: Math.round(res.km * 10) / 10, fin: Math.round(res.fin), nTarde: res.nTarde, servicio: res.servicio, fuente: res.fuente,
+        orden: res.orden, km: Math.round(res.km * 10) / 10, fin: Math.round(res.fin), nTarde: res.nTarde, servicio: res.servicio, fuente: res.fuente, desdeCD: desdeCD,
         tLocal: st.opt.at, t: fb.AHORA, uid: fb.sesion().uid, usuario: fb.sesion().usuario,
       });
-      avisar('Ruta óptima calculada' + (res.fuente === 'osrm' ? '.' : ' (sin conexión con el mapa de calles: distancias aproximadas).'));
+      avisar((desdeCD ? 'Ruta óptima inicial calculada desde el CD' : 'Ruta óptima recalculada desde tu ubicación') + (res.fuente === 'osrm' ? '.' : ' (sin conexión con el mapa de calles: distancias aproximadas).'));
       trazarOptimo();
     }, function (e) { avisar(e.message, true); }).then(function () { st.calculando = false; pintarClientes(); pintarMapa(); });
   }
@@ -388,27 +438,28 @@
     }).catch(function () {});
   }
   function panelOptimo(pend) {
-    if (st.calculando) return '<div class="opt"><p class="opt-tit">Calculando la ruta óptima…</p><p class="opt-sub">Buscando tu ubicación y las distancias por calle.</p></div>';
-    if (!st.opt) return '<div class="opt"><button type="button" class="btn prim ancho" id="b-opt">Calcular ruta óptima</button>' +
-      '<p class="opt-sub">Ordena los ' + pend.length + ' pendientes desde donde estás, respetando las ventanas de entrega.</p></div>';
+    if (st.calculando) return '<div class="opt"><p class="opt-tit">Calculando la ruta óptima…</p><p class="opt-sub">Buscando las distancias por calle para camión.</p></div>';
+    var empezo = clientes().some(function (c) { return c.vis; });
+    if (!st.opt) return '<div class="opt"><button type="button" class="btn prim ancho" id="b-opt"' + (empezo ? '' : ' data-cd') + '>' + (empezo ? 'Calcular ruta óptima desde mi ubicación' : 'Calcular ruta óptima desde el CD') + '</button>' +
+      '<p class="opt-sub">Ordena los ' + pend.length + ' pendientes respetando las ventanas de entrega, la demora de cada cliente y la prioridad de supermercados y pedidos grandes.</p></div>';
     var o = st.opt, r = o.res, nuevos = pend.filter(function (c) { return !r.llegadas[c.codigo] && r.sinUbicacion.indexOf(c.codigo) < 0; }).length;
     var min = Math.round((Date.now() - o.at) / 6e4);
     var viejo = min > 45 || nuevos;
     var tarde = pend.filter(function (c) { var x = r.llegadas[c.codigo]; return x && x.est === 'tarde'; }).length;
     var venc = pend.filter(function (c) { var x = r.llegadas[c.codigo]; return x && x.est === 'vencida'; }).length;
     var h = '<div class="opt' + (viejo ? ' viejo' : '') + '"><p class="opt-tit">' + (st.verOpt ? 'Orden: ruta óptima' : 'Orden: hoja de ruta') + '</p>' +
-      '<p class="opt-sub">Calculada a las ' + hhmm(o.at) + (min >= 1 ? ' (hace ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min') + ')' : '') +
-      ' · ~' + r.km.toFixed(1).replace('.', ',') + ' km · termina ~' + hm(r.fin) + ' · ' + r.servicio + ' min por cliente' +
+      '<p class="opt-sub">' + (o.desdeCD ? 'Calculada desde el CD' : 'Recalculada desde tu ubicación') + ' a las ' + hhmm(o.at) + (min >= 1 ? ' (hace ' + (min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + (min % 60) + ' min') + ')' : '') +
+      ' · ~' + r.km.toFixed(1).replace('.', ',') + ' km · termina ~' + hm(r.fin) + ' · con la demora de cada cliente' +
       (tarde ? ' · <b class="mal">' + tarde + ' fuera de ventana</b>' : venc ? '' : ' · todos en ventana') +
       (venc ? ' · ' + venc + (venc === 1 ? ' con la ventana ya vencida' : ' con la ventana ya vencida') : '') + '</p>';
     if (r.hoja && r.hoja.nTarde > r.nTarde) h += '<p class="opt-sub">Con el orden de la hoja de ruta quedaban ' + r.hoja.nTarde + ' fuera de ventana.</p>';
     if (r.sinUbicacion.length) h += '<p class="opt-sub">' + r.sinUbicacion.length + (r.sinUbicacion.length === 1 ? ' cliente no tiene ubicación y va al final.' : ' clientes no tienen ubicación y van al final.') + '</p>';
     if (viejo) h += '<p class="opt-sub mal">' + (nuevos ? 'Hay clientes nuevos en la hoja de ruta. ' : '') + 'Conviene recalcular.</p>';
-    return h + '<div class="opt-acc"><button type="button" class="btn sec" id="b-opt">Recalcular desde acá</button><button type="button" class="btn sec" id="b-opt-ver">' + (st.verOpt ? 'Ver orden de la hoja' : 'Ver ruta óptima') + '</button></div></div>';
+    return h + '<div class="opt-acc"><button type="button" class="btn sec" id="b-opt">Recalcular desde mi ubicación</button><button type="button" class="btn sec" id="b-opt-ver">' + (st.verOpt ? 'Ver orden de la hoja' : 'Ver ruta óptima') + '</button></div></div>';
   }
   function lineaLlegada(c, x) {
     if (!x) return '<span class="cli-eta">' + (c.ll ? 'Fuera del cálculo: tocá Recalcular' : 'Sin ubicación') + '</span>';
-    var t = 'Llega ~' + hm(x.llega);
+    var pr = prioridadDe(c), t = (pr.w ? '<b class="prio">' + (pr.sup ? 'Súper' : '') + (pr.sup && pr.grande ? ' · ' : '') + (pr.grande ? pr.bultos + ' bultos' : '') + '</b> ' : '') + 'Llega ~' + hm(x.llega);
     if (x.est === 'espera') return '<span class="cli-eta medio">' + t + ' · abre ' + hm(x.inicio) + ', esperar ' + Math.round(x.inicio - x.llega) + ' min</span>';
     if (x.est === 'vencida') return '<span class="cli-eta mal">' + t + ' · ventana vencida' + (x.cierre ? ' (cerró ' + hm(x.cierre) + ')' : '') + '</span>';
     if (x.est === 'tarde') return '<span class="cli-eta mal">' + t + ' · fuera de ventana (+' + x.atraso + ' min)</span>';
