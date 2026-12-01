@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.18.3">
-<link rel="stylesheet" href="reporte.css?v=1.18.3">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.18.4">
+<link rel="stylesheet" href="reporte.css?v=1.18.4">
 </head>
 <body>
 <header class="barra">
@@ -18,7 +18,7 @@
     <div>
     <span class="empresa">Logística Total SRL</span>
     <h1>Tablero de ruta <span class="lotod">LoToDeliver</span></h1>
-    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.18.3</span></p>
+    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.18.4</span></p>
     </div>
   </div>
   <div class="fuentes" aria-label="Fuentes de datos">
@@ -164,10 +164,19 @@
       &quot;$id&quot;: {
         &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; || (!data.exists() &amp;&amp; newData.child(&#x27;estado&#x27;).val() === &#x27;pendiente&#x27; &amp;&amp; newData.child(&#x27;uid&#x27;).val() === auth.uid))&quot;
       }
+    },
+
+    &quot;deposito&quot;: {
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;activo&#x27;).val() === true || root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;)&quot;,
+      &quot;usuarios&quot;: {
+        &quot;$uid&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; auth.uid === $uid&quot;, &quot;.write&quot;: &quot;auth != null &amp;&amp; ((root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;activo&#x27;).val() === true &amp;&amp; (root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;supervisor&#x27;)) || root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;)&quot; }
+      },
+      &quot;layout&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; ((root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;activo&#x27;).val() === true &amp;&amp; (root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;supervisor&#x27; || root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;lider&#x27; || root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;analista&#x27;)) || root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;)&quot; },
+      &quot;skus&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; ((root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;activo&#x27;).val() === true &amp;&amp; (root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;supervisor&#x27; || root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;lider&#x27; || root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;analista&#x27;)) || root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;)&quot; },
+      &quot;$otro&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;activo&#x27;).val() === true || root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;)&quot; }
     }
   }
-}
-</textarea></li>
+}</textarea></li>
 <li>Tocá el engranaje → <b>Configuración del proyecto</b> → en "Tus apps" el ícono <b>&lt;/&gt;</b> (Web), poné un nombre (por ejemplo "Tablero") y registrala. Copiá los valores <code>apiKey</code> y <code>databaseURL</code> (si no aparece databaseURL, es la dirección que se ve arriba en Realtime Database, terminada en <code>firebaseio.com</code> o <code>firebasedatabase.app</code>) y pegalos en el archivo <code>docs/firebase-config.js</code> del repositorio.</li>
 <li>Abrí el Tablero → pestaña <a href="#choferes">App choferes</a> → <b>Primera vez: crear la cuenta del modulador</b>. Después, desde ahí mismo, das de alta a cada chofer con su usuario y contraseña.</li>
 <li>Cada chofer abre <b>jorgevichdarian.github.io/lotodeliver/app</b> en Chrome del celular, toca ⋮ → <b>Agregar a la pantalla principal</b>, entra con su usuario y permite la ubicación.</li>
@@ -198,11 +207,11 @@
 <li>Para actualizar la extensión: descargá la nueva versión, reemplazá los archivos de la carpeta y en <code>chrome://extensions</code> tocá el botón de recargar de <b>Tablero de ruta</b>.</li>
 </ul></div>
 </section>
-<script src="vendor/leaflet/leaflet.js?v=1.18.3"></script>
-<script src="firebase-config.js?v=1.18.3"></script>
-<script src="lt-firebase.js?v=1.18.3"></script>
-<script src="choferes.js?v=1.18.3"></script>
-<script src="reporte.js?v=1.18.3"></script>
-<script src="mapa.js?v=1.18.3"></script>
+<script src="vendor/leaflet/leaflet.js?v=1.18.4"></script>
+<script src="firebase-config.js?v=1.18.4"></script>
+<script src="lt-firebase.js?v=1.18.4"></script>
+<script src="choferes.js?v=1.18.4"></script>
+<script src="reporte.js?v=1.18.4"></script>
+<script src="mapa.js?v=1.18.4"></script>
 </body>
 </html>
