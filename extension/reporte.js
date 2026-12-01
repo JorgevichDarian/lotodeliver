@@ -917,9 +917,37 @@
     });
   }
 
+  // Con la app como fuente del estado, los motivos de rechazo de Chess solo se muestran si en la app el
+  // cliente también figura rechazado (Chess a veces marca RECHAZADO las líneas de un pedido con descuento o NC).
+  function motivosVisibles(c) {
+    var m = c.motivos || [];
+    if (!modoApp()) return m;
+    if (c.est === 'rechazado' || c.est === 'parcial') return m;
+    return [];
+  }
+  // Lo que cargó la app para este cliente: descuentos (con su estado y monto) y facturas rechazadas en una entrega parcial.
+  function detalleApp(pat, c) {
+    if (!modoApp() || !window.LTChoferes || !LTChoferes.detalleCliente || !c.codigo) return '';
+    var d = LTChoferes.detalleCliente(pat, c.codigo), h = '';
+    if (d.visita && d.visita.rechazadas && d.visita.rechazadas.length) h += '<div class="rech-res parcial"><b>Entrega parcial en la app</b> Facturas rechazadas: ' + esc(d.visita.rechazadas.join(', ')) + (d.visita.importeRech ? ' (' + plata(d.visita.importeRech) + ')' : '') + (d.visita.nota ? '. Motivo: ' + esc(d.visita.nota) : '') + '</div>';
+    if (d.descuentos.length) h += '<div class="app-desc"><b>Descuentos pedidos en la app</b><ul>' + d.descuentos.map(function (x) {
+      var its = x.items && x.items.length ? x.items : x.sku ? [{ sku: x.sku, cantidad: x.cantidad }] : [];
+      return '<li><span class="pill ' + (x.estado === 'aprobado' ? 'p-ok' : x.estado === 'rechazado' ? 'p-re' : 'p-pe') + '">' + ({ pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado' }[x.estado] || x.estado) + '</span> ' +
+        esc(x.motivo || '') + ' · ' + esc(x.factura || '') + (its.length ? ' · ' + esc(its.map(function (i) { return (i.sku || '') + (i.desc ? ' - ' + i.desc : '') + (i.cantidad != null ? ' (' + i.cantidad + ' bultos)' : ''); }).join(', ')) : '') +
+        (x.monto != null ? ' · <b>' + plata(x.monto) + '</b>' : '') + '</li>';
+    }).join('') + '</ul></div>';
+    return h;
+  }
   // Productos del cliente: si hubo rechazo, primero un resumen (total o parcial) y los SKU rechazados.
   function detalleProductos(c) {
     var items = c.items || [], rech = items.filter(function (it) { return it.rechazado; }), ent = items.filter(function (it) { return !it.rechazado; });
+    // En modo app, si el chofer lo marcó entregado, el "rechazo" de Chess no se presenta como rechazo.
+    if (rech.length && modoApp() && c.est !== 'rechazado' && c.est !== 'parcial') {
+      var chessMot = (c.motivos || []).filter(function (m) { return !/^App: /.test(m); });
+      return '<p class="h-nota">En Chess ' + rech.length + ' de ' + items.length + ' SKU figuran como rechazados' + (chessMot.length ? ' (motivo: ' + esc(chessMot.join(', ')) + ')' : '') +
+        ', pero en la app el chofer lo marcó ' + (c.est === 'entregado' ? '<b>entregado</b>' : 'sin rechazo') + '. Suele pasar cuando se carga en Chess una nota de crédito o un descuento sobre el pedido; el estado que vale es el de la app.</p>' +
+        '<table class="skus"><tbody>' + items.map(function (it) { return '<tr><td>' + esc(it.articulo) + (it.ret ? ' <span class="pill p-pe">RET</span>' : '') + '</td><td class="n">' + num(it.bultos) + ' bultos</td><td class="n">' + plata(it.importe) + '</td></tr>'; }).join('') + '</tbody></table>';
+    }
     var dev = rech.length > 0 && rech.every(esDevolucion), mixto = !dev && rech.some(esDevolucion);
     var suma = function (l, k) { return l.reduce(function (a, it) { return a + (+it[k] || 0); }, 0); };
     var fila = function (it) {
@@ -988,11 +1016,11 @@
     cs.forEach(function (c) {
       var k = pat + '|' + c.cliente, abierto = !!clientesAbiertos[k], rOT = evaluarOT(pat, c, ahora);
       h += '<tr class="cl" data-cl="' + esc(k) + '"><td>' + pillEstado(c) +
-        (c.motivos && c.motivos.length ? '<span class="motivo">' + esc(c.motivos.join(', ')) + '</span>' : '') +
+        (motivosVisibles(c).length ? '<span class="motivo">' + esc(motivosVisibles(c).join(', ')) + '</span>' : '') +
         '</td><td><span class="car' + (abierto ? ' rot' : '') + '">▸</span><b>' + esc(c.cliente) + '</b>' + posOptimo(c) + chipAviso(c) + notaVentana(rOT) + '</td><td class="h-ot">' + lineaCliente(rOT, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td><td class="h-loc">' + esc(c.localidad) +
         '</td><td class="h-comp" style="font-size:13px">' + esc(c.comprobantes.join(', ')) + '</td><td class="n">' + plata(c.importe) + '</td><td class="n">' + num(c.bultos) + '</td><td class="n">' + num(c.cajones) + '</td></tr>';
       if (abierto) {
-        h += '<tr class="prod"><td colspan="11">' + detalleProductos(c) + '</td></tr>';
+        h += '<tr class="prod"><td colspan="11">' + detalleApp(pat, c) + detalleProductos(c) + '</td></tr>';
       }
     });
     return h + '</tbody></table></div>';
