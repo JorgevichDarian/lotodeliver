@@ -729,3 +729,26 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .ch-chat-f input{flex:1;min-width:0;font:inherit;padding:8px 10px;border:1px solid var(--linea);border-radius:6px;min-height:38px}
 .ch-chat-cerrado{margin:6px 0 0;font-size:12px;font-weight:700;color:var(--tenue)}
 .ch-parcial{margin:6px 0 0;padding:6px 10px;border-radius:6px;background:#FFF4CC;color:#7A5A00;font-size:13px;font-weight:700}
+/* Consultas equipo comercial: detalle del pedido, visita no concretada y descuentos */
+.cs-blq{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--linea)}
+.cs-blq h4{margin:0 0 8px;font-size:15px}
+.cs-nc h4{color:#5B2A9C}.cs-desc h4{color:#7A5A00}
+.cs-nc-it{background:#F6F4FA;border-left:4px solid #7B3FC4;border-radius:6px;padding:8px 12px;margin-bottom:8px}
+.cs-nc-it p{margin:2px 0}
+.cs-pill-nc,.cs-pill-d{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:#ECEEF1;color:#4A5160}
+.cs-pill-nc.gestion,.cs-pill-nc.pendiente{background:#EFE6FB;color:#5B2A9C}
+.cs-pill-nc.revisita,.cs-pill-d.aprobado{background:#E3F5EA;color:#11663A}
+.cs-pill-nc.norevisitar,.cs-pill-d.rechazado{background:#FDE2E2;color:#9B1C1C}
+.cs-pill-d.pendiente{background:#FFF4CC;color:#7A5A00}
+.cs-chat{margin:6px 0 0;padding-left:18px;font-size:14px}
+.cs-lista{list-style:none;margin:0;padding:0}
+.cs-lista li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--linea2)}
+.cs-lista li:first-child{border-top:0}
+.cs-lista li .cs-sub{display:block}
+.cs-der{display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap}
+.cs-fact{border:1px solid var(--linea);border-radius:8px;margin-bottom:8px}
+.cs-fact summary{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;cursor:pointer;list-style-position:inside}
+.cs-tabla{width:100%;border-collapse:collapse;font-size:14px}
+.cs-tabla th{text-align:left;font-size:12px;color:var(--tenue);padding:4px 12px;border-bottom:1px solid var(--linea)}
+.cs-tabla td{padding:5px 12px;border-bottom:1px solid var(--linea2)}
+.cs-tabla .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}

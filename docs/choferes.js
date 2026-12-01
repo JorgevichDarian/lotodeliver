@@ -1029,6 +1029,17 @@
       return e ? { min: e.prom, fuente: 'historial', n: e.n, hist: e.prom } : null;
     },
     demVersion: function () { return demVer; },
+    // Para "Consultas equipo comercial": facturas con productos, visita no concretada y descuentos del cliente ese día.
+    detalleCliente: function (pat, cod) {
+      var c = st.rutas && st.rutas[pat] && st.rutas[pat].clientes[cod];
+      var nc = st.nc && st.nc[pat] && st.nc[pat][cod] ? Object.assign({}, st.nc[pat][cod]) : null;
+      if (nc) { nc.mensajes = msjsNC(nc); nc.visitado = !!(st.visitas && st.visitas[pat] && st.visitas[pat][cod]); }
+      var ncm = Object.keys(st.ncman || {}).map(function (k) { return st.ncman[k]; }).filter(function (x) { return x && x.cod === cod; });
+      var desc = Object.keys(st.desc || {}).map(function (k) { return Object.assign({ id: k }, st.desc[k]); }).filter(function (d) { return d.cliente === cod && (!d.dia || d.dia === DIA); })
+        .sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
+      var vis = st.visitas && st.visitas[pat] && st.visitas[pat][cod] || null;
+      return { facturas: c ? c.facturas || [] : null, nc: nc, ncManual: ncm, descuentos: desc, visita: vis };
+    },
     sesionDe: function (pat) { var s = st.sesiones[pat]; return s ? { inicio: s.inicio || null, fin: s.fin || null, nombre: s.nombre || s.usuario || '' } : null; },
     // Jornada abierta en la app (para que el modulador la cierre si el chofer se olvidó).
     jornadaAbierta: function (pat) { var s = st.sesiones[pat]; return !!(fb && fb.sesion() && esModulador() && s && s.inicio && !s.fin); },

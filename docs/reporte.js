@@ -1544,6 +1544,43 @@
       : hits.slice(0, 25).map(function (x) { return '<button type="button" role="option" class="cs-op" data-cs="' + esc(x.cod) + '"><b>' + esc(x.cod) + '</b> ' + esc(x.nombre) + (x.rutas.length ? '<span class="cs-tiene">con pedido</span>' : '<span class="cs-no">sin pedido</span>') + '</button>'; }).join('') +
         (hits.length > 25 ? '<p class="cs-nada">Hay ' + hits.length + ' coincidencias: escribí más para acotar.</p>' : '');
   }
+  // Productos del pedido, visita no concretada (con su respuesta y chat) y descuentos del cliente en el día.
+  var CS_EST_NC = { pendiente: 'Esperando respuesta del modulador', gestion: 'En gestión', revisita: 'Re-visita confirmada', norevisitar: 'No re-visitar' };
+  function csDetalle(pat, cod) {
+    var d = window.LTChoferes && LTChoferes.detalleCliente ? LTChoferes.detalleCliente(pat, cod) : null;
+    if (!d) return '';
+    var h = '', nf = function (n) { return (Math.round(+n * 100) / 100).toLocaleString('es-AR'); };
+    var ncs = (d.nc ? [d.nc] : []).concat(d.ncManual || []);
+    if (ncs.length) {
+      h += '<section class="cs-blq cs-nc"><h4>Visita no concretada</h4>' + ncs.map(function (n) {
+        var est = n.visitado && n.estado !== 'revisita' && n.estado !== 'norevisitar' ? 'Resuelta: el chofer volvió a visitarlo' : CS_EST_NC[n.estado] || n.estado;
+        return '<div class="cs-nc-it"><p><b>' + esc(n.motivo || '') + '</b>' + (n.nota ? ': ' + esc(n.nota) : '') + ' <span class="cs-sub">' + (n.origen === 'manual' ? 'cargada a mano' : (n.chofer ? esc(n.chofer) + ' · ' : '') + hhmm(n.tLocal)) + '</span></p>' +
+          '<p><span class="cs-pill-nc ' + esc(n.estado || '') + '">' + esc(est) + '</span>' + (n.respuesta ? ' ' + esc(n.respuesta) : '') + (n.respondio ? ' <span class="cs-sub">(' + esc(n.respondio) + (n.tResp ? ' · ' + hhmm(n.tResp) : '') + ')</span>' : '') + '</p>' +
+          (n.mensajes && n.mensajes.length ? '<details><summary>Chat con el chofer (' + n.mensajes.length + ')</summary><ul class="cs-chat">' + n.mensajes.map(function (m) { return '<li><b>' + esc(m.nombre || m.de) + '</b> <span class="cs-sub">' + hhmm(m.tLocal) + '</span>: ' + esc(m.texto) + '</li>'; }).join('') + '</ul></details>' : '') + '</div>';
+      }).join('') + '</section>';
+    }
+    if (d.descuentos.length) {
+      var ap = d.descuentos.filter(function (x) { return x.estado === 'aprobado'; }).reduce(function (a, x) { return a + (+x.monto || 0); }, 0);
+      h += '<section class="cs-blq cs-desc"><h4>Descuentos' + (ap ? ' <span class="cs-sub">aprobado: $ ' + nf(ap) + '</span>' : '') + '</h4><ul class="cs-lista">' + d.descuentos.map(function (x) {
+        var its = x.items && x.items.length ? x.items : x.sku ? [{ sku: x.sku, cantidad: x.cantidad }] : [];
+        return '<li><div><b>' + esc(x.motivo || '') + '</b> <span class="cs-sub">' + esc(x.factura || '') + ' · ' + hhmm(x.tLocal) + '</span>' +
+          (its.length ? '<span class="cs-sub">' + its.map(function (i) { return esc((i.sku || '') + (i.desc ? ' - ' + i.desc : '')) + (i.cantidad != null ? ' (' + nf(i.cantidad) + ' bultos)' : ''); }).join(' · ') + '</span>' : '') + '</div>' +
+          '<div class="cs-der"><span class="cs-pill-d ' + esc(x.estado) + '">' + ({ pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado' }[x.estado] || x.estado) + '</span>' + (x.monto != null ? '<b>$ ' + nf(x.monto) + '</b>' : '') + '</div></li>';
+      }).join('') + '</ul></section>';
+    }
+    if (d.facturas && d.facturas.length) {
+      var rech = d.visita && d.visita.rechazadas || [];
+      h += '<section class="cs-blq"><h4>Detalle del pedido</h4>' + d.facturas.map(function (f) {
+        var nc = /NOTA\s*(DE\s*)?CR[EÉ]D|N\.?\s*CR[EÉ]D|CREDITO/i.test(String(f.nro || '')) || +f.importe < 0, re = rech.indexOf(f.nro) >= 0;
+        var its = f.items || [], b = its.reduce(function (a, i) { return a + (+i.bultos || 0); }, 0);
+        return '<details class="cs-fact"' + (d.facturas.length <= 2 ? ' open' : '') + '><summary><span><b>' + esc(f.nro) + '</b>' + (nc ? ' <span class="cs-pill-d">Nota de crédito</span>' : '') + (re ? ' <span class="cs-pill-d rechazado">Rechazada</span>' : '') + '</span><span class="cs-sub">' + nf(b) + ' bultos · $ ' + nf(Math.abs(+f.importe || 0)) + '</span></summary>' +
+          (its.length ? '<table class="cs-tabla"><thead><tr><th>SKU</th><th>Producto</th><th class="n">Bultos</th><th class="n">Importe</th></tr></thead><tbody>' + its.map(function (i) {
+            return '<tr><td>' + esc(i.sku) + '</td><td>' + esc(i.desc || '') + '</td><td class="n">' + nf(i.bultos) + '</td><td class="n">$ ' + nf(i.importe) + '</td></tr>';
+          }).join('') + '</tbody></table>' : '<p class="cs-sub">Sin detalle de productos.</p>') + '</details>';
+      }).join('') + '</section>';
+    } else if (!d.facturas) h += '<p class="cs-sub cs-blq">El detalle de productos aparece cuando la hoja de ruta está publicada para la app de choferes.</p>';
+    return h;
+  }
   function csMostrar(cod) {
     csSel = cod;
     var idx = csIndice(), x = idx[cod], res = $('cs-res'), ahora = ahoraRef();
@@ -1570,7 +1607,7 @@
         '<dt>Horario del cliente</dt><dd>' + esc(v && v.f && v.f.length ? v.f.map(function (w) { return mmhh(w[0]) + ' a ' + mmhh(w[1]); }).join('; ') : v && v.nota ? v.nota : 'Sin horario') + '</dd>' +
         (c.importe ? '<dt>Importe del pedido</dt><dd>$ ' + Math.round(c.importe).toLocaleString('es-AR') + '</dd>' : '') +
         (c.aviso ? '<dt>Aviso al cliente</dt><dd>WhatsApp a las ' + hhmm(c.aviso.t) + ' (llegada informada ' + esc(c.aviso.hora) + ')</dd>' : '') +
-        (c.nc ? '<dt>Visita no concretada</dt><dd>' + esc(c.nc.motivo) + (c.nc.nota ? ': ' + esc(c.nc.nota) : '') + '</dd>' : '') + '</dl></div>';
+        '</dl>' + csDetalle(r.pat, x.cod) + '</div>';
     });
     res.innerHTML = h;
   }
