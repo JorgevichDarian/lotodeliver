@@ -549,7 +549,8 @@
     return 'Hola, nos comunicamos de Logística Total S.R.L., su pedido está en camino, llegará a las ' + hora + '. ' +
       'Recordá tener listo ' + plata(montoDe(c)) + (c.cajones ? ' y ' + c.cajones + (c.cajones === 1 ? ' cajón con sus botellas retornables' : ' cajones con sus botellas retornables') : '') + '.' +
       '\n\nRecordá que el máximo permitido de pago en efectivo, si está habilitado en su zona, es de $500.000.' +
-      '\nAlias de la empresa: *logisticatotal.macro*' + // entre asteriscos: WhatsApp lo muestra en negrita
+      '\n🔴 Zonas *solo pago electrónico*:\n• Senillosa\n• Cinco Saltos' +
+      '\n\nAlias de la empresa: *logisticatotal.macro*' + // entre asteriscos: WhatsApp lo muestra en negrita
       (link ? '\n\nSeguí tu pedido en vivo: ' + link : '') + '\n\nGracias';
   }
 
