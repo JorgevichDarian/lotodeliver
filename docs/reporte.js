@@ -1031,6 +1031,8 @@
     var chipAu = au && au.estado === 'enviado' && au.nOk ? '<span class="chip-auto" title="' + esc('Notificación automática al salir la ruta: ' + au.nOk + ' de ' + (au.nSus || 0) + ' clientes con AVISAME') + '">🔔 Aviso automático a ' + au.nOk + (au.nOk === 1 ? ' cliente' : ' clientes') + ' · ' + hhmm(au.tLocal || au.t) + '</span>' : '';
     var ck = LTChoferes.checklistDe && LTChoferes.checklistDe(pat);
     var chipCk = ck ? '<span class="chip-check ' + (ck.ok ? 'ok' : ck.crit ? 'crit' : 'obs') + '" title="' + esc(ck.detalle) + '">' + esc(ck.texto) + '</span>' : '';
+    var cc = LTChoferes.checklistCierreDe && LTChoferes.checklistCierreDe(pat);
+    if (cc) chipCk += '<span class="chip-check ' + (cc.ok ? 'ok' : cc.crit ? 'crit' : 'obs') + '" title="' + esc(cc.detalle) + '">' + esc(cc.texto) + '</span>';
     return chipCk + chipAu + LTChoferes.paradasDe(pat).map(function (p) {
       return '<span class="chip-par' + (p.hecha ? ' ok' : '') + '" title="' + esc(p.nombre + ': ' + p.clientes + ' clientes en ' + (p.localidad || p.ciudad) + (p.hecha ? '. Hecho a las ' + hhmm(p.tHecha) + (p.demReal ? ' (' + p.demReal + ' min)' : '') : '. Pendiente')) + '">' +
         (p.hecha ? '✓ ' : '') + 'Bromatología ' + esc(p.localidad || p.ciudad) + (p.hecha ? ' ' + hhmm(p.tHecha) : '') + '</span>';

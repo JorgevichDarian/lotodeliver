@@ -50,10 +50,10 @@
     oyentes = [
       fb.escuchar('dias/' + DIA, function (v) {
         v = v || {};
-        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), ca = cambio('avAuto', v.avisosAuto), ck = cambio('check', v.checklist), cg = cambio('gps', v.gps);
+        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), ca = cambio('avAuto', v.avisosAuto), ck = cambio('check', v.checklist) | cambio('checkC', v.checklistCierre), cg = cambio('gps', v.gps);
         st.diaOk = true;
         var cr = cambio('rutas', v.rutas); if (cr) st.rutas = v.rutas || {};
-        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.avAuto = v.avisosAuto || {}; st.check = v.checklist || {}; st.gps = v.gps || {};
+        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.avAuto = v.avisosAuto || {}; st.check = v.checklist || {}; st.checkC = v.checklistCierre || {}; st.gps = v.gps || {};
         if (cn) { pintarBadge(); pintarNC(); }
         if (cv) { pintarBadge(); pintarRechazos(); }
         if (cc) { pintarBadge(); pintarComodatos(); }
@@ -859,10 +859,14 @@
   function checkDe(pat) { return (st.check || {})[pat] || null; }
   function textoCheck(c) { return c.ok ? 'Checklist OK ' + hhmm(c.tLocal) : (c.criticos && c.criticos.length ? 'Checklist: ' + c.criticos.length + ' crítico' + (c.criticos.length > 1 ? 's' : '') + ' NO OK' : 'Checklist: ' + c.noOk.length + ' NO OK') + ' · ' + hhmm(c.tLocal); }
   function detalleCheck(c) { return (c.chofer ? c.chofer + '. ' : '') + (c.noOk && c.noOk.length ? 'NO OK: ' + c.noOk.join(', ') + '.' : 'Todo OK.') + (c.obs ? ' Observación: ' + c.obs : ''); }
+  function chipCheckHtml(c, cierre) {
+    var t = textoCheck(c); if (cierre) t = t.replace(/^Checklist/, 'Cierre');
+    return '<span class="chip-check ' + (c.ok ? 'ok' : c.criticos && c.criticos.length ? 'crit' : 'obs') + '" title="' + esc((cierre ? 'Checklist de cierre. ' : 'Checklist de salida. ') + detalleCheck(c)) + '">' + esc(t) + '</span>';
+  }
   function celdaCheck(pat) {
-    var c = checkDe(pat);
-    if (!c) return '<td><span class="ch-sub">—</span></td>';
-    return '<td><span class="chip-check ' + (c.ok ? 'ok' : c.criticos && c.criticos.length ? 'crit' : 'obs') + '" title="' + esc(detalleCheck(c)) + '">' + esc(textoCheck(c)) + '</span></td>';
+    var c = checkDe(pat), cc = (st.checkC || {})[pat];
+    if (!c && !cc) return '<td><span class="ch-sub">—</span></td>';
+    return '<td>' + (c ? chipCheckHtml(c, false) : '') + (cc ? chipCheckHtml(cc, true) : '') + '</td>';
   }
   function celdaAuto(pat) {
     var a = avisoAutoDe(pat);
@@ -954,8 +958,8 @@
   function cargarDia(d) {
     var hoy = LTFirebase.dia();
     if (rm.cache[d] && d < hoy) return Promise.resolve(rm.cache[d]);
-    return Promise.all([fb.get('dias/' + d + '/noconcretadas'), fb.get('dias/' + d + '/visitas'), fb.get('dias/' + d + '/ncmanual'), fb.get('dias/' + d + '/checklist')]).then(function (r) {
-      rm.cache[d] = { nc: r[0] || {}, visitas: r[1] || {}, ncman: r[2] || {}, check: r[3] || {} };
+    return Promise.all([fb.get('dias/' + d + '/noconcretadas'), fb.get('dias/' + d + '/visitas'), fb.get('dias/' + d + '/ncmanual'), fb.get('dias/' + d + '/checklist'), fb.get('dias/' + d + '/checklistCierre')]).then(function (r) {
+      rm.cache[d] = { nc: r[0] || {}, visitas: r[1] || {}, ncman: r[2] || {}, check: r[3] || {}, checkC: r[4] || {} };
       return rm.cache[d];
     });
   }
@@ -1079,12 +1083,12 @@
         }).join('') + '</tbody></table></div></section>';
       // Checklists de liberación
       var cks = [];
-      D.dias.forEach(function (d) { var x = D.porDia[d] || {}; Object.keys(x.check || {}).forEach(function (pat) { var c = x.check[pat]; if (c) cks.push(Object.assign({ dia: d, pat: pat, quien: nomUid(c.uid) || c.nombre || c.chofer }, c)); }); });
+      D.dias.forEach(function (d) { var x = D.porDia[d] || {}; [['check', 'Salida'], ['checkC', 'Cierre']].forEach(function (m) { Object.keys(x[m[0]] || {}).forEach(function (pat) { var c = x[m[0]][pat]; if (c) cks.push(Object.assign({ dia: d, pat: pat, quien: nomUid(c.uid) || c.nombre || c.chofer, mom: m[1] }, c)); }); }); });
       cks = cks.filter(function (c) { return !rm.chofer || c.quien === rm.chofer; }).sort(function (a, b) { return a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : (b.tLocal || 0) - (a.tLocal || 0); });
       var ckNo = cks.filter(function (c) { return !c.ok; });
       h += '<section class="ch-card rm-sec rm-check"><h3>Checklist de liberación <small>(' + cks.length + ' · ' + ckNo.length + ' con NO OK)</small></h3>' +
-        (ckNo.length ? '<div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th>Hora</th><th>Camión</th><th>Chofer</th><th>Ítems NO OK</th><th>Observación</th></tr></thead><tbody>' +
-          ckNo.map(function (c) { return '<tr><td>' + fechaCorta(c.dia) + '</td><td>' + hhmm(c.tLocal) + '</td><td>' + esc(c.pat) + '</td><td>' + esc(c.quien || '') + '</td><td>' + (c.criticos && c.criticos.length ? '<span class="rm-est mal">' + c.criticos.length + ' crítico' + (c.criticos.length > 1 ? 's' : '') + '</span> ' : '') + esc((c.noOk || []).join(', ')) + '</td><td>' + esc(c.obs || '') + '</td></tr>'; }).join('') +
+        (ckNo.length ? '<div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th>Momento</th><th>Hora</th><th>Camión</th><th>Chofer</th><th>Ítems NO OK</th><th>Observación</th></tr></thead><tbody>' +
+          ckNo.map(function (c) { return '<tr><td>' + fechaCorta(c.dia) + '</td><td>' + esc(c.mom) + '</td><td>' + hhmm(c.tLocal) + '</td><td>' + esc(c.pat) + '</td><td>' + esc(c.quien || '') + '</td><td>' + (c.criticos && c.criticos.length ? '<span class="rm-est mal">' + c.criticos.length + ' crítico' + (c.criticos.length > 1 ? 's' : '') + '</span> ' : '') + esc((c.noOk || []).join(', ')) + '</td><td>' + esc(c.obs || '') + '</td></tr>'; }).join('') +
           '</tbody></table></div>' : '<p class="ch-vacio">' + (cks.length ? 'Todos los checklists de estas fechas dieron OK.' : 'No hay checklists cargados en estas fechas.') + '</p>') + '</section>';
       // Rechazos (con filtro por chofer)
       var porCh = rechPorChofer(R.vis);
@@ -1200,7 +1204,7 @@
     fila([]); fila(['Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Chofer', 'Motivo', 'Detalle']);
     R.vis.filter(function (v) { return v.estado === 'modulado' && (!rm.chofer || v.chofer === rm.chofer); }).forEach(function (v) { fila([v.dia, hhmm(v.tLocal), v.pat, v.cod, nombreCli(v.cod), v.chofer, v.motivo, v.nota]); });
     fila([]); fila(['CHECKLIST DE LIBERACIÓN']); fila(['Día', 'Hora', 'Camión', 'Chofer', 'Resultado', 'Críticos NO OK', 'Ítems NO OK', 'Observación']);
-    rm.datos.dias.forEach(function (d) { var x = rm.datos.porDia[d] || {}; Object.keys(x.check || {}).forEach(function (pat) { var c = x.check[pat]; if (!c) return; var q = nomUid(c.uid) || c.nombre || c.chofer; if (rm.chofer && q !== rm.chofer) return; fila([d, hhmm(c.tLocal), pat, q, c.ok ? 'OK' : 'NO OK', (c.criticos || []).join(', '), (c.noOk || []).join(', '), c.obs || '']); }); });
+    rm.datos.dias.forEach(function (d) { var x = rm.datos.porDia[d] || {}; [['check', 'Salida'], ['checkC', 'Cierre']].forEach(function (m) { Object.keys(x[m[0]] || {}).forEach(function (pat) { var c = x[m[0]][pat]; if (!c) return; var q = nomUid(c.uid) || c.nombre || c.chofer; if (rm.chofer && q !== rm.chofer) return; fila([d + ' (' + m[1] + ')', hhmm(c.tLocal), pat, q, c.ok ? 'OK' : 'NO OK', (c.criticos || []).join(', '), (c.noOk || []).join(', '), c.obs || '']); }); }); });
     fila([]); fila(['CLIENTES CON MAYOR DEMORA POR DÍA']); fila(['Día', 'Camión', 'Código', 'Cliente', 'Estado', 'Demora (min)']);
     rm.datos.dias.forEach(function (d) { (R.dem[d] || []).forEach(function (x) { fila([d, x.pat, x.cod, nombreCli(x.cod, x.nombre), EST_VIS[x.estado] || '', String(x.demora).replace('.', ',')]); }); });
     var a = document.createElement('a');
@@ -1247,6 +1251,7 @@
     // Paradas fijas del camión (control bromatológico) con la ciudad que habilita y si ya pasó.
     avisoAutoDe: function (pat) { return avisoAutoDe(pat); },
     checklistDe: function (pat) { var c = checkDe(pat); return c ? { ok: c.ok, crit: !!(c.criticos && c.criticos.length), texto: textoCheck(c), detalle: detalleCheck(c) } : null; },
+    checklistCierreDe: function (pat) { var c = (st.checkC || {})[pat]; return c ? { ok: c.ok, crit: !!(c.criticos && c.criticos.length), texto: textoCheck(c).replace(/^Checklist/, 'Cierre'), detalle: 'Checklist de cierre. ' + detalleCheck(c) } : null; },
     avisoAutoCliente: function (pat, cod) { var a = avisoAutoDe(pat), c = a && a.clientes && a.clientes[cod]; return c && c.ok ? c : null; },
     paradasDe: function (pat) {
       // Se calculan de los clientes (no dependen de que quien publicó tenga la versión con paradas).

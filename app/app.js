@@ -267,9 +267,31 @@
     return mejor;
   }
   function checklistHecho(pat) { return leer('ldAppChecklist', []).some(function (x) { return x.dia === DIA && x.pat === pat && x.uid === fb.sesion().uid; }); }
-  function formChecklist(pat) {
+  // Al cerrar la jornada: "¿Desea levantar algún NO OK del camión?". Sí → checklist; No → se registra todo OK.
+  function preguntaCierre(pat) {
+    abrirHoja('<div class="hoja-cab"><div><span class="cod">' + esc(pat) + ' · Cierre de jornada</span><h2>¿Desea levantar algún NO OK del camión?</h2><p>Antes de cerrar, contanos si el camión tiene algo para reparar.</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
+      '<button type="button" class="btn malo grande ancho" id="pc-si">Sí, hay algo NO OK</button>' +
+      '<button type="button" class="btn ok grande ancho" id="pc-no">No, todo está bien</button>');
+    document.getElementById('pc-si').onclick = function () { formChecklist(pat, true); };
+    document.getElementById('pc-no').onclick = function () {
+      var resp = {}; CHECK_ITEMS.forEach(function (it) { resp[it.id] = 'OK'; });
+      guardarChecklist(pat, true, choferForm(st.perfil.nombre || fb.sesion().usuario), resp, '');
+      cerrarHoja();
+      setTimeout(function () { st.terminarJornada && st.terminarJornada(); }, 150);
+    };
+  }
+  // Guarda el checklist (apertura o cierre) en Firebase y lo manda al Google Form.
+  function guardarChecklist(pat, cierre, chofer, resp, obs) {
+    var noOk = CHECK_ITEMS.filter(function (it) { return resp[it.id] === 'NO OK'; }), crit = noOk.filter(function (it) { return it.c; }), ahora = new Date();
+    var reg = { uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: st.perfil.nombre || fb.sesion().usuario, chofer: chofer || null, t: fb.AHORA, tLocal: ahora.getTime(),
+      resp: resp, obs: obs || null, noOk: noOk.map(function (x) { return x.t; }), criticos: crit.map(function (x) { return x.t; }), ok: !noOk.length, momento: cierre ? 'cierre' : 'apertura' };
+    fb.encolar('put', 'dias/' + DIA + '/' + (cierre ? 'checklistCierre' : 'checklist') + '/' + pat, reg);
+    enviarFormChecklist(pat, chofer, resp, (cierre ? 'CIERRE DE JORNADA' + (obs ? ': ' + obs : ' - sin novedades') : obs), ahora);
+    return { noOk: noOk, crit: crit };
+  }
+  function formChecklist(pat, cierre) {
     var ch = choferForm(st.perfil.nombre || fb.sesion().usuario), grupo = '';
-    var h = '<div class="hoja-cab"><div><span class="cod">' + esc(pat) + ' · ' + fechaCorta(DIA) + '</span><h2>Checklist de liberación diario</h2><p>¡La seguridad la hacemos entre todos! Completalo antes de salir.</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
+    var h = '<div class="hoja-cab"><div><span class="cod">' + esc(pat) + ' · ' + fechaCorta(DIA) + (cierre ? ' · Cierre' : '') + '</span><h2>' + (cierre ? 'Checklist de cierre de jornada' : 'Checklist de liberación diario') + '</h2><p>' + (cierre ? 'Marcá lo que quedó NO OK para la orden de reparación.' : '¡La seguridad la hacemos entre todos! Completalo antes de salir.') + '</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
       '<form id="f-check" class="form check">' +
       '<label class="campo">Chofer<select name="chofer"><option value="">Elegí tu nombre</option>' + CHOFERES_FORM.map(function (o) { return '<option' + (o === ch ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
       CHECK_ITEMS.map(function (it) {
@@ -280,7 +302,7 @@
       '<button type="button" class="btn sec ancho" id="ck-todo">Marcar todo OK</button>' +
       '<label class="campo">Observación para orden de reparación<textarea name="obs" rows="3" placeholder="Opcional (obligatoria si marcaste algo NO OK)"></textarea></label>' +
       '<p class="sub" id="ck-res" aria-live="polite"></p>' +
-      '<button class="btn prim grande ancho" type="submit">Enviar checklist y levantar ruta</button></form>';
+      '<button class="btn prim grande ancho" type="submit">' + (cierre ? 'Enviar checklist y cerrar jornada' : 'Enviar checklist y levantar ruta') + '</button></form>';
     abrirHoja(h);
     var f = document.getElementById('f-check');
     var res = function () {
@@ -302,14 +324,20 @@
       var noOk = CHECK_ITEMS.filter(function (it) { return resp[it.id] === 'NO OK'; }), crit = noOk.filter(function (it) { return it.c; });
       var obs = f.obs.value.trim();
       if (noOk.length && !obs) { avisar('Contá en la observación qué está NO OK.', true); f.obs.focus(); return; }
+      if (cierre) {
+        if (!noOk.length && !confirm('No marcaste nada NO OK. ¿Cerrás la jornada con todo OK?')) return;
+        var mapa0 = leer('ldAppChoferForm', {}); mapa0[fb.sesion().uid] = f.chofer.value; guardar('ldAppChoferForm', mapa0);
+        guardarChecklist(pat, true, f.chofer.value, resp, obs);
+        cerrarHoja();
+        avisar(noOk.length ? 'Checklist de cierre enviado con ' + noOk.length + ' ítem' + (noOk.length > 1 ? 's' : '') + ' NO OK.' : 'Checklist de cierre enviado.', !!noOk.length);
+        setTimeout(function () { st.terminarJornada && st.terminarJornada(); }, 150);
+        return;
+      }
       if (crit.length && CHECK_BLOQUEA) { avisar('Hay ítems críticos NO OK: no podés salir a ruta. Avisá al modulador.', true); return; }
       if (crit.length && !confirm('Hay ' + crit.length + ' ítem' + (crit.length > 1 ? 's' : '') + ' CRÍTICO' + (crit.length > 1 ? 'S' : '') + ' NO OK:\n- ' + crit.map(function (x) { return x.t; }).join('\n- ') + '\n\nSe le avisa al modulador. ¿Salís igual?')) return;
       var ahora = new Date(), elegido = f.chofer.value;
       var mapa = leer('ldAppChoferForm', {}); mapa[fb.sesion().uid] = elegido; guardar('ldAppChoferForm', mapa);
-      var reg = { uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: st.perfil.nombre || fb.sesion().usuario, chofer: elegido, t: fb.AHORA, tLocal: ahora.getTime(),
-        resp: resp, obs: obs || null, noOk: noOk.map(function (x) { return x.t; }), criticos: crit.map(function (x) { return x.t; }), ok: !noOk.length };
-      fb.encolar('put', 'dias/' + DIA + '/checklist/' + pat, reg);
-      enviarFormChecklist(pat, elegido, resp, obs, ahora);
+      guardarChecklist(pat, false, elegido, resp, obs);
       var l = leer('ldAppChecklist', []).filter(function (x) { return x.dia >= HOY; }); l.push({ dia: DIA, pat: pat, uid: fb.sesion().uid }); guardar('ldAppChecklist', l);
       cerrarHoja();
       avisar(noOk.length ? 'Checklist enviado con ' + noOk.length + ' ítem' + (noOk.length > 1 ? 's' : '') + ' NO OK. ¡Buen viaje!' : 'Checklist enviado. ¡Buen viaje!', !!crit.length);
@@ -1348,12 +1376,16 @@
     };
     document.getElementById('m-cerrar').onclick = function () {
       if (!confirm(pend ? 'Quedan ' + pend + ' clientes pendientes. ¿Cerrás la jornada igual?' : '¿Cerrás la jornada de ' + st.pat + '?')) return;
+      preguntaCierre(st.pat);
+    };
+    function terminarJornada() {
       fb.encolar('patch', 'dias/' + DIA + '/sesiones/' + st.pat, { fin: fb.AHORA });
       var res = resumenJornada();
       guardar('ldAppUltimoResumen', res);
       dejarCamion();
       setTimeout(function () { verResumen(res); }, 400);
-    };
+    }
+    st.terminarJornada = terminarJornada;
     document.getElementById('m-camion').onclick = function () {
       if (!confirm('¿Dejás el camión ' + st.pat + ' sin cerrar la jornada?')) return;
       dejarCamion();
