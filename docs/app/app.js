@@ -107,7 +107,8 @@
       if (g && g.uid === fb.sesion().uid && g.pat) {
         var ruta0 = 'dias/' + g.dia + '/sesiones/' + g.pat;
         fb.get(ruta0).then(function (s0) {
-          if (s0 && !s0.fin && s0.uid === g.uid) fb.encolar('patch', ruta0, { fin: finDelDia(+(s0.abierta || s0.inicio) || Date.now()), checkin: null, cierreAuto: true });
+          var p0 = g.dia.split('-'), lim0 = finDelDia(Math.max(+(s0 && (s0.abierta || s0.inicio)) || 0, new Date(+p0[0], +p0[1] - 1, +p0[2]).getTime()));
+          if (s0 && !s0.fin && s0.uid === g.uid && Date.now() >= lim0) fb.encolar('patch', ruta0, { fin: lim0, checkin: null, cierreAuto: true });
         }, function () { /* sin conexión: lo cierra el Tablero */ });
         guardar('ldAppCamion', null);
       }
@@ -184,7 +185,10 @@
   // Horario para levantar ruta: las del día de 05:00 a 23:59 (y las de días anteriores); nunca las de días siguientes.
   // Toda jornada abierta se cierra sola a las 23:59 del día en que se abrió.
   function finDelDia(t) { var d = new Date(t); d.setHours(23, 59, 0, 0); return d.getTime(); }
-  function limiteSesion(s) { return finDelDia(Math.max(+(s && (s.abierta || s.inicio)) || 0, abiertoEn || 0) || Date.now()); }
+  function limiteSesion(s) {
+    var p = DIA.split('-'), inicioDia = new Date(+p[0], +p[1] - 1, +p[2]).getTime();
+    return finDelDia(Math.max(+(s && (s.abierta || s.inicio)) || 0, abiertoEn || 0, inicioDia));
+  }
   function revisarCierreAuto() {
     if (!st.pat) return;
     var s = st.sesiones[st.pat] || {}, lim = limiteSesion(s);

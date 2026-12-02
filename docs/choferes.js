@@ -759,12 +759,23 @@
   // Cada jornada abierta se cierra a las 23:59 del día en que se abrió. Lo hace la app del chofer y, por si el
   // celular quedó apagado, también el Tablero del modulador (el día que mira y los 3 anteriores).
   function finDelDia(t) { var d = new Date(t); d.setHours(23, 59, 0, 0); return d.getTime(); }
+  // Límite: 23:59 del día en que se abrió, pero nunca antes de las 23:59 del día de la ruta (una ruta de hoy
+  // abierta ayer —antes de que existiera el límite de horario— se cierra hoy a las 23:59).
+  function limiteSes(dia, s) {
+    var p = dia.split('-'), inicioDia = new Date(+p[0], +p[1] - 1, +p[2]).getTime();
+    return finDelDia(Math.max(+(s.abierta || s.inicio) || 0, inicioDia));
+  }
   function cerrarVencidas(dia, sesiones) {
     Object.keys(sesiones || {}).forEach(function (pat) {
       var s = sesiones[pat];
-      if (!s || s.fin || !(+(s.abierta || s.inicio))) return;
-      var lim = finDelDia(+(s.abierta || s.inicio));
-      if (Date.now() < lim) return;
+      if (!s || !(+(s.abierta || s.inicio))) return;
+      var lim = limiteSes(dia, s);
+      // Cierre automático hecho antes de tiempo (versión anterior): se reabre.
+      if (s.fin && s.cierreAuto && +s.fin < lim && Date.now() < lim) {
+        fb.patch('dias/' + dia + '/sesiones/' + pat, { fin: null, cierreAuto: null, cerradoPor: null }).then(null, function () { /* se reintenta */ });
+        return;
+      }
+      if (s.fin || Date.now() < lim) return;
       fb.patch('dias/' + dia + '/sesiones/' + pat, { fin: lim, checkin: null, cierreAuto: true, cerradoPor: 'Cierre automático 23:59' }).then(null, function () { /* se reintenta */ });
     });
   }
