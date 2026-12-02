@@ -351,7 +351,7 @@
       var c = cli(n), id = n.pat + '/' + n.cod, enG = n.estado === 'gestion';
       var pill = n.visitado ? '<span class="ch-pill">Ya visitado</span>' : n.estado === 'revisita' ? '<span class="ch-pill aprobado">Re-visita</span>' : n.estado === 'norevisitar' ? '<span class="ch-pill rechazado">No re-visitar</span>' : '<span class="ch-pill">Sin respuesta</span>';
       return '<li class="ch-d nc ' + n.estado + '"><div class="ch-d-cab">' + chapa(n.pat) + '<div><b>' + esc(n.cod + ' · ' + (n.cliente || c.nombre || '')) + '</b><span>' + esc(n.chofer || n.usuario) + ' · ' + hhmm(n.tLocal) + (n.intento > 1 ? ' · ' + n.intento + '.º aviso' : '') + '</span></div>' +
-        (abierto ? (enG ? '<span class="ch-pill gestion">En gestión' + (n.gestiona ? ' · ' + esc(n.gestiona) : '') + '</span>' : '') : pill) + '</div>' +
+        '<div class="ch-d-der">' + chipEspera(n, abierto && !n.visitado, [5, 10]) + (abierto ? (enG ? '<span class="ch-pill gestion">En gestión' + (n.gestiona ? ' · ' + esc(n.gestiona) : '') + '</span>' : '') : pill) + '</div></div>' +
         '<dl><dt>Motivo</dt><dd><b>' + esc(n.motivo) + '</b>' + (n.nota ? ': ' + esc(n.nota) : '') + '</dd>' +
         (c.domicilio ? '<dt>Domicilio</dt><dd>' + esc(c.domicilio + (c.localidad ? ', ' + c.localidad : '')) + '</dd>' : '') +
         (c.ventana ? '<dt>Ventana</dt><dd>' + esc(c.ventana) + '</dd>' : '') +
@@ -369,6 +369,7 @@
       (resp.length ? '<details class="ch-hechos"' + (abiertoDet ? ' open' : '') + '><summary>Respondidas o resueltas hoy (' + resp.length + ')</summary><ul class="ch-lista">' + resp.map(function (n) { return item(n, false); }).join('') + '</ul></details>' : '');
     Array.prototype.forEach.call(el.querySelectorAll('[data-keep]'), function (x) { var k = x.getAttribute('data-keep'); if (keep[k]) x.value = keep[k]; if (k === foco) { x.focus(); try { x.setSelectionRange(sel, sel); } catch (e) { /* no aplica */ } } });
     Array.prototype.forEach.call(el.querySelectorAll('.ch-chat'), function (c) { c.scrollTop = c.scrollHeight; });
+    tickEspera();
     var quien = function () { return st.perfil.nombre || fb.sesion().usuario; };
     Array.prototype.forEach.call(el.querySelectorAll('[data-rv],[data-nr]'), function (b) {
       b.onclick = function () {
@@ -558,18 +559,23 @@
   // Timer de espera de cada pedido de descuento: corre hasta que se responde.
   // Menos de 3 min verde, de 3 a 5 amarillo, más de 5 rojo.
   function inicioDesc(d) { return +d.t || +d.tLocal || 0; }
-  function chipEspera(d, abierto) {
+  // lim = [verde hasta, amarillo hasta] en minutos. Descuentos: 3 y 5. Visitas no concretadas: 5 y 10.
+  function chipEspera(d, abierto, lim) {
+    lim = lim || [3, 5];
     var t0 = inicioDesc(d); if (!t0) return '';
     var t1 = abierto ? 0 : +d.tResp || 0;
     if (!abierto && !t1) return '';
-    return '<span class="ch-espera" data-t0="' + t0 + '"' + (t1 ? ' data-t1="' + t1 + '"' : '') + ' title="' + (abierto ? 'Esperando respuesta' : 'Tiempo hasta la respuesta') + '">' + (abierto ? '⏱ ' : 'Resp. en ') + '<b></b></span>';
+    return '<span class="ch-espera" data-t0="' + t0 + '" data-lim="' + lim.join(',') + '"' + (t1 ? ' data-t1="' + t1 + '"' : '') + ' title="' + (abierto ? 'Esperando respuesta' : 'Tiempo hasta la respuesta') + '">' + (abierto ? '⏱ ' : 'Resp. en ') + '<b></b></span>';
   }
   function tickEspera() {
-    var el = document.getElementById('ch-desc'); if (!el) return;
+    ['ch-desc', 'ch-nc'].forEach(function (id) {
+    var el = document.getElementById(id); if (!el) return;
     Array.prototype.forEach.call(el.querySelectorAll('.ch-espera'), function (x) {
+      var lim = (x.getAttribute('data-lim') || '3,5').split(',').map(Number);
       var ms = Math.max(0, (+x.getAttribute('data-t1') || Date.now()) - +x.getAttribute('data-t0')), seg = Math.floor(ms / 1000), m = Math.floor(seg / 60);
       x.querySelector('b').textContent = (m >= 60 ? Math.floor(m / 60) + 'h ' + ('0' + m % 60).slice(-2) : m) + ':' + ('0' + seg % 60).slice(-2);
-      x.className = 'ch-espera ' + (ms < 3 * 60e3 ? 'verde' : ms <= 5 * 60e3 ? 'amarillo' : 'rojo');
+      x.className = 'ch-espera ' + (ms <= lim[0] * 60e3 ? 'verde' : ms <= lim[1] * 60e3 ? 'amarillo' : 'rojo');
+    });
     });
   }
   setInterval(tickEspera, 1000);
