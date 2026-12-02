@@ -765,3 +765,6 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .c-fin .big.tarde{color:#C2410C}
 .paradas-b{margin:0 0 10px;padding:8px 12px;border-left:4px solid #1F6FEB;background:#EEF4FF;border-radius:6px;font-size:14px}
 .paradas-b p{margin:2px 0}.paradas-b p.ok{color:#11663A}
+.chip-par{display:inline-block;margin:3px 4px 0 0;padding:2px 8px;border-radius:999px;background:#E1ECFF;color:#174EA6;font-size:12px;font-weight:700;white-space:nowrap}
+.chip-par.ok{background:#E3F5EA;color:#11663A}
+.estado .chip-par{display:block;width:max-content}

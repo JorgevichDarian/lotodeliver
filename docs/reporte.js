@@ -1014,6 +1014,14 @@
     return '';
   }
 
+  // Chip en la fila del camión: control bromatológico pendiente (azul) o hecho (verde).
+  function chipsParadas(pat) {
+    if (!modoApp() || !window.LTChoferes || !LTChoferes.paradasDe) return '';
+    return LTChoferes.paradasDe(pat).map(function (p) {
+      return '<span class="chip-par' + (p.hecha ? ' ok' : '') + '" title="' + esc(p.nombre + ': ' + p.clientes + ' clientes en ' + (p.localidad || p.ciudad) + (p.hecha ? '. Hecho a las ' + hhmm(p.tHecha) + (p.demReal ? ' (' + p.demReal + ' min)' : '') : '. Pendiente')) + '">' +
+        (p.hecha ? '✓ ' : '') + 'Bromatología ' + esc(p.localidad || p.ciudad) + (p.hecha ? ' ' + hhmm(p.tHecha) : '') + '</span>';
+    }).join('');
+  }
   function htmlParadas(pat) {
     if (!modoApp() || !window.LTChoferes || !LTChoferes.paradasDe) return '';
     var ps = LTChoferes.paradasDe(pat);
@@ -1186,6 +1194,7 @@
         '<div class="estado"><b><i></i>' + esc(e.txt) + '</b>' +
         e.alertas.filter(function (a) { return a.indexOf('Cerró la jornada') !== 0; }).map(function (a) { return '<span class="al">' + esc(a) + '</span>'; }).join('') +
         (e.aviso ? '<span class="al sec">' + esc(e.aviso) + '</span>' : '') +
+        chipsParadas(String(e.patente).toUpperCase()) +
         (e.estado === 'ABIERTA' && e.pendientes ? '<button type="button" class="prio" data-prio="' + esc(e.patente) + '" aria-haspopup="dialog">Prioridad pedidos pendientes <span>' + cantidadPendientes(e) + '</span></button>' : '') +
         (modoApp() && window.LTChoferes && LTChoferes.jornadaAbierta && LTChoferes.jornadaAbierta(String(e.patente).toUpperCase()) ? '<button type="button" class="cerrar-jor" data-cj="' + esc(String(e.patente).toUpperCase()) + '" data-pend="' + (e.pendientes || 0) + '" title="Cierra la jornada de este camión en la app de choferes, por si el chofer no lo hizo">Cerrar jornada</button>' : '') + '</div>' +
         lineaDelDia(e, E, ahora) +

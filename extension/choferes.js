@@ -675,9 +675,11 @@
     else {
       h += '<table class="ch-tabla"><thead><tr><th>Camión</th><th>Chofer en la app</th><th class="n">Visitados</th><th class="n" title="Avisos de próximo cliente enviados por WhatsApp">Avisos WA</th><th>GPS</th></tr></thead><tbody>' + pats.map(function (p) {
         var s = st.sesiones[p], g = st.gps[p], vis = st.visitas[p] || {}, tot = Object.keys(rutas[p].clientes || {}).length;
+        var nVis = Object.keys(vis).filter(function (k) { return rutas[p].clientes && rutas[p].clientes[k]; }).length;
+        var pars = api.paradasDe(p).map(function (x) { return '<span class="chip-par' + (x.hecha ? ' ok' : '') + '">' + (x.hecha ? '✓ ' : '') + 'Bromatología ' + esc(x.localidad || x.ciudad) + (x.hecha ? ' ' + hhmm(x.tHecha) : '') + '</span>'; }).join('');
         var viejo = g && Date.now() - (g.tLocal || g.t) > 10 * 6e4;
-        return '<tr><td>' + chapa(p) + '</td><td>' + (s ? esc(s.nombre || s.usuario) + '<span class="ch-sub">' + (s.fin ? 'Cerró ' + hhmm(s.fin) : 'Desde ' + hhmm(s.inicio)) + '</span>' : '<span class="ch-sub">Sin iniciar</span>') + '</td>' +
-          '<td class="n">' + Object.keys(vis).length + '/' + tot + '</td><td class="n">' + (s && s.avisos ? Object.keys(s.avisos).length : 0) + '</td><td>' + (g ? '<span class="ch-gps' + (viejo ? ' viejo' : '') + '">' + hace(g.tLocal || g.t) + '</span>' : '<span class="ch-sub">—</span>') + '</td></tr>';
+        return '<tr><td>' + chapa(p) + '</td><td>' + (s ? esc(s.nombre || s.usuario) + '<span class="ch-sub">' + (s.fin ? 'Cerró ' + hhmm(s.fin) : 'Desde ' + hhmm(s.inicio)) + '</span>' : '<span class="ch-sub">Sin iniciar</span>') + pars + '</td>' +
+          '<td class="n">' + nVis + '/' + tot + '</td><td class="n">' + (s && s.avisos ? Object.keys(s.avisos).length : 0) + '</td><td>' + (g ? '<span class="ch-gps' + (viejo ? ' viejo' : '') + '">' + hace(g.tLocal || g.t) + '</span>' : '<span class="ch-sub">—</span>') + '</td></tr>';
       }).join('') + '</tbody></table>';
     }
     el.innerHTML = h;
