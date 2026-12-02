@@ -171,3 +171,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - Checklist de salida: ahora se pide cada vez que se levanta la ruta de hoy (también al reabrir la jornada o al volver a tomar el camión), no una vez por día. El de cierre se pide en cada cierre. En Firebase queda el último de cada uno por camión y día; el historial completo está en la planilla del Google Form.
 
 - v1.22.0 — Histórico: KPI y gráfico diario de " 0e clientes avisados" de que su pedido iba en camino (WhatsApp del chofer en dias/D/sesiones/PAT/avisos o aviso automático en dias/D/avisosAuto/PAT/clientes con ok), sin supermercados (RE_SUPER). Lo calcula LTChoferes.avisosDias con caché local ldAvisosDia para días pasados; necesita sesión de la app de choferes; días sin datos de la app muestran "–".
+
+- Reporte de modulación, Excel (CSV): ahora incluye Indicadores, Resumen por día, columnas de demora del cliente (promedio, visitas medidas, manual) y "Fuera de ventana", total aprobado de descuentos, estado legible, columna Momento en checklist y horas vacías en blanco.
