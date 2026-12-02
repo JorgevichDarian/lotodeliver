@@ -1311,8 +1311,49 @@
       hdat = { camiones: filasHist(r.camiones, ['fecha', 'patente', 'chofer', 'pedidos', 'ok', 'fuera', 'sinhora', 'vencido', 'pend', 'rech']),
         clientes: filasHist(r.clientes, ['fecha', 'patente', 'codigo', 'cliente', 'ventana', 'resultado']), at: r.at };
       herr = '';
+      leerAvisosHist();
     }).catch(function (e) { herr = String(e.message || e) === 'NOEXT' ? 'Falta la extensión.' : String(e.message || e); })
       .then(function () { hleyendo = false; pintarHistorico(); });
+  }
+  // % de clientes avisados por día (sin supermercados), desde los datos de la app de choferes.
+  var hav = null, havLeyendo = false;
+  function leerAvisosHist() {
+    if (!hdat || !window.LTChoferes || !LTChoferes.avisosDias) return;
+    var f = {}; hdat.camiones.forEach(function (r) { if (r.fecha) f[r.fecha] = 1; });
+    havLeyendo = true;
+    LTChoferes.avisosDias(Object.keys(f).sort()).then(function (r) { hav = r; }, function () { hav = {}; }).then(function () { havLeyendo = false; pintarHistorico(); });
+  }
+  function graficoAvisos(dias) {
+    var W = Math.max(640, dias.length * 34), H = 200, pad = { l: 40, r: 10, t: 22, b: 34 };
+    var bw = (W - pad.l - pad.r) / dias.length, y = function (v) { return pad.t + (1 - v) * (H - pad.t - pad.b); };
+    var g = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" class="h-graf" role="img" aria-label="Clientes avisados por día">';
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (v) {
+      g += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="h-grid"/><text x="' + (pad.l - 6) + '" y="' + (y(v) + 4) + '" class="h-eje" text-anchor="end">' + Math.round(v * 100) + '%</text>';
+    });
+    dias.forEach(function (d, i) {
+      var a = d.av, x = pad.l + i * bw + bw * 0.18, w = bw * 0.64;
+      if (dias.length <= 16 || i % Math.ceil(dias.length / 16) === 0) g += '<text x="' + (x + w / 2) + '" y="' + (H - 12) + '" class="h-eje" text-anchor="middle">' + d.fecha.slice(8, 10) + '/' + d.fecha.slice(5, 7) + '</text>';
+      if (!a || !a.tot) { g += '<text x="' + (x + w / 2) + '" y="' + (y(0) - 5) + '" class="h-eje" text-anchor="middle">–</text>'; return; }
+      var v = a.avisados / a.tot, vAu = a.auto / a.tot;
+      g += '<rect x="' + x + '" y="' + y(v) + '" width="' + w + '" height="' + (y(0) - y(v)) + '" class="b-av" rx="2"><title>' + d.fecha + ': ' + Math.round(v * 100) + '% avisados (' + a.avisados + ' de ' + a.tot + ' clientes sin supermercados; WhatsApp del chofer: ' + a.manual + ', aviso automático: ' + a.auto + ')</title></rect>';
+      if (a.auto) g += '<rect x="' + x + '" y="' + y(vAu) + '" width="' + w + '" height="' + (y(0) - y(vAu)) + '" class="b-au" rx="2"><title>Aviso automático: ' + a.auto + '</title></rect>';
+      if (dias.length <= 31) g += '<text x="' + (x + w / 2) + '" y="' + (y(v) - 5) + '" class="h-val" text-anchor="middle">' + Math.round(v * 100) + '</text>';
+    });
+    return g + '</svg>';
+  }
+  function bloqueAvisos(fechas) {
+    if (!modoApp()) return '';
+    if (!hav) return '<section class="h-bloque"><h3>Clientes avisados</h3><p class="h-vacio">' + (havLeyendo ? 'Calculando los avisos de cada día…' : 'Entrá con tu usuario en la pestaña App choferes para ver los avisos.') + '</p></section>';
+    var dias = fechas.map(function (f) { return { fecha: f, av: hav[f] }; }), t = { tot: 0, avisados: 0, manual: 0, auto: 0 };
+    dias.forEach(function (d) { if (d.av) ['tot', 'avisados', 'manual', 'auto'].forEach(function (k) { t[k] += d.av[k] || 0; }); });
+    var conDatos = dias.filter(function (d) { return d.av && d.av.tot; });
+    if (!conDatos.length) return '<section class="h-bloque"><h3>Clientes avisados</h3><p class="h-vacio">No hay datos de la app de choferes en estos días.</p></section>';
+    var ult = conDatos[conDatos.length - 1];
+    return '<section class="h-bloque"><div class="h-kpis"><div class="cifra"><b>' + pct(t.avisados, t.tot) + '</b><span>clientes avisados en el período, ' + t.avisados + ' de ' + t.tot + ' (sin supermercados)</span></div>' +
+      '<div class="cifra"><b>' + pct(ult.av.avisados, ult.av.tot) + '</b><span>último día (' + ult.fecha.slice(8, 10) + '/' + ult.fecha.slice(5, 7) + ')</span></div>' +
+      '<div class="cifra"><b>' + t.manual + ' · ' + t.auto + '</b><span>avisos por WhatsApp del chofer · automáticos</span></div></div>' +
+      '<h3>Clientes avisados de que su pedido iba en camino (% sin supermercados)</h3><div class="h-scroll">' + graficoAvisos(dias) + '</div>' +
+      '<p class="h-nota">Barra completa: avisados por WhatsApp del chofer o por aviso automático (un cliente cuenta una vez aunque tenga los dos). Parte naranja oscura: aviso automático (AVISAME). "–": día sin datos de la app de choferes.</p></section>';
   }
   function filasHist(csv, campos) {
     return leerCSV(csv || '').slice(1).filter(function (f) { return f[0]; }).map(function (f) {
@@ -1385,6 +1426,7 @@
         (ult ? '<div class="cifra"><b>' + pct(ult.ok, ult.pedidos) + '</b><span>último día guardado (' + ult.fecha.slice(8, 10) + '/' + ult.fecha.slice(5, 7) + ')</span></div>' : '') +
         '<div class="cifra"><b>' + dias.length + '</b><span>días con datos</span></div></div>' +
         '<h3>OT diario de la flota</h3><div class="h-scroll">' + graficoOT(dias) + '</div><p class="h-nota">Verde: 90% o más. Ámbar: de 75% a 89%. Rojo: menos de 75%.</p></section>';
+      h += bloqueAvisos(dias.map(function (d) { return d.fecha; }));
       var cams = Object.keys(porCam).map(function (k) { return porCam[k]; }).sort(function (a, b) { return (a.pedidos ? a.ok / a.pedidos : 0) - (b.pedidos ? b.ok / b.pedidos : 0); });
       h += '<div class="h-dos"><section class="h-bloque"><h3>OT por camión</h3><table class="cli"><thead><tr><th>Camión</th><th>Chofer</th><th class="n">Días</th><th class="n">Pedidos</th><th class="n">Fuera de ventana</th><th class="n">OT</th></tr></thead><tbody>' +
         cams.map(function (c) { return '<tr><td>' + chapa(c.patente) + '</td><td>' + esc(c.chofer) + '</td><td class="n">' + c.dias + '</td><td class="n">' + c.pedidos + '</td><td class="n">' + (c.fuera + c.vencido) + '</td><td class="n"><b>' + pct(c.ok, c.pedidos) + '</b></td></tr>'; }).join('') +

@@ -875,6 +875,41 @@
     return '<td class="n" title="' + esc('Aviso automático a las ' + hhmm(a.tLocal || a.t) + ': ' + (a.nOk || 0) + ' de ' + (a.nSus || 0) + ' clientes con AVISAME lo recibieron') + '">🔔 ' + (a.nOk || 0) + '</td>';
   }
 
+  // ---------- % de clientes avisados por día (para el Histórico) ----------
+  // Avisados = recibieron el aviso de WhatsApp del chofer o la notificación automática (AVISAME).
+  // Se excluyen los supermercados (por razón social, igual que la prioridad de la ruta óptima).
+  var RE_SUPER = /\b(COTO|INC|S\.?\s?A\.?\s?I\.?\s?E\.?\s?P\.?|SAIEP|DORINKA|COOPERATIVA OBRERA|COOP\.? OBRERA|CARREFOUR|LA AN[OÓ]NIMA|AN[OÓ]NIMA|CHANGOM[AÁ]S|WALMART|JUMBO|VEA|DISCO|MAKRO|VITAL|DIARCO|YAGUAR|MAXICONSUMO|SUPERMERCADOS?|HIPERMERCADOS?|AUTOSERVICIO MAYORISTA)\b/i;
+  function calcAvisosDia(rutas, sesiones, auto) {
+    var r = { tot: 0, avisados: 0, manual: 0, auto: 0, supers: 0 };
+    Object.keys(rutas || {}).forEach(function (pat) {
+      var cl = (rutas[pat] || {}).clientes || {}, av = (sesiones && sesiones[pat] && sesiones[pat].avisos) || {}, au = (auto && auto[pat] && auto[pat].clientes) || {};
+      Object.keys(cl).forEach(function (cod) {
+        if (RE_SUPER.test(String(cl[cod].nombre || ''))) { r.supers++; return; }
+        r.tot++;
+        var m = !!av[cod], a = !!(au[cod] && au[cod].ok);
+        if (m) r.manual++; if (a) r.auto++; if (m || a) r.avisados++;
+      });
+    });
+    return r;
+  }
+  function avisosDias(fechas) {
+    var hoy = LTFirebase.dia(), cache = leer('ldAvisosDia', {}), out = {};
+    var pend = fechas.filter(function (d) { if (d < hoy && cache[d]) { out[d] = cache[d]; return false; } return true; });
+    var i = 0;
+    function uno() {
+      var d = pend[i++]; if (!d) return Promise.resolve();
+      if (d === DIA && st.rutas) { out[d] = calcAvisosDia(st.rutas, st.sesiones, st.avAuto); return uno(); }
+      return Promise.all([fb.get('dias/' + d + '/sesiones'), fb.get('dias/' + d + '/avisosAuto')]).then(function (r) {
+        if (!r[0]) { out[d] = null; if (d < hoy) cache[d] = { sinApp: true }; return; } // día sin app de choferes
+        return fb.get('dias/' + d + '/rutas').then(function (rutas) {
+          out[d] = rutas ? calcAvisosDia(rutas, r[0], r[1]) : null;
+          if (d < hoy && out[d]) cache[d] = out[d];
+        });
+      }).then(null, function () { out[d] = null; }).then(uno);
+    }
+    return uno().then(function () { guardar('ldAvisosDia', cache); Object.keys(out).forEach(function (k) { if (out[k] && out[k].sinApp) out[k] = null; }); return out; });
+  }
+
   // ---------- cierre automático de jornadas a las 23:59 ----------
   // Cada jornada abierta se cierra a las 23:59 del día en que se abrió. Lo hace la app del chofer y, por si el
   // celular quedó apagado, también el Tablero del modulador (el día que mira y los 3 anteriores).
@@ -1250,6 +1285,7 @@
     },
     // Paradas fijas del camión (control bromatológico) con la ciudad que habilita y si ya pasó.
     avisoAutoDe: function (pat) { return avisoAutoDe(pat); },
+    avisosDias: function (fechas) { return fb && fb.sesion() ? avisosDias(fechas) : Promise.resolve({}); },
     checklistDe: function (pat) { var c = checkDe(pat); return c ? { ok: c.ok, crit: !!(c.criticos && c.criticos.length), texto: textoCheck(c), detalle: detalleCheck(c) } : null; },
     checklistCierreDe: function (pat) { var c = (st.checkC || {})[pat]; return c ? { ok: c.ok, crit: !!(c.criticos && c.criticos.length), texto: textoCheck(c).replace(/^Checklist/, 'Cierre'), detalle: 'Checklist de cierre. ' + detalleCheck(c) } : null; },
     avisoAutoCliente: function (pat, cod) { var a = avisoAutoDe(pat), c = a && a.clientes && a.clientes[cod]; return c && c.ok ? c : null; },

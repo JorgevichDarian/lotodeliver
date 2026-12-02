@@ -776,3 +776,6 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .chip-check.obs{background:#FFF4CC;color:#7A5A00}.chip-check.crit{background:#FDE2E2;color:#9B1C1C}
 .estado .chip-check{display:block;width:max-content}
 .rm-check{border-top:3px solid #11663A}
+/* Histórico: clientes avisados */
+.h-graf .b-av{fill:#25A35A}
+.h-graf .b-au{fill:#C2410C;opacity:.85}
