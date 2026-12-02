@@ -4,6 +4,67 @@
    - Arma con eso los mismos datos que antes salían de Nextbyn, así el Tablero funciona igual.
    - Pestaña "App choferes": entrar como modulador, responder descuentos, ver camiones y dar de alta choferes. */
 /* global LTFirebase */
+// Al redibujar una sección con datos nuevos, conserva lo que la persona está haciendo:
+// lo escrito en cuadros de texto, el foco y el cursor, los desplegables abiertos y el scroll de las listas.
+window.LTUI = (function () {
+  var ATR = ['data-keep', 'data-r', 'data-m', 'data-rn', 'id', 'name'];
+  function clave(x) {
+    for (var i = 0; i < ATR.length; i++) { var v = x.getAttribute(ATR[i]); if (v) return ATR[i] + '=' + v + (x.type === 'radio' || x.type === 'checkbox' ? '|' + x.value : ''); }
+    return null;
+  }
+  function base(x) { // lo que trae el dibujo (sin lo que tocó la persona)
+    if (x.type === 'checkbox' || x.type === 'radio') return x.defaultChecked;
+    if (x.tagName === 'SELECT') { for (var i = 0; i < x.options.length; i++) if (x.options[i].defaultSelected) return x.options[i].value; return x.options.length ? x.options[0].value : ''; }
+    return x.defaultValue;
+  }
+  function actual(x) { return x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value; }
+  function textoDet(d) { var s = d.querySelector('summary'); return s ? s.textContent.replace(/[\d()]+/g, '').replace(/\s+/g, ' ').trim() : ''; }
+  function claveDet(d, todos) { var t = textoDet(d), n = 0; for (var i = 0; i < todos.length && todos[i] !== d; i++) if (textoDet(todos[i]) === t) n++; return t + '#' + n; }
+  function leer(el) {
+    var u = { v: {}, det: {}, scroll: {}, foco: null, sel: null };
+    if (!el) return u;
+    Array.prototype.forEach.call(el.querySelectorAll('input,textarea,select'), function (x) {
+      if (x.type === 'file' || x.type === 'hidden' || x.type === 'submit' || x.type === 'button') return;
+      var k = clave(x); if (!k) return;
+      u.v[k] = { base: base(x), val: actual(x) };
+    });
+    var a = document.activeElement;
+    if (a && el.contains(a) && a !== el) { u.foco = clave(a); try { u.sel = [a.selectionStart, a.selectionEnd]; } catch (e) { /* no aplica */ } }
+    var dets = el.querySelectorAll('details');
+    Array.prototype.forEach.call(dets, function (d) { u.det[claveDet(d, dets)] = d.open; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-scroll],.ch-chat,.rm-tabla-w,.ch-scroll'), function (x, i) { if (x.scrollTop || x.scrollLeft) u.scroll[i] = [x.scrollTop, x.scrollLeft]; });
+    return u;
+  }
+  function poner(el, u) {
+    if (!el || !u) return;
+    Array.prototype.forEach.call(el.querySelectorAll('input,textarea,select'), function (x) {
+      var k = clave(x), o = k && u.v[k];
+      // Solo se devuelve lo que tocó la persona, y si el dibujo nuevo no trae otro valor para ese campo.
+      if (!o || o.val === o.base || base(x) !== o.base) return;
+      if (x.type === 'checkbox' || x.type === 'radio') x.checked = o.val; else x.value = o.val;
+    });
+    var dets = el.querySelectorAll('details');
+    Array.prototype.forEach.call(dets, function (d) { var k = claveDet(d, dets); if (k in u.det) d.open = u.det[k]; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-scroll],.ch-chat,.rm-tabla-w,.ch-scroll'), function (x, i) { if (u.scroll[i]) { x.scrollTop = u.scroll[i][0]; x.scrollLeft = u.scroll[i][1]; } });
+    if (u.foco) {
+      var f = null;
+      Array.prototype.forEach.call(el.querySelectorAll('input,textarea,select,button'), function (x) { if (!f && clave(x) === u.foco) f = x; });
+      if (f && document.activeElement !== f) { try { f.focus({ preventScroll: true }); if (u.sel && u.sel[0] != null) f.setSelectionRange(u.sel[0], u.sel[1]); } catch (e) { /* no aplica */ } }
+    }
+  }
+  // Reemplaza el contenido de el con html (o corre fn) conservando lo anterior. Si no cambió nada, no toca la página.
+  function redibujar(el, html, fn) {
+    if (!el) return;
+    if (html != null && el.__ltHtml === html && el.__ltDom === el.innerHTML) return false; // mismo contenido y nadie lo tocó
+    var u = leer(el);
+    if (html != null) { el.innerHTML = html; el.__ltHtml = html; }
+    if (fn) fn();
+    poner(el, u);
+    if (html != null) el.__ltDom = el.innerHTML;
+    return true;
+  }
+  return { leer: leer, poner: poner, redibujar: redibujar };
+})();
 (function () {
   'use strict';
   var fb = window.LTFirebase && LTFirebase.crear(window.LT_FIREBASE, { prefijo: 'ldTab' });
@@ -100,7 +161,7 @@
         est[cod] = { prom: s.reduce(function (a, b) { return a + b; }, 0) / s.length, n: m.length };
       });
       st.demEst = est; st.demMan = r[1] || {}; demVer++;
-      if (rm.el && !rm.el.hidden && rm.datos && !rm.formNC) pintarModulacion();
+      if (rm.el && !rm.el.hidden && rm.datos) pintarModulacion();
       if (api.alCambiar) api.alCambiar();
     }, function () { /* sin permiso todavía: se usa la demora general */ });
   }
@@ -455,6 +516,7 @@
       };
       return;
     }
+    var uiPrev = LTUI.leer(raiz);
     raiz.innerHTML =
       '<div class="ch-cab"><div><h2 class="ch-tit">App de choferes</h2><p class="ch-sub">Conectado como <b>' + esc(st.perfil.nombre || fb.sesion().usuario) + '</b> (' + esc(st.perfil.rol) + ')' + (st.error ? ' · <span class="ch-err-txt">' + esc(st.error) + '</span>' : '') + '</p></div>' +
       '<div class="ch-acc"><label class="ch-fuente">Entregas del Tablero: <select id="ch-fuente"><option value="app">App de choferes</option><option value="nextbyn">Nextbyn</option></select></label>' +
@@ -473,6 +535,7 @@
     document.getElementById('ch-salir').onclick = function () { cerrar(); fb.salir(); st.perfil = null; st.rutas = null; if (api.alCambiar) api.alCambiar(true); pintar(); };
     document.getElementById('ch-copiar').onclick = function () { try { navigator.clipboard.writeText(APP_URL); this.textContent = 'Copiado'; } catch (e) { /* sin portapapeles */ } };
     pintarKpis(); pintarNC(); pintarDescuentos(); pintarRechazos(); pintarComodatos(); pintarCamiones(); pintarChoferes(); pintarSonido();
+    LTUI.poner(raiz, uiPrev);
     var bs = document.getElementById('ch-son'), bp = document.getElementById('ch-son-prueba');
     if (bs) bs.onclick = function () { sonidoOn = !sonidoOn; try { localStorage.setItem(CLAVE_SON, sonidoOn ? '1' : '0'); } catch (e) { /* sin almacenamiento */ } pintarSonido(); if (sonidoOn) ding(); };
     if (bp) bp.onclick = function () { var a = sonidoOn; sonidoOn = true; ding(); sonidoOn = a; };
@@ -627,10 +690,10 @@
           : (d.respuesta ? '<p class="ch-r">' + esc(d.respondio || '') + ': ' + esc(d.respuesta) + '</p>' : '') + '<p class="ch-sub">Respondido ' + hhmm(d.tResp) + '</p>') + '</li>';
     };
     // Si hay una respuesta a medio escribir, no se redibuja encima.
-    var activo = document.activeElement && document.activeElement.getAttribute && (document.activeElement.getAttribute('data-r') || document.activeElement.getAttribute('data-m'));
-    if (activo && pend.some(function (d) { return d.id === activo; })) return;
+    var uiD = LTUI.leer(el);
     el.innerHTML = (pend.length ? '<ul class="ch-lista">' + pend.map(function (d) { return item(d, true); }).join('') + '</ul>' : '<p class="ch-vacio">No hay pedidos esperando respuesta.</p>') +
       (resp.length ? '<details class="ch-hechos"><summary>Respondidos hoy (' + resp.length + ')</summary><ul class="ch-lista">' + resp.map(function (d) { return item(d, false); }).join('') + '</ul></details>' : '');
+    LTUI.poner(el, uiD);
     tickEspera();
     Array.prototype.forEach.call(el.querySelectorAll('[data-ver]'), function (b) { b.onclick = function () { verAdjunto(b.getAttribute('data-ver'), b.getAttribute('data-nom')); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-m]'), function (i) { i.oninput = function () { montoSel[i.getAttribute('data-m')] = i.value; i.classList.remove('falta'); }; });
@@ -1167,7 +1230,9 @@
           }).join('') + '</ol></div>';
         }).join('') + '</div>' : '<p class="ch-vacio">No hay demoras registradas (los choferes tienen que usar el check-in en la app).</p>') + '</section>';
     } else if (rm.cargando) h += '<p class="ch-vacio">Leyendo el histórico…</p>';
+    var uiM = LTUI.leer(el);
     el.innerHTML = h;
+    LTUI.poner(el, uiM);
     var f = document.getElementById('rm-f');
     f.onsubmit = function (e) { e.preventDefault(); rm.desde = f.desde.value; rm.hasta = f.hasta.value; rm.conDesc = f.cd.checked; cargarModulacion(); };
     f.cd.onchange = function () { rm.conDesc = f.cd.checked; pintarModulacion(); };

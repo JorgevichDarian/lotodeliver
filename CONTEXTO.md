@@ -173,3 +173,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.22.0 — Histórico: KPI y gráfico diario de " 0e clientes avisados" de que su pedido iba en camino (WhatsApp del chofer en dias/D/sesiones/PAT/avisos o aviso automático en dias/D/avisosAuto/PAT/clientes con ok), sin supermercados (RE_SUPER). Lo calcula LTChoferes.avisosDias con caché local ldAvisosDia para días pasados; necesita sesión de la app de choferes; días sin datos de la app muestran "–".
 
 - Reporte de modulación, Excel (CSV): ahora incluye Indicadores, Resumen por día, columnas de demora del cliente (promedio, visitas medidas, manual) y "Fuera de ventana", total aprobado de descuentos, estado legible, columna Momento en checklist y horas vacías en blanco.
+
+- LTUI (choferes.js): al redibujar App choferes, Reporte de modulación y Consultas se conserva lo escrito en cuadros de texto, el foco/cursor, los desplegables abiertos (chat, respondidos) y el scroll. Consultas no redibuja si no cambió nada.

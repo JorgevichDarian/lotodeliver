@@ -1748,7 +1748,7 @@
         (c.aviso ? '<dt>Aviso al cliente</dt><dd>WhatsApp a las ' + hhmm(c.aviso.t) + ' (llegada informada ' + esc(c.aviso.hora) + ')</dd>' : '') +
         '</dl>' + csDetalle(r.pat, x.cod) + '</div>';
     });
-    res.innerHTML = h;
+    if (window.LTUI) LTUI.redibujar(res, h); else res.innerHTML = h;
   }
   $('cs-q').addEventListener('input', function () { csSel = ''; csBuscar(); });
   $('cs-lista').addEventListener('click', function (e) { var b = e.target.closest('[data-cs]'); if (b) { $('cs-lista').innerHTML = ''; csMostrar(b.getAttribute('data-cs')); } });
