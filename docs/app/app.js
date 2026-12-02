@@ -101,7 +101,18 @@
   function continuar() {
     var g = leer('ldAppCamion', null);
     HOY = LTFirebase.dia();
-    if (g && g.uid === fb.sesion().uid && (g.en || g.dia) === HOY && g.dia <= HOY) { st.pat = g.pat; DIA = g.dia; } else DIA = HOY;
+    if (g && g.uid === fb.sesion().uid && (g.en || g.dia) === HOY && g.dia <= HOY) { st.pat = g.pat; DIA = g.dia; }
+    else {
+      // Quedó abierta una jornada de otro día en este celular: se cierra a las 23:59 de ese día.
+      if (g && g.uid === fb.sesion().uid && g.pat) {
+        var ruta0 = 'dias/' + g.dia + '/sesiones/' + g.pat;
+        fb.get(ruta0).then(function (s0) {
+          if (s0 && !s0.fin && s0.uid === g.uid) fb.encolar('patch', ruta0, { fin: finDelDia(+(s0.abierta || s0.inicio) || Date.now()), checkin: null, cierreAuto: true });
+        }, function () { /* sin conexión: lo cierra el Tablero */ });
+        guardar('ldAppCamion', null);
+      }
+      DIA = HOY;
+    }
     escucharDia();
     if (st.pat) pantallaRuta(); else pantallaCamion();
   }
@@ -170,12 +181,26 @@
     pantallaCamion();
     escucharDia();
   }
-  // Horario para levantar ruta: solo las rutas del día, de 05:00 a 23:59.
+  // Horario para levantar ruta: las del día de 05:00 a 23:59 (y las de días anteriores); nunca las de días siguientes.
+  // Toda jornada abierta se cierra sola a las 23:59 del día en que se abrió.
+  function finDelDia(t) { var d = new Date(t); d.setHours(23, 59, 0, 0); return d.getTime(); }
+  function limiteSesion(s) { return finDelDia(Math.max(+(s && (s.abierta || s.inicio)) || 0, abiertoEn || 0) || Date.now()); }
+  function revisarCierreAuto() {
+    if (!st.pat) return;
+    var s = st.sesiones[st.pat] || {}, lim = limiteSesion(s);
+    if (Date.now() < lim) return;
+    var pat = st.pat;
+    fb.encolar('patch', 'dias/' + DIA + '/sesiones/' + pat, { fin: lim, checkin: null, cierreAuto: true });
+    try { var res = resumenJornada(); res.t = lim; guardar('ldAppUltimoResumen', res); } catch (e) { /* sin resumen */ }
+    dejarCamion();
+    avisar('La jornada de ' + pat + ' se cerró automáticamente a las 23:59.', true);
+  }
+  setInterval(revisarCierreAuto, 30000);
   var HORA_APERTURA = 5;
   function motivoNoLevantar() {
     HOY = LTFirebase.dia();
     if (DIA > HOY) return 'Las rutas del ' + fechaCorta(DIA) + ' todavía no se pueden levantar. Se habilitan ese día desde las 0' + HORA_APERTURA + ':00.';
-    if (DIA < HOY) return 'La ruta del ' + fechaCorta(DIA) + ' ya no se puede levantar: solo se levantan las rutas del día.';
+    if (DIA < HOY) return ''; // por ahora se pueden abrir rutas de días anteriores (para completar lo que faltó)
     if (new Date().getHours() < HORA_APERTURA) return 'Las rutas de hoy se pueden levantar desde las 0' + HORA_APERTURA + ':00.';
     return '';
   }
@@ -185,7 +210,7 @@
     if (no && !(s && !s.fin && s.uid === fb.sesion().uid && DIA === HOY)) { avisar(no, true); pantallaCamion(); return; }
     if (s && !s.fin && s.uid !== fb.sesion().uid && !confirm('El camión ' + pat + ' figura en uso por ' + (s.nombre || s.usuario) + '. ¿Lo tomás igual?')) return;
     if (s && s.fin && s.uid === fb.sesion().uid && !confirm('Ya cerraste la jornada de ' + pat + '. ¿La abrís de nuevo?')) return;
-    var ses = { uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: st.perfil.nombre || fb.sesion().usuario, inicio: s && s.uid === fb.sesion().uid && s.inicio ? s.inicio : fb.AHORA, fin: null };
+    var ses = { uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: st.perfil.nombre || fb.sesion().usuario, inicio: s && s.uid === fb.sesion().uid && s.inicio ? s.inicio : fb.AHORA, abierta: fb.AHORA, fin: null, cierreAuto: null };
     fb.encolar('patch', 'dias/' + DIA + '/sesiones/' + pat, ses); // patch: conserva check-in y avisos del día
     st.pat = pat;
     guardar('ldAppCamion', { dia: DIA, pat: pat, uid: fb.sesion().uid, en: LTFirebase.dia() });
@@ -212,9 +237,9 @@
     }, errorOyente), fb.escuchar('dias/' + DIA + '/sesiones/' + st.pat + '/fin', function (fin) {
       // El modulador cerró la jornada desde el Tablero.
       if (!fin || !st.pat || fin <= abiertoEn) return; // un cierre viejo (antes de abrir el camión) no cuenta
-      var pat = st.pat;
+      var pat = st.pat, auto = new Date(fin).getHours() === 23 && new Date(fin).getMinutes() === 59;
       dejarCamion();
-      avisar('El modulador cerró la jornada de ' + pat + '. Si seguís repartiendo, elegí el camión de nuevo.', true);
+      avisar(auto ? 'La jornada de ' + pat + ' se cerró automáticamente a las 23:59.' : 'El modulador cerró la jornada de ' + pat + '. Si seguís repartiendo, elegí el camión de nuevo.', true);
     }, errorOyente), fb.escuchar('dias/' + DIA + '/noconcretadas/' + st.pat, function (v) {
       var antes = st.nc || {};
       st.nc = v || {};

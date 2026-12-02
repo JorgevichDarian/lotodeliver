@@ -33,6 +33,7 @@
       escuchar();
       pintar();
       if (rm.el && !rm.el.hidden) api.abrirModulacion(rm.el);
+      setTimeout(revisarCierres, 5000);
     }, function (e) { st.error = e.message; pintar(); });
   }
   function escuchar() {
@@ -731,6 +732,33 @@
       return recargarUsuarios();
     }).catch(function (er) { msg.textContent = er.message; }).then(function () { b.disabled = false; });
   }
+
+  // ---------- cierre automático de jornadas a las 23:59 ----------
+  // Cada jornada abierta se cierra a las 23:59 del día en que se abrió. Lo hace la app del chofer y, por si el
+  // celular quedó apagado, también el Tablero del modulador (el día que mira y los 3 anteriores).
+  function finDelDia(t) { var d = new Date(t); d.setHours(23, 59, 0, 0); return d.getTime(); }
+  function cerrarVencidas(dia, sesiones) {
+    Object.keys(sesiones || {}).forEach(function (pat) {
+      var s = sesiones[pat];
+      if (!s || s.fin || !(+(s.abierta || s.inicio))) return;
+      var lim = finDelDia(+(s.abierta || s.inicio));
+      if (Date.now() < lim) return;
+      fb.patch('dias/' + dia + '/sesiones/' + pat, { fin: lim, checkin: null, cierreAuto: true, cerradoPor: 'Cierre automático 23:59' }).then(null, function () { /* se reintenta */ });
+    });
+  }
+  var revisadosDias = {};
+  function revisarCierres() {
+    if (!fb || !fb.sesion() || !esModulador()) return;
+    cerrarVencidas(DIA, st.sesiones);
+    for (var i = 1; i <= 3; i++) {
+      var d = new Date(); d.setDate(d.getDate() - i);
+      var dia = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+      if (dia === DIA || revisadosDias[dia] > Date.now() - 30 * 6e4) continue;
+      revisadosDias[dia] = Date.now();
+      (function (dd) { fb.get('dias/' + dd + '/sesiones').then(function (ss) { cerrarVencidas(dd, ss); }, function () { /* sin conexión */ }); })(dia);
+    }
+  }
+  setInterval(revisarCierres, 60000);
 
   // ---------- KPI de modulación ----------
   // Objetivos: descuentos resueltos en menos de 3 min, re-visitas confirmadas ≥ 65 % de las visitas
