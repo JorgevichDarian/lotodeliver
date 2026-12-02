@@ -302,3 +302,18 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 /* Parada obligatoria: control bromatológico */
 .cli.parada{background:#EEF4FF;border-color:#9DB8F0;border-left:5px solid #1F6FEB}
 .cli.parada .cli-txt b::before{content:"Parada obligatoria · ";color:#1F6FEB;font-size:12px;font-weight:800;display:block;text-transform:uppercase;letter-spacing:.02em}
+/* Checklist de liberación */
+.check .check-g{margin:18px 0 6px;font-size:16px;color:var(--tinta2);border-bottom:1.5px solid var(--linea);padding-bottom:4px}
+.check-it{border:1.5px solid var(--linea);border-radius:12px;padding:10px 12px;margin:0 0 8px;background:#fff}
+.check-it.crit{border-left:5px solid var(--rojo)}
+.check-it legend{padding:0;font-size:15px;line-height:1.35;float:left;width:100%;margin-bottom:8px}
+.crit-tag{display:inline-block;background:var(--rojo-f);color:#9B1C1C;font-size:11px;padding:1px 6px;border-radius:4px;letter-spacing:.03em}
+.check-op{clear:both;display:flex;gap:8px}
+.check-op .op{flex:1;position:relative}
+.check-op input{position:absolute;opacity:0;pointer-events:none}
+.check-op span{display:flex;align-items:center;justify-content:center;min-height:46px;border:1.5px solid var(--linea);border-radius:10px;font-weight:800;font-size:16px;background:#fff}
+.check-op .ok input:checked+span{background:var(--verde);border-color:var(--verde);color:#fff}
+.check-op .no input:checked+span{background:var(--rojo);border-color:var(--rojo);color:#fff}
+.check-op .na input:checked+span{background:#6B7280;border-color:#6B7280;color:#fff}
+.check-op input:focus-visible+span{outline:3px solid #1F6FEB;outline-offset:2px}
+#ck-res .malo{color:#9B1C1C}#ck-res .bueno{color:#11663A}

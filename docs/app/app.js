@@ -208,10 +208,12 @@
     if (new Date().getHours() < HORA_APERTURA) return 'Las rutas de hoy se pueden levantar desde las 0' + HORA_APERTURA + ':00.';
     return '';
   }
-  function elegirCamion(pat) {
+  function elegirCamion(pat, checkOk) {
     var s = st.sesiones[pat], no = motivoNoLevantar();
     // Quien ya tiene este camión abierto hoy puede seguir (por ejemplo, si recargó la app).
     if (no && !(s && !s.fin && s.uid === fb.sesion().uid && DIA === HOY)) { avisar(no, true); pantallaCamion(); return; }
+    // Checklist de liberación: una vez por día y camión, antes de levantar la ruta de hoy.
+    if (!checkOk && DIA === HOY && !checklistHecho(pat) && !(s && !s.fin && s.uid === fb.sesion().uid)) { formChecklist(pat); return; }
     if (s && !s.fin && s.uid !== fb.sesion().uid && !confirm('El camión ' + pat + ' figura en uso por ' + (s.nombre || s.usuario) + '. ¿Lo tomás igual?')) return;
     if (s && s.fin && s.uid === fb.sesion().uid && !confirm('Ya cerraste la jornada de ' + pat + '. ¿La abrís de nuevo?')) return;
     var ses = { uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: st.perfil.nombre || fb.sesion().usuario, inicio: s && s.uid === fb.sesion().uid && s.inicio ? s.inicio : fb.AHORA, abierta: fb.AHORA, fin: null, cierreAuto: null };
@@ -221,6 +223,123 @@
     pantallaRuta();
     consultarDia();
   }
+
+  // ---------- checklist de liberación diario ----------
+  // Mismos ítems que el Google Form "Checklist de Liberación Diario". Se guarda en dias/{día}/checklist/{PAT}
+  // y se envía también al formulario, así las respuestas siguen llegando a la misma planilla.
+  var CHECK_BLOQUEA = false; // en prueba: con un ítem crítico NO OK igual se puede salir (avisa al modulador)
+  var FORM_CHECK = 'https://docs.google.com/forms/d/e/1FAIpQLScrok3gUXQseKbVK4FDJ8IfGMbC7oa8OfbsgMbIIPQP1gF3RQ/formResponse';
+  var CHECK_ITEMS = [
+    { g: 'Críticos', id: 1798271120, t: 'EPPs (zapatos y lentes de seguridad, guantes anti-corte, ropa reflectiva)', c: 1 },
+    { id: 1033992294, t: 'Botiquín precintado y en buen estado (si lo usaste, avisá)', c: 1 },
+    { id: 191970386, t: 'Documentación completa y vigente (licencia, cédula verde, seguro, RTO, RUTA)', c: 1 },
+    { id: 1432736837, t: 'Estado del cinturón de seguridad', c: 1 },
+    { id: 1314220732, t: 'Caja de seguridad', c: 1 },
+    { id: 98383103, t: 'Extintor (vencimiento y presión)', c: 1 },
+    { id: 1489283749, t: 'Doble cono / doble banderín', c: 1 },
+    { g: 'Cabina', id: 480000674, t: 'Sensor en cinturón de seguridad' },
+    { id: 92349000, t: 'Cristales: parabrisas' }, { id: 1816407480, t: 'Cristales: limpiaparabrisas' },
+    { id: 316384948, t: 'Cristales: depósito de agua cargado' }, { id: 1217676523, t: 'Cristales: espejos retrovisores' },
+    { id: 725841719, t: 'Bocina' }, { id: 2075423065, t: 'Sirena de retroceso' },
+    { g: 'Luces', id: 700925134, t: 'Posición delanteras y traseras' }, { id: 722784314, t: 'Giro delanteras y traseras' },
+    { id: 407910235, t: 'Balizas delanteras y traseras' }, { id: 2009963217, t: 'Bajas y altas' },
+    { id: 2069500888, t: 'Frenos' }, { id: 909854073, t: 'Reversa' },
+    { g: 'Caja y carga', id: 184933642, t: 'Lonas: estado general' }, { id: 537388762, t: 'Lonas: cierre' },
+    { id: 1790021725, t: 'Plataformas laterales en buen estado (1)', na: 1 }, { id: 1772662189, t: 'Plataformas laterales en buen estado (2)', na: 1 },
+    { id: 737916796, t: 'Carro para transportar mercadería' },
+    { g: 'Cubiertas (calibración y anomalías visibles)', id: 1290406308, t: 'Delanteras' }, { id: 2026921027, t: 'Traseras' },
+  ];
+  var CHOFERES_FORM = ['ARANGO W', 'AGUIRRE S', 'AGUIRRE F', 'ARCOS N', 'ARANGUEZ C', 'BENAVIDES M', 'MANQUEO C', 'FERNANDEZ H', 'MALDONADO J', 'MAÑANDE G', 'NAHUELCHEO J', 'REBOLLEDO C', 'RIVERA L', 'SEPULVEDA R', 'VALENZUELA ARIEL', 'VALENZUELA ADAN', 'FARIAS C', 'MATUS I', 'PAEZ M', 'PAMICH D', 'PEDRERO P', 'RIVAS J J', 'ROMERO R', 'MARTÍNEZ J', 'FLORES D', 'ROMERO J', 'GUERRERO E', 'NAHUEL E'];
+  var EQUIPOS_FORM = ['AE410NW', 'AF673MY', 'AF292FE', 'AF653LZ', 'AG886MO', 'AE519IV', 'PJV446', 'OFW709', 'KAS014', 'IXZ328', 'HIA225', 'GZU966', 'AE873YM', 'AE449CM', 'AE053OR', 'AD877XW', 'AD835VW', 'AB060FZ', 'AA972NT', 'AC141IS', 'KZC470', 'LLM881', 'KSS856', 'KRG227', 'LPZ397', 'JTM668', 'LHQ408'];
+  function sinTildes(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
+  // Elige la opción "APELLIDO INICIAL" del formulario que corresponde al nombre del chofer en la app.
+  function choferForm(nombre) {
+    var guardado = leer('ldAppChoferForm', {})[fb.sesion().uid];
+    if (guardado) return guardado;
+    var pal = sinTildes(nombre).split(/\s+/), mejor = '', pts = 0;
+    CHOFERES_FORM.forEach(function (o) {
+      var p = sinTildes(o).split(/\s+/), ap = p[0], resto = p.slice(1);
+      if (pal.indexOf(ap) < 0) return;
+      var n = 1;
+      resto.forEach(function (r) { if (pal.some(function (w) { return w !== ap && (w === r || w.charAt(0) === r.charAt(0) && r.length === 1); })) n++; });
+      if (n > pts) { pts = n; mejor = o; }
+    });
+    return mejor;
+  }
+  function checklistHecho(pat) { return leer('ldAppChecklist', []).some(function (x) { return x.dia === DIA && x.pat === pat && x.uid === fb.sesion().uid; }); }
+  function formChecklist(pat) {
+    var ch = choferForm(st.perfil.nombre || fb.sesion().usuario), grupo = '';
+    var h = '<div class="hoja-cab"><div><span class="cod">' + esc(pat) + ' · ' + fechaCorta(DIA) + '</span><h2>Checklist de liberación diario</h2><p>¡La seguridad la hacemos entre todos! Completalo antes de salir.</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
+      '<form id="f-check" class="form check">' +
+      '<label class="campo">Chofer<select name="chofer"><option value="">Elegí tu nombre</option>' + CHOFERES_FORM.map(function (o) { return '<option' + (o === ch ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
+      CHECK_ITEMS.map(function (it) {
+        var cab = it.g ? '<h3 class="check-g">' + esc(it.g) + '</h3>' : '';
+        return cab + '<fieldset class="check-it' + (it.c ? ' crit' : '') + '" data-id="' + it.id + '"><legend>' + (it.c ? '<b class="crit-tag">CRÍTICO</b> ' : '') + esc(it.t) + '</legend><div class="check-op">' +
+          ['OK', 'NO OK'].concat(it.na ? ['N/A'] : []).map(function (o) { return '<label class="op ' + (o === 'OK' ? 'ok' : o === 'NO OK' ? 'no' : 'na') + '"><input type="radio" name="i' + it.id + '" value="' + o + '"><span>' + o + '</span></label>'; }).join('') + '</div></fieldset>';
+      }).join('') +
+      '<button type="button" class="btn sec ancho" id="ck-todo">Marcar todo OK</button>' +
+      '<label class="campo">Observación para orden de reparación<textarea name="obs" rows="3" placeholder="Opcional (obligatoria si marcaste algo NO OK)"></textarea></label>' +
+      '<p class="sub" id="ck-res" aria-live="polite"></p>' +
+      '<button class="btn prim grande ancho" type="submit">Enviar checklist y levantar ruta</button></form>';
+    abrirHoja(h);
+    var f = document.getElementById('f-check');
+    var res = function () {
+      var falt = CHECK_ITEMS.filter(function (it) { return !f.querySelector('[name=i' + it.id + ']:checked'); }).length;
+      var no = CHECK_ITEMS.filter(function (it) { var x = f.querySelector('[name=i' + it.id + ']:checked'); return x && x.value === 'NO OK'; });
+      document.getElementById('ck-res').innerHTML = falt ? 'Faltan ' + falt + ' ítems.' : no.length ? '<b class="malo">' + no.length + ' ítem' + (no.length > 1 ? 's' : '') + ' NO OK' + (no.some(function (x) { return x.c; }) ? ', con críticos' : '') + '.</b>' : '<b class="bueno">Todo OK.</b>';
+    };
+    f.onchange = res; res();
+    document.getElementById('ck-todo').onclick = function () {
+      CHECK_ITEMS.forEach(function (it) { if (!f.querySelector('[name=i' + it.id + ']:checked')) f.querySelector('[name=i' + it.id + '][value="OK"]').checked = true; });
+      res();
+    };
+    f.onsubmit = function (e) {
+      e.preventDefault();
+      var resp = {}, falta = null;
+      CHECK_ITEMS.forEach(function (it) { var x = f.querySelector('[name=i' + it.id + ']:checked'); if (x) resp[it.id] = x.value; else if (!falta) falta = it; });
+      if (falta) { avisar('Falta: ' + falta.t, true); var fs = f.querySelector('[data-id="' + falta.id + '"]'); if (fs) fs.scrollIntoView({ block: 'center' }); return; }
+      if (!f.chofer.value) { avisar('Elegí tu nombre en "Chofer".', true); f.chofer.focus(); return; }
+      var noOk = CHECK_ITEMS.filter(function (it) { return resp[it.id] === 'NO OK'; }), crit = noOk.filter(function (it) { return it.c; });
+      var obs = f.obs.value.trim();
+      if (noOk.length && !obs) { avisar('Contá en la observación qué está NO OK.', true); f.obs.focus(); return; }
+      if (crit.length && CHECK_BLOQUEA) { avisar('Hay ítems críticos NO OK: no podés salir a ruta. Avisá al modulador.', true); return; }
+      if (crit.length && !confirm('Hay ' + crit.length + ' ítem' + (crit.length > 1 ? 's' : '') + ' CRÍTICO' + (crit.length > 1 ? 'S' : '') + ' NO OK:\n- ' + crit.map(function (x) { return x.t; }).join('\n- ') + '\n\nSe le avisa al modulador. ¿Salís igual?')) return;
+      var ahora = new Date(), elegido = f.chofer.value;
+      var mapa = leer('ldAppChoferForm', {}); mapa[fb.sesion().uid] = elegido; guardar('ldAppChoferForm', mapa);
+      var reg = { uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: st.perfil.nombre || fb.sesion().usuario, chofer: elegido, t: fb.AHORA, tLocal: ahora.getTime(),
+        resp: resp, obs: obs || null, noOk: noOk.map(function (x) { return x.t; }), criticos: crit.map(function (x) { return x.t; }), ok: !noOk.length };
+      fb.encolar('put', 'dias/' + DIA + '/checklist/' + pat, reg);
+      enviarFormChecklist(pat, elegido, resp, obs, ahora);
+      var l = leer('ldAppChecklist', []).filter(function (x) { return x.dia >= HOY; }); l.push({ dia: DIA, pat: pat, uid: fb.sesion().uid }); guardar('ldAppChecklist', l);
+      cerrarHoja();
+      avisar(noOk.length ? 'Checklist enviado con ' + noOk.length + ' ítem' + (noOk.length > 1 ? 's' : '') + ' NO OK. ¡Buen viaje!' : 'Checklist enviado. ¡Buen viaje!', !!crit.length);
+      setTimeout(function () { elegirCamion(pat, true); }, 150);
+    };
+  }
+  // Envío al Google Form (mismas respuestas que hoy). Si no hay señal, queda pendiente y se reintenta.
+  function enviarFormChecklist(pat, chofer, resp, obs, ahora) {
+    var p = new URLSearchParams();
+    p.append('entry.1681176521_year', ahora.getFullYear()); p.append('entry.1681176521_month', ahora.getMonth() + 1); p.append('entry.1681176521_day', ahora.getDate());
+    p.append('entry.1766046049_hour', ('0' + ahora.getHours()).slice(-2)); p.append('entry.1766046049_minute', ('0' + ahora.getMinutes()).slice(-2));
+    if (CHOFERES_FORM.indexOf(chofer) >= 0) p.append('entry.1553202180', chofer);
+    p.append('entry.827173598', EQUIPOS_FORM.indexOf(pat) >= 0 ? pat : '__other_option__');
+    if (EQUIPOS_FORM.indexOf(pat) < 0) p.append('entry.827173598.other_option_response', pat);
+    Object.keys(resp).forEach(function (id) { p.append('entry.' + id, resp[id]); });
+    if (obs) p.append('entry.824325095', obs);
+    var cola = leer('ldAppFormCola', []); cola.push({ body: p.toString(), t: Date.now() }); guardar('ldAppFormCola', cola);
+    vaciarColaForm();
+  }
+  function vaciarColaForm() {
+    var cola = leer('ldAppFormCola', []);
+    if (!cola.length || !navigator.onLine) return;
+    var x = cola[0];
+    fetch(FORM_CHECK, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: x.body }).then(function () {
+      guardar('ldAppFormCola', leer('ldAppFormCola', []).filter(function (y) { return y.t !== x.t; }));
+      vaciarColaForm();
+    }, function () { /* sin conexión: se reintenta */ });
+  }
+  window.addEventListener('online', vaciarColaForm);
+  setInterval(vaciarColaForm, 60000);
 
   // ---------- pantalla principal ----------
   var abiertoEn = 0;

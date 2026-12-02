@@ -771,3 +771,8 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 /* Aviso automático (notificación AVISAME) */
 .chip-auto{display:block;width:max-content;margin:3px 0 0;padding:2px 8px;border-radius:999px;background:#FFF1E2;color:#9A4A06;font-size:12px;font-weight:700}
 .av-chip.auto{background:#FFF1E2;color:#9A4A06;border-color:#F5C79A}
+/* Checklist de liberación */
+.chip-check{display:inline-block;margin:3px 4px 0 0;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:#E3F5EA;color:#11663A}
+.chip-check.obs{background:#FFF4CC;color:#7A5A00}.chip-check.crit{background:#FDE2E2;color:#9B1C1C}
+.estado .chip-check{display:block;width:max-content}
+.rm-check{border-top:3px solid #11663A}
