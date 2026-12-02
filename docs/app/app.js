@@ -249,8 +249,8 @@
     { id: 737916796, t: 'Carro para transportar mercadería' },
     { g: 'Cubiertas (calibración y anomalías visibles)', id: 1290406308, t: 'Delanteras' }, { id: 2026921027, t: 'Traseras' },
   ];
-  var CHOFERES_FORM = ['ARANGO W', 'AGUIRRE S', 'AGUIRRE F', 'ARCOS N', 'ARANGUEZ C', 'BENAVIDES M', 'MANQUEO C', 'FERNANDEZ H', 'MALDONADO J', 'MAÑANDE G', 'NAHUELCHEO J', 'REBOLLEDO C', 'RIVERA L', 'SEPULVEDA R', 'VALENZUELA ARIEL', 'VALENZUELA ADAN', 'FARIAS C', 'MATUS I', 'PAEZ M', 'PAMICH D', 'PEDRERO P', 'RIVAS J J', 'ROMERO R', 'MARTÍNEZ J', 'FLORES D', 'ROMERO J', 'GUERRERO E', 'NAHUEL E'];
-  var EQUIPOS_FORM = ['AE410NW', 'AF673MY', 'AF292FE', 'AF653LZ', 'AG886MO', 'AE519IV', 'PJV446', 'OFW709', 'KAS014', 'IXZ328', 'HIA225', 'GZU966', 'AE873YM', 'AE449CM', 'AE053OR', 'AD877XW', 'AD835VW', 'AB060FZ', 'AA972NT', 'AC141IS', 'KZC470', 'LLM881', 'KSS856', 'KRG227', 'LPZ397', 'JTM668', 'LHQ408'];
+  var CHOFERES_FORM = ['ARANGO W', 'AGUIRRE S', 'AGUIRRE F', 'ARCOS N', 'ARANGUEZ C', 'BENAVIDES M', 'MANQUEO C', 'FERNANDEZ H', 'MALDONADO J', 'MAÑANDE G', 'NAHUELCHEO J', 'REBOLLEDO C', 'RIVERA L', 'SEPULVEDA R', 'VALENZUELA ARIEL', 'VALENZUELA ADAN', 'FARIAS C', 'MATUS I', 'PAEZ M', 'PAMICH D', 'PEDRERO P', 'RIVAS J J', 'ROMERO R', 'MARTÍNEZ J', 'FLORES D', 'ROMERO J', 'GUERRERO E', 'NAHUEL E', 'JORGEVICH D (test)'];
+  var EQUIPOS_FORM = ['AE410NW', 'AF673MY', 'AF292FE', 'AF653LZ', 'AG886MO', 'AE519IV', 'PJV446', 'OFW709', 'KAS014', 'IXZ328', 'HIA225', 'GZU966', 'AE873YM', 'AE449CM', 'AE053OR', 'AD877XW', 'AD835VW', 'AB060FZ', 'AA972NT', 'AC141IS', 'KZC470', 'LLM881', 'KSS856', 'KRG227', 'LPZ397', 'JTM668', 'LHQ408', 'AAA111', 'LOG039'];
   function sinTildes(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
   // Elige la opción "APELLIDO INICIAL" del formulario que corresponde al nombre del chofer en la app.
   function choferForm(nombre) {
