@@ -212,8 +212,9 @@
     var s = st.sesiones[pat], no = motivoNoLevantar();
     // Quien ya tiene este camión abierto hoy puede seguir (por ejemplo, si recargó la app).
     if (no && !(s && !s.fin && s.uid === fb.sesion().uid && DIA === HOY)) { avisar(no, true); pantallaCamion(); return; }
-    // Checklist de liberación: una vez por día y camión, antes de levantar la ruta de hoy.
-    if (!checkOk && DIA === HOY && !checklistHecho(pat) && !(s && !s.fin && s.uid === fb.sesion().uid)) { formChecklist(pat); return; }
+    // Checklist de liberación: cada vez que se levanta la ruta de hoy (al volver a abrir la app con el camión
+    // ya abierto no se pide, porque eso no es levantar la ruta).
+    if (!checkOk && DIA === HOY) { formChecklist(pat); return; }
     if (s && !s.fin && s.uid !== fb.sesion().uid && !confirm('El camión ' + pat + ' figura en uso por ' + (s.nombre || s.usuario) + '. ¿Lo tomás igual?')) return;
     if (s && s.fin && s.uid === fb.sesion().uid && !confirm('Ya cerraste la jornada de ' + pat + '. ¿La abrís de nuevo?')) return;
     var ses = { uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: st.perfil.nombre || fb.sesion().usuario, inicio: s && s.uid === fb.sesion().uid && s.inicio ? s.inicio : fb.AHORA, abierta: fb.AHORA, fin: null, cierreAuto: null };
