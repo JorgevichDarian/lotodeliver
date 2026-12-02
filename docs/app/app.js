@@ -289,13 +289,35 @@
     var c = String(loc || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return ['PLOTTIER', 'CIPOLLETTI', 'CENTENARIO'].filter(function (k) { return c.indexOf(k) >= 0; })[0] || '';
   }
+  // Control bromatológico: si la ruta lleva 4 o más clientes de Plottier, Cipolletti o Centenario, hay que pasar
+  // por la oficina de esa ciudad antes del primer cliente de ahí. Se calcula acá a partir de los clientes (no
+  // depende de que el Tablero que publicó la hoja de ruta tenga la versión nueva).
+  var BROMATO = {
+    PLOTTIER: { codigo: 'BROMA-PLO', nombre: 'Control bromatológico Plottier', ll: [-38.95463535469641, -68.2373742298305], localidad: 'Plottier' },
+    CIPOLLETTI: { codigo: 'BROMA-CIP', nombre: 'Control bromatológico Cipolletti', ll: [-38.95207878906935, -67.9916307670504], localidad: 'Cipolletti' },
+    CENTENARIO: { codigo: 'BROMA-CEN', nombre: 'Control bromatológico Centenario', ll: [-38.83227277699123, -68.11656364398223], localidad: 'Centenario' },
+  };
+  function paradasDeRuta(r) {
+    if (!r || !r.clientes) return {};
+    if (r._par && r._parK === Object.keys(r.clientes).length) return r._par;
+    var cuenta = {}, out = {};
+    Object.keys(r.clientes).forEach(function (cod) { var k = ciudadBromato(r.clientes[cod].localidad); if (k) cuenta[k] = (cuenta[k] || 0) + 1; });
+    Object.keys(cuenta).forEach(function (k) {
+      if (cuenta[k] < 4) return;
+      var b = BROMATO[k];
+      out[b.codigo] = { tipo: 'bromato', ciudad: k, nombre: b.nombre, ll: b.ll, ventana: '07:30 a 15:30', demora: 15, clientes: cuenta[k], domicilio: 'Oficina de bromatología', localidad: b.localidad };
+    });
+    r._par = out; r._parK = Object.keys(r.clientes).length;
+    return out;
+  }
   // Clientes de la ruta más las paradas fijas (control bromatológico), que van antes del primer cliente de su ciudad.
   function clientes() {
     var r = ruta();
     if (!r || !r.clientes) return [];
     var l = Object.keys(r.clientes).map(function (cod) { var c = r.clientes[cod]; c.codigo = cod; c.vis = visita(cod); c.ciudad = ciudadBromato(c.localidad); return c; });
-    Object.keys(r.paradas || {}).forEach(function (cod) {
-      var p = r.paradas[cod]; p.codigo = cod; p.parada = true; p.vis = visita(cod);
+    var pars = paradasDeRuta(r);
+    Object.keys(pars).forEach(function (cod) {
+      var p = pars[cod]; p.codigo = cod; p.parada = true; p.vis = visita(cod);
       var ns = l.filter(function (c) { return c.ciudad === p.ciudad; }).map(function (c) { return c.n || 9999; });
       p.n = (ns.length ? Math.min.apply(null, ns) : 9999) - 0.5;
       l.push(p);
@@ -303,7 +325,7 @@
     return l.sort(function (a, b) { return (a.n || 9999) - (b.n || 9999) || String(a.nombre).localeCompare(b.nombre); });
   }
   function soloClientes() { return clientes().filter(function (c) { return !c.parada; }); }
-  function itemRuta(cod) { var r = ruta(); return (r && r.clientes && r.clientes[cod]) || (r && r.paradas && r.paradas[cod]) || null; }
+  function itemRuta(cod) { var r = ruta(); return (r && r.clientes && r.clientes[cod]) || (paradasDeRuta(r)[cod]) || null; }
   function pintarTodo() {
     if (!st.pat || !document.getElementById('v-clientes')) return;
     pintarEstado(); pintarNav(); pintarClientes(); pintarDescuentos(); pintarNcs(); pintarMapa();
@@ -536,7 +558,7 @@
     return bruto - desc;
   }
   function fichaParada(cod) {
-    var p = ruta().paradas[cod], vis = visita(cod), ci = st.checkin;
+    var p = paradasDeRuta(ruta())[cod], vis = visita(cod), ci = st.checkin;
     var h = '<div class="hoja-cab"><div><span class="cod">Parada obligatoria</span><h2>' + esc(p.nombre) + '</h2><p>' + esc(p.domicilio || '') + (p.localidad ? ', ' + esc(p.localidad) : '') + '</p>' +
       '<p class="ven">Horario: <b>' + esc(p.ventana || '') + '</b> · Antes del primer cliente de ' + esc(p.localidad || p.ciudad) + ' (' + (p.clientes || '') + ' clientes hoy)</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
     if (vis) h += '<p class="ya entregado">Control hecho a las ' + hhmm(vis.tLocal) + (vis.demora ? ' (' + String(vis.demora).replace('.', ',') + ' min)' : '') + '.</p>';
@@ -552,7 +574,7 @@
     $hoja.querySelector('[data-ok]').onclick = function () { cargarVisita(cod, { estado: 'control' }); };
   }
   function fichaCliente(cod) {
-    if (ruta() && ruta().paradas && ruta().paradas[cod]) return fichaParada(cod);
+    if (ruta() && paradasDeRuta(ruta())[cod]) return fichaParada(cod);
     var c = ruta().clientes[cod], vis = visita(cod);
     var facts = c.facturas || [];
     var h = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>' + esc(c.nombre) + '</h2><p>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</p>' +

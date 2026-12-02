@@ -1121,7 +1121,8 @@
     },
     // Paradas fijas del camión (control bromatológico) con la ciudad que habilita y si ya pasó.
     paradasDe: function (pat) {
-      var r = st.rutas && st.rutas[pat], p = (r && r.paradas) || {};
+      // Se calculan de los clientes (no dependen de que quien publicó tenga la versión con paradas).
+      var r = st.rutas && st.rutas[pat], p = (r && r.clientes && paradasRuta(r.clientes)) || {};
       return Object.keys(p).map(function (cod) {
         var v = st.visitas && st.visitas[pat] && st.visitas[pat][cod];
         return Object.assign({ codigo: cod, hecha: !!(v && v.estado), tHecha: v && v.tLocal, demReal: v && v.demora }, p[cod]);
