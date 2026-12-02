@@ -678,14 +678,15 @@
     var h = '<p class="ch-sub">' + (publicando ? 'Publicando la hoja de ruta…' + (st.pubProg ? ' (' + st.pubProg.hechos + ' de ' + st.pubProg.total + ' camiones)' : '') : st.pub.dia === DIA ? 'Hoja de ruta publicada a las ' + hhmm(st.pub.at) + ' (' + st.pub.n + ' camiones). Se vuelve a publicar sola cuando cambia Chess.' : 'La hoja de ruta se publica sola cada vez que el Tablero lee Chess.') + '</p>';
     if (!pats.length) h += '<p class="ch-vacio">Todavía no hay hoja de ruta publicada hoy. Tocá <b>Chess</b> o <b>Actualizar todo</b> arriba.</p>';
     else {
-      h += '<table class="ch-tabla"><thead><tr><th>Camión</th><th>Chofer en la app</th><th class="n">Visitados</th><th class="n" title="Avisos de próximo cliente enviados por WhatsApp">Avisos WA</th><th class="n" title="Notificación automática al salir la ruta (clientes que activaron AVISAME)">Aviso auto</th><th>Checklist</th><th>GPS</th></tr></thead><tbody>' + pats.map(function (p) {
+      h += '<div class="ch-scroll"><table class="ch-tabla ch-cams-tabla"><thead><tr><th>Camión</th><th>Chofer en la app</th><th class="n">Visitados</th><th class="n" title="Avisos de próximo cliente enviados por WhatsApp">Avisos WA</th><th class="n" title="Notificación automática al salir la ruta (clientes que activaron AVISAME)">Aviso auto</th><th>Checklist</th></tr></thead><tbody>' + pats.map(function (p) {
         var s = st.sesiones[p], g = st.gps[p], vis = st.visitas[p] || {}, tot = Object.keys(rutas[p].clientes || {}).length;
         var nVis = Object.keys(vis).filter(function (k) { return rutas[p].clientes && rutas[p].clientes[k]; }).length;
         var pars = api.paradasDe(p).map(function (x) { return '<span class="chip-par' + (x.hecha ? ' ok' : '') + '">' + (x.hecha ? '✓ ' : '') + 'Bromatología ' + esc(x.localidad || x.ciudad) + (x.hecha ? ' ' + hhmm(x.tHecha) : '') + '</span>'; }).join('');
         var viejo = g && Date.now() - (g.tLocal || g.t) > 10 * 6e4;
-        return '<tr><td>' + chapa(p) + '</td><td>' + (s ? esc(s.nombre || s.usuario) + '<span class="ch-sub">' + (s.fin ? 'Cerró ' + hhmm(s.fin) : 'Desde ' + hhmm(s.inicio)) + '</span>' : '<span class="ch-sub">Sin iniciar</span>') + pars + '</td>' +
-          '<td class="n">' + nVis + '/' + tot + '</td><td class="n">' + (s && s.avisos ? Object.keys(s.avisos).length : 0) + '</td>' + celdaAuto(p) + celdaCheck(p) + '<td>' + (g ? '<span class="ch-gps' + (viejo ? ' viejo' : '') + '">' + hace(g.tLocal || g.t) + '</span>' : '<span class="ch-sub">—</span>') + '</td></tr>';
-      }).join('') + '</tbody></table>';
+        var gpsTxt = g ? ' · <span class="ch-gps' + (viejo ? ' viejo' : '') + '" title="Última posición GPS recibida">GPS ' + hace(g.tLocal || g.t) + '</span>' : '';
+        return '<tr><td>' + chapa(p) + '</td><td>' + (s ? esc(s.nombre || s.usuario) + '<span class="ch-sub">' + (s.fin ? 'Cerró ' + hhmm(s.fin) : 'Desde ' + hhmm(s.inicio)) + gpsTxt + '</span>' : '<span class="ch-sub">Sin iniciar' + gpsTxt + '</span>') + pars + '</td>' +
+          '<td class="n">' + nVis + '/' + tot + '</td><td class="n">' + (s && s.avisos ? Object.keys(s.avisos).length : 0) + '</td>' + celdaAuto(p) + celdaCheck(p) + '</tr>';
+      }).join('') + '</tbody></table></div>';
     }
     el.innerHTML = h;
   }
@@ -859,14 +860,14 @@
   function checkDe(pat) { return (st.check || {})[pat] || null; }
   function textoCheck(c) { return c.ok ? 'Checklist OK ' + hhmm(c.tLocal) : (c.criticos && c.criticos.length ? 'Checklist: ' + c.criticos.length + ' crítico' + (c.criticos.length > 1 ? 's' : '') + ' NO OK' : 'Checklist: ' + c.noOk.length + ' NO OK') + ' · ' + hhmm(c.tLocal); }
   function detalleCheck(c) { return (c.chofer ? c.chofer + '. ' : '') + (c.noOk && c.noOk.length ? 'NO OK: ' + c.noOk.join(', ') + '.' : 'Todo OK.') + (c.obs ? ' Observación: ' + c.obs : ''); }
-  function chipCheckHtml(c, cierre) {
-    var t = textoCheck(c); if (cierre) t = t.replace(/^Checklist/, 'Cierre');
+  function chipCheckHtml(c, cierre, corto) {
+    var t = textoCheck(c); if (cierre) t = t.replace(/^Checklist/, 'Cierre'); else if (corto) t = t.replace(/^Checklist/, 'Salida');
     return '<span class="chip-check ' + (c.ok ? 'ok' : c.criticos && c.criticos.length ? 'crit' : 'obs') + '" title="' + esc((cierre ? 'Checklist de cierre. ' : 'Checklist de salida. ') + detalleCheck(c)) + '">' + esc(t) + '</span>';
   }
   function celdaCheck(pat) {
     var c = checkDe(pat), cc = (st.checkC || {})[pat];
     if (!c && !cc) return '<td><span class="ch-sub">—</span></td>';
-    return '<td>' + (c ? chipCheckHtml(c, false) : '') + (cc ? chipCheckHtml(cc, true) : '') + '</td>';
+    return '<td>' + (c ? chipCheckHtml(c, false, true) : '') + (cc ? chipCheckHtml(cc, true) : '') + '</td>';
   }
   function celdaAuto(pat) {
     var a = avisoAutoDe(pat);

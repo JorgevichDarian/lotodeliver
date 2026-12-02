@@ -779,3 +779,11 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 /* Histórico: clientes avisados */
 .h-graf .b-av{fill:#25A35A}
 .h-graf .b-au{fill:#C2410C;opacity:.85}
+/* Camiones hoy: que la tabla no se salga de la tarjeta */
+.ch-scroll{overflow-x:auto;max-width:100%}
+.ch-cams-tabla th,.ch-cams-tabla td{padding:7px 5px}
+.ch-cams-tabla .ch-gps{white-space:nowrap}
+.ch-cams-tabla th{line-height:1.2}
+.ch-cams-tabla{font-size:13.5px}
+.ch-cams-tabla .chip-check{display:block;width:max-content}
+.ch-cams-tabla .chip-par{white-space:normal}
