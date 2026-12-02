@@ -299,3 +299,6 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 /* Horario para levantar ruta */
 .aviso-dia.bloqueo{background:#FDE2E2;color:#9B1C1C;border-color:#F3A8A8;font-weight:700}
 .camion.bloq{opacity:.55}
+/* Parada obligatoria: control bromatológico */
+.cli.parada{background:#EEF4FF;border-color:#9DB8F0;border-left:5px solid #1F6FEB}
+.cli.parada .cli-txt b::before{content:"Parada obligatoria · ";color:#1F6FEB;font-size:12px;font-weight:800;display:block;text-transform:uppercase;letter-spacing:.02em}

@@ -344,6 +344,7 @@
   }
   function puntosCamion(pat) {
     var pts = [cfg.cdLL];
+    if (modoApp() && window.LTChoferes && LTChoferes.paradasDe) LTChoferes.paradasDe(pat).forEach(function (p) { pts.push(p.ll); });
     listaClientes(pat).forEach(function (c) { var v = vt && vt.mapa && c.codigo ? vt.mapa[c.codigo] : null; if (v && v.ll) pts.push(v.ll); });
     return pts;
   }
@@ -352,21 +353,38 @@
     var x = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
     return 2 * 6371 * Math.asin(Math.sqrt(x)) * FACTOR_CALLES;
   }
+  // Inserta las paradas de control bromatológico antes del primer cliente (de la lista) de su ciudad.
+  // soloPend: solo las que todavía no se hicieron (para la proyección en vivo).
+  function conParadas(pat, orden, soloPend) {
+    if (!modoApp() || !window.LTChoferes || !LTChoferes.paradasDe) return orden;
+    var ps = LTChoferes.paradasDe(pat).filter(function (p) { return !soloPend || !p.hecha; });
+    if (!ps.length) return orden;
+    var out = orden.slice();
+    ps.forEach(function (p) {
+      var i = -1;
+      out.some(function (c, k) { if (!c.parada && c.codigo && LTChoferes.ciudadBromato(pat, c.codigo) === p.ciudad) { i = k; return true; } return false; });
+      if (i < 0) return;
+      out.splice(i, 0, { parada: true, codigo: p.codigo, ll: p.ll, cliente: p.nombre });
+    });
+    return out;
+  }
+  function llPara(c) { if (c.parada) return c.ll; var v = vt && vt.mapa && c.codigo ? vt.mapa[c.codigo] : null; return v && v.ll ? v.ll : null; }
   function planRuta(e, ahora) {
     var pat = String(e.patente).toUpperCase(), lista = listaClientes(pat);
     if (!lista.length) return null;
     var orden = lista.map(function (c, i) { return { c: c, k: c.n != null ? c.n : c.seq != null ? c.seq : 1e4 + i, i: i }; })
       .sort(function (a, b) { return a.k - b.k || a.i - b.i; }).map(function (x) { return x.c; });
+    orden = conParadas(pat, orden, false);
     var ini = e.inicio ? new Date(e.inicio) : null;
     if (!ini || ini.getHours() < 4) ini = aHora(ahora, ventanaApertura(ahora)[0]);
     pedirMatriz(puntosCamion(pat));
     var km = 0, manejo = 0, sinLl = 0, prev = cfg.cdLL, n = 0, demTot = 0, fuentes = { manual: 0, historial: 0, general: 0 }, porCalle = true;
     orden.forEach(function (c) {
-      var v = vt && vt.mapa && c.codigo ? vt.mapa[c.codigo] : null;
-      if (v && v.ll) { if (prev) { km += kmManejo(prev, v.ll); manejo += minManejo(prev, v.ll); porCalle = porCalle && camionOsrm(prev, v.ll); } prev = v.ll; } else sinLl++;
+      var ll = llPara(c);
+      if (ll) { if (prev) { km += kmManejo(prev, ll); manejo += minManejo(prev, ll); porCalle = porCalle && camionOsrm(prev, ll); } prev = ll; } else sinLl++;
       var d = demoraPlan(c.codigo);
-      demTot += d.min; fuentes[d.fuente]++;
-      n++;
+      demTot += d.min;
+      if (!c.parada) { fuentes[d.fuente]++; n++; }
     });
     if (cfg.cdLL && prev && prev !== cfg.cdLL) { km += kmManejo(prev, cfg.cdLL); manejo += minManejo(prev, cfg.cdLL); porCalle = porCalle && camionOsrm(prev, cfg.cdLL); }
     var total = manejo + demTot;
@@ -733,7 +751,7 @@
     if (cacheProy[k]) return cacheProy[k];
     var lista = listaClientes(pat), res = { porCli: {}, riesgo: 0, justo: 0, m: null };
     pedirMatriz(puntosCamion(pat));
-    var llDe = function (c) { var v = vt && vt.mapa && c.codigo ? vt.mapa[c.codigo] : null; return v && v.ll ? v.ll : null; };
+    var llDe = llPara;
     // Punto de partida: la última visita con hora.
     var ult = null;
     lista.forEach(function (c) { if (!c.est) return; var h = horaEntrega(pat, c); if (h && h.t && (!ult || h.t > ult.t)) ult = { t: +new Date(h.t), ll: llDe(c) }; });
@@ -751,9 +769,12 @@
       var sa = a.seq == null ? 1e9 : a.seq, sb = b.seq == null ? 1e9 : b.seq;
       return sa - sb || String(a.cliente).localeCompare(b.cliente);
     });
-    var sumaDem = 0;
+    var sumaDem = 0, nPar = 0;
+    pend = conParadas(pat, pend, true);
     pend.forEach(function (c, i) {
       var ll = llDe(c), dem = demoraPlan(c.codigo).min, eta;
+      if (c.parada) { if (pos && ll) t += minManejo(pos, ll) * 6e4; t += dem * 6e4; if (ll) pos = ll; nPar++; return; }
+      i -= nPar;
       if (c.enCliente) { eta = c.enCliente; t = Math.max(ahora.getTime(), c.enCliente + dem * 6e4); }
       else {
         if (pos && ll) t += minManejo(pos, ll) * 6e4;
@@ -776,7 +797,7 @@
       if (riesgo === 'justo') res.justo++;
       res.porCli[claveCli(c)] = { eta: eta, riesgo: riesgo, pos: i + 1, m: dem, enCliente: !!c.enCliente };
     });
-    res.m = pend.length ? sumaDem / pend.length : +cfg.demora || 10;
+    res.m = pend.length - nPar ? sumaDem / (pend.length - nPar) : +cfg.demora || 10;
     res.fin = pend.length ? new Date(t + (pos && cfg.cdLL ? minManejo(pos, cfg.cdLL) * 6e4 : 0)) : null;
     if (Object.keys(cacheProy).length > 200) cacheProy = {};
     cacheProy[k] = res;
@@ -993,7 +1014,20 @@
     return '';
   }
 
+  function htmlParadas(pat) {
+    if (!modoApp() || !window.LTChoferes || !LTChoferes.paradasDe) return '';
+    var ps = LTChoferes.paradasDe(pat);
+    if (!ps.length) return '';
+    return '<div class="paradas-b">' + ps.map(function (p) {
+      return '<p class="' + (p.hecha ? 'ok' : '') + '"><b>' + esc(p.nombre) + '</b> · ' + p.clientes + ' clientes en ' + esc(p.localidad || p.ciudad) + ' · horario ' + esc(p.ventana) + ' · ' +
+        (p.hecha ? 'hecho a las ' + hhmm(p.tHecha) + (p.demReal ? ' (' + String(p.demReal).replace('.', ',') + ' min)' : '') : 'pendiente: va antes del primer cliente de ' + esc(p.localidad || p.ciudad)) + '</p>';
+    }).join('') + '</div>';
+  }
   function detalle(cam, E, ahora) {
+    var pat = String(cam.patente).toUpperCase();
+    return htmlParadas(pat) + detalle0(cam, E, ahora);
+  }
+  function detalle0(cam, E, ahora) {
     var pat = String(cam.patente).toUpperCase();
     var nbCli = (nb && nb.cli && nb.cli.p && nb.cli.p[pat]) || {};
     var hayNb = !!(nb && nb.cli && nb.cli.n);

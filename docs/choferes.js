@@ -188,6 +188,28 @@
     if (v.f && v.f.length) return v.f.map(function (x) { var a = function (m) { return ('0' + Math.floor(m / 60)).slice(-2) + ':' + ('0' + (m % 60)).slice(-2); }; return a(x[0]) + ' a ' + a(x[1]); }).join('; ');
     return v.nota || 'Sin ventana';
   }
+  // ---------- control bromatológico ----------
+  // En Plottier, Cipolletti y Centenario hay que pasar por la oficina de bromatología si el camión lleva
+  // más de 3 clientes de esa ciudad. Se agrega como parada fija, antes del primer cliente de esa ciudad.
+  var BROMATO = {
+    PLOTTIER: { codigo: 'BROMA-PLO', nombre: 'Control bromatológico Plottier', ll: [-38.95463535469641, -68.2373742298305] },
+    CIPOLLETTI: { codigo: 'BROMA-CIP', nombre: 'Control bromatológico Cipolletti', ll: [-38.95207878906935, -67.9916307670504] },
+    CENTENARIO: { codigo: 'BROMA-CEN', nombre: 'Control bromatológico Centenario', ll: [-38.83227277699123, -68.11656364398223] },
+  };
+  var BROMATO_VENTANA = '07:30 a 15:30', BROMATO_MIN_CLIENTES = 4, BROMATO_DEMORA = 15;
+  function ciudadNorm(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function ciudadBromato(loc) { var c = ciudadNorm(loc); return Object.keys(BROMATO).filter(function (k) { return c === k || c.indexOf(k) >= 0; })[0] || ''; }
+  function paradasRuta(clientes) {
+    var cuenta = {};
+    Object.keys(clientes).forEach(function (cod) { var k = ciudadBromato(clientes[cod].localidad); if (k) cuenta[k] = (cuenta[k] || 0) + 1; });
+    var out = {};
+    Object.keys(cuenta).forEach(function (k) {
+      if (cuenta[k] < BROMATO_MIN_CLIENTES) return;
+      var b = BROMATO[k];
+      out[b.codigo] = { tipo: 'bromato', ciudad: k, nombre: b.nombre, ll: b.ll, ventana: BROMATO_VENTANA, demora: BROMATO_DEMORA, clientes: cuenta[k], domicilio: 'Oficina de bromatología', localidad: k.charAt(0) + k.slice(1).toLowerCase() };
+    });
+    return Object.keys(out).length ? out : null;
+  }
   function armarRutas(ch, vt, nbReal) {
     var out = {};
     Object.keys((ch && ch.data) || {}).forEach(function (pat) {
@@ -221,7 +243,7 @@
           facturas: fl, importe: Math.round(+c.importe || 0), cajones: Math.round(+c.cajones || 0),
         };
       });
-      out[pat] = { pat: pat, chofer: String(dc.chofer || '').replace(/^\d+\s*-\s*/, ''), clientes: clientes };
+      out[pat] = { pat: pat, chofer: String(dc.chofer || '').replace(/^\d+\s*-\s*/, ''), clientes: clientes, paradas: paradasRuta(clientes) };
     });
     return out;
   }
@@ -864,7 +886,7 @@
           var v = x.visitas[pat][cod]; if (!v) return;
           var ch = choferDe(v, pat);
           if (/^(entregado|parcial|modulado)$/.test(v.estado)) vis.push({ dia: d, pat: pat, cod: cod, estado: v.estado, motivo: v.motivo, nota: v.nota, tLocal: v.tLocal, chofer: ch });
-          if (+v.demora > 0) dem.push({ dia: d, pat: pat, cod: cod, demora: +v.demora, estado: v.estado, chofer: ch });
+          if (+v.demora > 0 && !/^BROMA-/.test(cod)) dem.push({ dia: d, pat: pat, cod: cod, demora: +v.demora, estado: v.estado, chofer: ch });
         });
       });
       listaNcDe(x.nc).forEach(function (n) { if (+n.demora > 0 && !(x.visitas[n.pat] && x.visitas[n.pat][n.cod])) dem.push({ dia: d, pat: n.pat, cod: n.cod, demora: +n.demora, estado: 'no_concretada', nombre: n.cliente, chofer: choferNc(n) }); });
@@ -1081,8 +1103,18 @@
       var m = st.demMan && st.demMan[cod];
       if (m && +m.min >= 0) return { min: +m.min, fuente: 'manual', por: m.por || '' , n: st.demEst && st.demEst[cod] ? st.demEst[cod].n : 0, hist: st.demEst && st.demEst[cod] ? st.demEst[cod].prom : null };
       var e = st.demEst && st.demEst[cod];
-      return e ? { min: e.prom, fuente: 'historial', n: e.n, hist: e.prom } : null;
+      if (e) return { min: e.prom, fuente: 'historial', n: e.n, hist: e.prom };
+      return /^BROMA-/.test(cod) ? { min: BROMATO_DEMORA, fuente: 'manual', por: 'demora inicial del control', n: 0 } : null;
     },
+    // Paradas fijas del camión (control bromatológico) con la ciudad que habilita y si ya pasó.
+    paradasDe: function (pat) {
+      var r = st.rutas && st.rutas[pat], p = (r && r.paradas) || {};
+      return Object.keys(p).map(function (cod) {
+        var v = st.visitas && st.visitas[pat] && st.visitas[pat][cod];
+        return Object.assign({ codigo: cod, hecha: !!(v && v.estado), tHecha: v && v.tLocal, demReal: v && v.demora }, p[cod]);
+      });
+    },
+    ciudadBromato: function (pat, cod) { var r = st.rutas && st.rutas[pat], c = r && r.clientes && r.clientes[cod]; return c ? ciudadBromato(c.localidad) : ''; },
     demVersion: function () { return demVer; },
     // Para "Consultas equipo comercial": facturas con productos, visita no concretada y descuentos del cliente ese día.
     detalleCliente: function (pat, cod) {

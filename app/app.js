@@ -16,7 +16,7 @@
   var MOTIVOS_NO = ['Cerrado', 'Sin dinero', 'Rechaza la mercadería', 'No hizo pedido', 'No se encontró la dirección', 'Otro'];
   var ARTS_COMODATO = ['Pallet CHEP', 'Chapadur', 'Cajones Azules/Rojos', 'Botellas Andes (por docena)', 'Botellas Quilmes (por docena)', 'Cajones Stella', 'Botellas Stella (por docena)'];
   var MOTIVOS_DESC = ['No estaba en la carga - Informado', 'No estaba en la carga - NO Informado', 'Producto roto', 'Producto vencido', 'Producto no pedido por el cliente', 'Devolución'];
-  var TXT_EST = { entregado: 'Entregado', parcial: 'Entrega parcial', modulado: 'No entregado' };
+  var TXT_EST = { entregado: 'Entregado', parcial: 'Entrega parcial', modulado: 'No entregado', control: 'Control hecho' };
 
   var st = {
     perfil: null, pat: null, rutas: null, sesiones: {}, visitas: {}, local: {}, descuentos: {}, nc: {},
@@ -280,12 +280,26 @@
   }
   function ruta() { return (st.rutas && st.rutas[st.pat]) || null; }
   function visita(cod) { return st.local[cod] || st.visitas[cod] || null; }
+  // Ciudad con control bromatológico obligatorio (Plottier, Cipolletti, Centenario) según la localidad.
+  function ciudadBromato(loc) {
+    var c = String(loc || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return ['PLOTTIER', 'CIPOLLETTI', 'CENTENARIO'].filter(function (k) { return c.indexOf(k) >= 0; })[0] || '';
+  }
+  // Clientes de la ruta más las paradas fijas (control bromatológico), que van antes del primer cliente de su ciudad.
   function clientes() {
     var r = ruta();
     if (!r || !r.clientes) return [];
-    return Object.keys(r.clientes).map(function (cod) { var c = r.clientes[cod]; c.codigo = cod; c.vis = visita(cod); return c; })
-      .sort(function (a, b) { return (a.n || 9999) - (b.n || 9999) || String(a.nombre).localeCompare(b.nombre); });
+    var l = Object.keys(r.clientes).map(function (cod) { var c = r.clientes[cod]; c.codigo = cod; c.vis = visita(cod); c.ciudad = ciudadBromato(c.localidad); return c; });
+    Object.keys(r.paradas || {}).forEach(function (cod) {
+      var p = r.paradas[cod]; p.codigo = cod; p.parada = true; p.vis = visita(cod);
+      var ns = l.filter(function (c) { return c.ciudad === p.ciudad; }).map(function (c) { return c.n || 9999; });
+      p.n = (ns.length ? Math.min.apply(null, ns) : 9999) - 0.5;
+      l.push(p);
+    });
+    return l.sort(function (a, b) { return (a.n || 9999) - (b.n || 9999) || String(a.nombre).localeCompare(b.nombre); });
   }
+  function soloClientes() { return clientes().filter(function (c) { return !c.parada; }); }
+  function itemRuta(cod) { var r = ruta(); return (r && r.clientes && r.clientes[cod]) || (r && r.paradas && r.paradas[cod]) || null; }
   function pintarTodo() {
     if (!st.pat || !document.getElementById('v-clientes')) return;
     pintarEstado(); pintarNav(); pintarClientes(); pintarDescuentos(); pintarNcs(); pintarMapa();
@@ -336,13 +350,14 @@
     var usarOpt = st.filtro === 'pend' && st.opt && st.verOpt;
     if (usarOpt) pend = ordenOptimo(pend);
     var ver = st.filtro === 'pend' ? pend : hechos.slice().sort(function (a, b) { return (b.vis.tLocal || 0) - (a.vis.tLocal || 0); });
-    var h = '<div class="avance"><div><b>' + hechos.length + '</b> de ' + lista.length + ' visitados</div><div class="medidor"><i style="width:' + (lista.length ? hechos.length / lista.length * 100 : 0) + '%"></i></div></div>' +
+    var cliL = lista.filter(function (c) { return !c.parada; }), cliH = cliL.filter(function (c) { return c.vis; });
+    var h = '<div class="avance"><div><b>' + cliH.length + '</b> de ' + cliL.length + ' clientes visitados</div><div class="medidor"><i style="width:' + (cliL.length ? cliH.length / cliL.length * 100 : 0) + '%"></i></div></div>' +
       '<div class="seg" role="group"><button type="button" data-f="pend" aria-pressed="' + (st.filtro === 'pend') + '">Pendientes <i>' + pend.length + '</i></button><button type="button" data-f="vis" aria-pressed="' + (st.filtro === 'vis') + '">Visitados <i>' + hechos.length + '</i></button></div>';
     if (st.filtro === 'pend' && pend.length) h += panelOptimo(pend);
     if (!ver.length) h += '<p class="vacio">' + (st.filtro === 'pend' ? (lista.length ? '¡No quedan clientes pendientes! Cuando termines, tocá ⋮ → Cerrar jornada.' : 'La hoja de ruta no tiene clientes.') : 'Todavía no cargaste visitas.') + '</p>';
     h += '<ul class="clientes">' + ver.map(function (c, i) {
       var vis = c.vis, ll = usarOpt && st.opt.res.llegadas[c.codigo];
-      return '<li><button type="button" class="cli' + (vis ? ' hecho ' + vis.estado : '') + (usarOpt && i === 0 ? ' prox' : '') + '" data-cod="' + esc(c.codigo) + '">' +
+      return '<li><button type="button" class="cli' + (c.parada ? ' parada' : '') + (vis ? ' hecho ' + vis.estado : '') + (usarOpt && i === 0 ? ' prox' : '') + '" data-cod="' + esc(c.codigo) + '">' +
         '<span class="n' + (usarOpt ? ' opt' : '') + '">' + (vis ? (vis.estado === 'modulado' ? '✕' : '✓') : usarOpt ? i + 1 : (c.n || '·')) + '</span>' +
         '<span class="cli-txt"><b>' + esc(c.nombre) + '</b><span>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</span>' +
         (vis ? '<span class="cli-est">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + (vis.rechazadas && vis.rechazadas.length ? ': ' + vis.rechazadas.length + (vis.rechazadas.length === 1 ? ' factura rechazada' : ' facturas rechazadas') : '') + ' · ' + hhmm(vis.tLocal) + (st.local[c.codigo] ? ' · sin enviar' : '') + '</span>'
@@ -420,6 +435,7 @@
   }
   function esSuper(c) { return RE_SUPER.test(String(c.nombre || '')); }
   function prioridadDe(c) {
+    if (c.parada) return { w: 0 };
     var sup = esSuper(c), b = bultosDe(c), grande = b >= BULTOS_GRANDE;
     if (!sup && !grande) return { w: 0 };
     // Peso: costo (en minutos) por cada minuto que se atrasa su llegada. Crece con el tamaño del pedido.
@@ -444,7 +460,7 @@
     if (desdeCD && DIA === HOY) { var p0 = HOY.split('-'), ap = new Date(+p0[0], +p0[1] - 1, +p0[2]).getDay() === 6 ? 8 * 60 : 7 * 60 + 30; t0 = Math.max(t0, ap); }
     cargarDemoras().then(function () { return desdeCD ? CD_LL : ubicacion(); }).then(function (ll) {
       origen = ll;
-      return LTOptimo.calcular(origen, pend.map(function (c) { return { codigo: c.codigo, ll: c.ll, ventana: c.ventana, n: c.n, dem: demoraDe(c.codigo), w: prioridadDe(c).w }; }), t0, servicio);
+      return LTOptimo.calcular(origen, pend.map(function (c) { return { codigo: c.codigo, ll: c.ll, ventana: c.ventana, n: c.n, dem: c.parada ? (demoraDe(c.codigo) || c.demora || 15) : demoraDe(c.codigo), w: c.parada ? 0 : prioridadDe(c).w, ciudad: c.ciudad || '', parada: !!c.parada }; }), t0, servicio);
     }).then(function (res) {
       res.desdeCD = desdeCD;
       st.opt = { dia: DIA, pat: st.pat, uid: fb.sesion().uid, at: Date.now(), origen: origen, res: res, g: null, desdeCD: desdeCD };
@@ -515,7 +531,24 @@
     var bruto = !fs.length ? Math.max(0, +c.importe || 0) : fs.reduce(function (a, f) { var m = Math.abs(+f.importe || 0); return a + (esNotaCredito(f) ? -m : m); }, 0);
     return bruto - desc;
   }
+  function fichaParada(cod) {
+    var p = ruta().paradas[cod], vis = visita(cod), ci = st.checkin;
+    var h = '<div class="hoja-cab"><div><span class="cod">Parada obligatoria</span><h2>' + esc(p.nombre) + '</h2><p>' + esc(p.domicilio || '') + (p.localidad ? ', ' + esc(p.localidad) : '') + '</p>' +
+      '<p class="ven">Horario: <b>' + esc(p.ventana || '') + '</b> · Antes del primer cliente de ' + esc(p.localidad || p.ciudad) + ' (' + (p.clientes || '') + ' clientes hoy)</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
+    if (vis) h += '<p class="ya entregado">Control hecho a las ' + hhmm(vis.tLocal) + (vis.demora ? ' (' + String(vis.demora).replace('.', ',') + ' min)' : '') + '.</p>';
+    else {
+      if (ci && ci.cod === cod) h += '<div class="ci-activo"><span>En la oficina desde las ' + hhmm(ci.tIn) + '</span><b class="reloj-ci" data-t="' + ci.tIn + '">' + reloj(ci.tIn) + '</b><button type="button" class="ci-cancelar" data-ci-no>Cancelar check-in</button></div>';
+      else h += '<button type="button" class="btn azul ancho ci-btn" data-ci>Check-in: llegué a bromatología</button>';
+    }
+    h += '<button type="button" class="btn ok grande ancho" data-ok>' + (vis ? 'Volver a marcar control hecho' : 'Control hecho') + '</button>' +
+      (p.ll ? '<a class="btn sec ancho" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + p.ll[0] + ',' + p.ll[1] + '">Cómo llegar</a>' : '');
+    abrirHoja(h);
+    var bci = $hoja.querySelector('[data-ci]'); if (bci) bci.onclick = function () { checkIn(cod); fichaParada(cod); };
+    var bno = $hoja.querySelector('[data-ci-no]'); if (bno) bno.onclick = function () { cerrarCheckin(); fichaParada(cod); };
+    $hoja.querySelector('[data-ok]').onclick = function () { cargarVisita(cod, { estado: 'control' }); };
+  }
   function fichaCliente(cod) {
+    if (ruta() && ruta().paradas && ruta().paradas[cod]) return fichaParada(cod);
     var c = ruta().clientes[cod], vis = visita(cod);
     var facts = c.facturas || [];
     var h = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>' + esc(c.nombre) + '</h2><p>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</p>' +
@@ -655,7 +688,7 @@
   // Orden de los pendientes (ruta óptima si la hay; si no, la hoja de ruta) y llegada estimada a cada uno
   // desde la ubicación actual: manejo en línea recta × 1,3 a 25 km/h más la demora por cliente.
   function etasPendientes() {
-    var pend = clientes().filter(function (c) { return !visita(c.codigo); });
+    var pend = soloClientes().filter(function (c) { return !visita(c.codigo); });
     pend = st.opt ? ordenOptimo(pend) : pend.sort(function (a, b) { return (a.n || 0) - (b.n || 0); });
     if (st.checkin) pend.sort(function (a, b) { return (b.codigo === st.checkin.cod) - (a.codigo === st.checkin.cod); });
     var t = Date.now(), pos = st.gps.ll, dem = servicioMin(), out = {};
@@ -1188,7 +1221,7 @@
   function brutoFacturas(fs) { return fs.reduce(function (a, f) { var m = Math.abs(+f.importe || 0); return a + (esNotaCredito(f) ? -m : m); }, 0); }
   function resumenJornada() {
     var ent = [], rech = [], sinVis = 0;
-    clientes().forEach(function (c) {
+    soloClientes().forEach(function (c) {
       var v = c.vis, fs = c.facturas || [], nom = c.nombre || '';
       if (!v || v.estado === 'no_concretada') { sinVis++; return; }
       var bruto = fs.length ? brutoFacturas(fs) : Math.max(0, +c.importe || 0);

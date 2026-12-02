@@ -74,8 +74,12 @@
   // Recorre un orden (índices de parada, 1..n; el 0 es el origen) y calcula llegadas y penalidades.
   function evaluar(orden, M, P, t0, servicio, conDetalle) {
     var t = t0, prev = 0, tarde = 0, nTarde = 0, espera = 0, kmT = 0, prio = 0, det = conDetalle ? [] : null;
+    // Paradas obligatorias (control bromatológico): tienen que ir antes que cualquier cliente de su ciudad.
+    var hayParada = P.ciudadesParada || {}, vista = {}, viol = 0;
     for (var i = 0; i < orden.length; i++) {
       var k = orden[i], v = P[k - 1].v;
+      if (P[k - 1].parada) vista[P[k - 1].ciudad] = true;
+      else if (P[k - 1].ciudad && hayParada[P[k - 1].ciudad] && !vista[P[k - 1].ciudad]) viol++;
       t += M.min[prev][k];
       kmT += M.km[prev][k];
       var llega = t, est = P[k - 1].vencida ? 'vencida' : 'sin', atraso = 0;
@@ -91,7 +95,7 @@
       t += P[k - 1].s != null ? P[k - 1].s : servicio;
       prev = k;
     }
-    var costo = (t - t0) + tarde * PEN_MIN_TARDE + nTarde * PEN_CLIENTE_TARDE + prio;
+    var costo = (t - t0) + tarde * PEN_MIN_TARDE + nTarde * PEN_CLIENTE_TARDE + prio + viol * 1e6;
     return { costo: costo, fin: t, tarde: tarde, nTarde: nTarde, espera: espera, km: kmT, prio: prio, det: det };
   }
 
@@ -189,6 +193,18 @@
       partidas.push(o);
     })();
 
+    // Cada orden de partida se corrige para que las paradas obligatorias queden antes de su ciudad.
+    partidas = partidas.map(function (o) {
+      o = o.slice();
+      P.forEach(function (p, idx) {
+        if (!p.parada) return;
+        var k = idx + 1, pos = o.indexOf(k);
+        var primero = -1;
+        o.some(function (x, j) { if (P[x - 1].ciudad === p.ciudad && !P[x - 1].parada) { primero = j; return true; } return false; });
+        if (primero >= 0 && pos > primero) { o.splice(pos, 1); o.splice(primero, 0, k); }
+      });
+      return o;
+    });
     var mejor = null;
     partidas.forEach(function (o) {
       var r = mejorar(o, f);
@@ -206,7 +222,9 @@
   function calcular(origen, clientes, t0, servicio, fetchFn) {
     var con = clientes.filter(function (c) { return c.ll && isFinite(c.ll[0]) && isFinite(c.ll[1]); });
     var sin = clientes.filter(function (c) { return con.indexOf(c) < 0; }).map(function (c) { return c.codigo; });
-    var P = con.map(function (c) { return { v: ventanas(c.ventana), orden: c.n, s: c.dem != null && isFinite(c.dem) ? +c.dem : null, w: +c.w || 0 }; });
+    var P = con.map(function (c) { return { v: ventanas(c.ventana), orden: c.n, s: c.dem != null && isFinite(c.dem) ? +c.dem : null, w: +c.w || 0, ciudad: c.ciudad || '', parada: !!c.parada }; });
+    P.ciudadesParada = {};
+    P.forEach(function (p) { if (p.parada) P.ciudadesParada[p.ciudad] = true; });
     var pts = [origen].concat(con.map(function (c) { return c.ll; }));
     var conMatriz = pts.length > 100 ? Promise.resolve(matrizRecta(pts)) : matrizOsrm(pts, fetchFn).catch(function () { return matrizRecta(pts); });
     return conMatriz.then(function (M) {
