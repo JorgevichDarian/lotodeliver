@@ -108,6 +108,14 @@
     };
     LTChoferes.alGps = function () { if (window.LTMapa) LTMapa.refrescarGps(); };
     // Nombre del cliente según la base de clientes (para el reporte de modulación).
+    // Aviso automático (Web Push): lo manda la extensión; la hora estimada sale de la proyección del Tablero.
+    LTChoferes.enviarPush = function (armado) { return pedir('push', armado); };
+    LTChoferes.etaDe = function (pat, cod) {
+      var c = listaClientes(pat).filter(function (x) { return x.codigo === cod; })[0];
+      if (!c) return null;
+      var p = proyeccion(pat, new Date()).porCli[claveCli(c)];
+      return p ? { eta: p.eta, antes: p.pos - 1, enCliente: p.enCliente } : null;
+    };
     LTChoferes.nombreDe = function (cod) { var v = vt && vt.mapa && vt.mapa[cod]; return (v && v.nombre) || ''; };
     // Ventana horaria del cliente según la base de clientes ('' si no tiene).
     LTChoferes.ventanaDe = function (cod) { var v = vt && vt.mapa && vt.mapa[cod]; return v && v.f && v.f.length ? textoVentana(v.f) : v && v.nota ? v.nota : ''; };
@@ -495,6 +503,7 @@
       c.demora = x && x.demora != null ? x.demora : null;
       c.enCliente = x && x.enCliente ? x.enCliente : null;
       c.aviso = x && x.aviso ? x.aviso : null;
+      c.patAuto = x && x.patAuto ? x.patAuto : null;
       c.nc = x && x.nc ? x.nc : null;
       var s = x && estadoNextbyn(x.estado);
       // Con la app de choferes como fuente, el estado sale solo de lo que marcó el chofer en la app
@@ -818,7 +827,7 @@
     if (dc) return cruzar(dc, nbCli);
     return Object.keys(nbCli).map(function (id) {
       var x = nbCli[id];
-      return { codigo: id.indexOf('N:') ? id : '', cliente: (id.indexOf('N:') ? id + ' - ' : '') + x.nombre, domicilio: x.domicilio, nbEstado: x.estado, motivos: x.motivo ? [x.motivo] : [], horaNb: x.hora || null, seq: x.seq != null ? x.seq : null, n: x.n != null ? x.n : null, demora: x.demora != null ? x.demora : null, enCliente: x.enCliente || null, aviso: x.aviso || null, optPos: x.optPos || null, nc: x.nc || null, leidoNextbyn: true, est: estadoNextbyn(x.estado) };
+      return { codigo: id.indexOf('N:') ? id : '', cliente: (id.indexOf('N:') ? id + ' - ' : '') + x.nombre, domicilio: x.domicilio, nbEstado: x.estado, motivos: x.motivo ? [x.motivo] : [], horaNb: x.hora || null, seq: x.seq != null ? x.seq : null, n: x.n != null ? x.n : null, demora: x.demora != null ? x.demora : null, enCliente: x.enCliente || null, aviso: x.aviso || null, patAuto: x.patAuto || null, optPos: x.optPos || null, nc: x.nc || null, leidoNextbyn: true, est: estadoNextbyn(x.estado) };
     });
   }
   function pct(a, b) { return b ? Math.round((a / b) * 100) + '%' : '—'; }
@@ -862,7 +871,8 @@
     return cam && cam.optimo ? cam.optimo : null;
   }
   function chipAviso(c) {
-    return c.aviso ? '<span class="av-chip" title="' + esc('El chofer avisó por WhatsApp a las ' + hhmm(c.aviso.t) + ' que llegaba a las ' + c.aviso.hora + (c.aviso.veces > 1 ? ' (' + c.aviso.veces + ' avisos)' : '')) + '">Avisado ' + hhmm(c.aviso.t) + '</span>' : '';
+    var au = c.codigo && c.patAuto && window.LTChoferes && LTChoferes.avisoAutoCliente ? LTChoferes.avisoAutoCliente(c.patAuto, c.codigo) : null;
+    return (au ? '<span class="av-chip auto" title="' + esc('Recibió la notificación automática a las ' + hhmm(au.t) + ' (activó AVISAME)') + '">🔔 Aviso automático ' + hhmm(au.t) + '</span>' : '') + (c.aviso ? '<span class="av-chip" title="' + esc('El chofer avisó por WhatsApp a las ' + hhmm(c.aviso.t) + ' que llegaba a las ' + c.aviso.hora + (c.aviso.veces > 1 ? ' (' + c.aviso.veces + ' avisos)' : '')) + '">Avisado ' + hhmm(c.aviso.t) + '</span>' : '');
   }
   function resumenAvisos(lista) {
     if (!modoApp()) return '';
@@ -1014,10 +1024,12 @@
     return '';
   }
 
-  // Chip en la fila del camión: control bromatológico pendiente (azul) o hecho (verde).
+  // Chip en la fila del camión: control bromatológico pendiente (azul) o hecho (verde), y aviso automático.
   function chipsParadas(pat) {
     if (!modoApp() || !window.LTChoferes || !LTChoferes.paradasDe) return '';
-    return LTChoferes.paradasDe(pat).map(function (p) {
+    var au = LTChoferes.avisoAutoDe && LTChoferes.avisoAutoDe(pat);
+    var chipAu = au && au.estado === 'enviado' && au.nOk ? '<span class="chip-auto" title="' + esc('Notificación automática al salir la ruta: ' + au.nOk + ' de ' + (au.nSus || 0) + ' clientes con AVISAME') + '">🔔 Aviso automático a ' + au.nOk + (au.nOk === 1 ? ' cliente' : ' clientes') + ' · ' + hhmm(au.tLocal || au.t) + '</span>' : '';
+    return chipAu + LTChoferes.paradasDe(pat).map(function (p) {
       return '<span class="chip-par' + (p.hecha ? ' ok' : '') + '" title="' + esc(p.nombre + ': ' + p.clientes + ' clientes en ' + (p.localidad || p.ciudad) + (p.hecha ? '. Hecho a las ' + hhmm(p.tHecha) + (p.demReal ? ' (' + p.demReal + ' min)' : '') : '. Pendiente')) + '">' +
         (p.hecha ? '✓ ' : '') + 'Bromatología ' + esc(p.localidad || p.ciudad) + (p.hecha ? ' ' + hhmm(p.tHecha) : '') + '</span>';
     }).join('');

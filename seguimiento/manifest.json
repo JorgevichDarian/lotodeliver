@@ -1,0 +1,8 @@
+{
+  "name": "Seguí tu pedido · Logística Total",
+  "short_name": "Mi pedido LT",
+  "display": "standalone",
+  "background_color": "#F3F4F6",
+  "theme_color": "#16181D",
+  "icons": [{ "src": "../icono.png", "sizes": "128x128", "type": "image/png" }]
+}

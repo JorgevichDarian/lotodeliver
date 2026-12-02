@@ -13,7 +13,7 @@ fs.mkdirSync(docs, { recursive: true });
 fs.copyFileSync(path.join(ext, 'reporte.html'), path.join(docs, 'index.html'));
 fs.copyFileSync(path.join(ext, 'reporte.js'), path.join(docs, 'reporte.js'));
 fs.copyFileSync(path.join(ext, 'mapa.js'), path.join(docs, 'mapa.js'));
-for (const f of ['choferes.js', 'lt-firebase.js', 'firebase-config.js']) fs.copyFileSync(path.join(ext, f), path.join(docs, f));
+for (const f of ['choferes.js', 'webpush.js', 'lt-firebase.js', 'firebase-config.js']) fs.copyFileSync(path.join(ext, f), path.join(docs, f));
 fs.mkdirSync(path.join(docs, 'vendor', 'leaflet'), { recursive: true });
 for (const f of ['leaflet.js', 'leaflet.css', 'LICENSE']) fs.copyFileSync(path.join(ext, 'vendor', 'leaflet', f), path.join(docs, 'vendor', 'leaflet', f));
 fs.copyFileSync(path.join(ext, 'reporte.css'), path.join(docs, 'reporte.css'));
@@ -32,7 +32,7 @@ fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8')
 
 // Seguimiento público del pedido (docs/seguimiento): la página que recibe el cliente por WhatsApp.
 fs.mkdirSync(path.join(docs, 'seguimiento'), { recursive: true });
-fs.copyFileSync(path.join(__dirname, '..', 'seguimiento', 'index.html'), path.join(docs, 'seguimiento', 'index.html'));
+for (const f of fs.readdirSync(path.join(__dirname, '..', 'seguimiento'))) fs.copyFileSync(path.join(__dirname, '..', 'seguimiento', f), path.join(docs, 'seguimiento', f));
 
 // App de choferes (docs/app): mismos archivos compartidos (Firebase, Leaflet) desde la carpeta de arriba.
 const appSrc = path.join(__dirname, '..', 'app'), appDst = path.join(docs, 'app');

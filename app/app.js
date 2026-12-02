@@ -697,7 +697,8 @@
       '\n\nRecordá que el máximo permitido de pago en efectivo, si está habilitado en su zona, es de $500.000.' +
       '\n🔴 Zonas *solo pago electrónico*:\n• Senillosa\n• Cinco Saltos' +
       '\n\nAlias de la empresa: *logisticatotal.macro*' + // entre asteriscos: WhatsApp lo muestra en negrita
-      (link ? '\n\nSeguí tu pedido en vivo: ' + link : '') + '\n\nGracias';
+      (link ? '\n\nSeguí tu pedido en vivo: ' + link +
+        '\n\n🔔 ¿Querés que te avisemos automáticamente cuando tu pedido salga en reparto? Abrí el link, tocá *AVISAME* y después *Permitir*. (En iPhone: primero Compartir → Agregar a inicio y abrilo desde ese ícono.)' : '') + '\n\nGracias';
   }
 
   // ---------- seguimiento en vivo para el cliente (página pública con el token del link) ----------

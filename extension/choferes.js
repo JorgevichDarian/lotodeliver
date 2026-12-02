@@ -34,6 +34,7 @@
       pintar();
       if (rm.el && !rm.el.hidden) api.abrirModulacion(rm.el);
       setTimeout(revisarCierres, 5000);
+      setTimeout(function () { prepararPush(); revisarAvisosAuto(); }, 6000);
     }, function (e) { st.error = e.message; pintar(); });
   }
   function escuchar() {
@@ -49,16 +50,18 @@
     oyentes = [
       fb.escuchar('dias/' + DIA, function (v) {
         v = v || {};
-        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), cg = cambio('gps', v.gps);
+        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), ca = cambio('avAuto', v.avisosAuto), cg = cambio('gps', v.gps);
         st.diaOk = true;
         var cr = cambio('rutas', v.rutas); if (cr) st.rutas = v.rutas || {};
-        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.gps = v.gps || {};
+        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.avAuto = v.avisosAuto || {}; st.gps = v.gps || {};
         if (cn) { pintarBadge(); pintarNC(); }
         if (cv) { pintarBadge(); pintarRechazos(); }
         if (cc) { pintarBadge(); pintarComodatos(); }
         if (cm) pintarKpis();
+        if (ca) pintarCamiones();
+        if (cs || ca) setTimeout(revisarAvisosAuto, 500);
         if (cg) { if (api.alGps) api.alGps(); pintarCamiones(); }
-        if (cv || cs || co || cn || cr) avisarCambio();
+        if (cv || cs || co || cn || cr || ca) avisarCambio();
       }, err),
       fb.escuchar('descuentos', function (v) { st.desc = v || {}; st.descOk = true; pintarBadge(); pintarDescuentos(); }, err, '&orderBy=' + encodeURIComponent('"dia"') + '&equalTo=' + encodeURIComponent('"' + DIA + '"')),
     ];
@@ -164,6 +167,7 @@
           nombre: x.nombre, domicilio: x.domicilio, estado: est, hora: v ? v.tLocal || v.t : null, seq: posOpt[cod] || x.n, n: x.n, optPos: posOpt[cod] || null,
           demora: v && v.demora != null ? v.demora : null,
           enCliente: !v && s && s.checkin && s.checkin.cod === cod && !s.fin ? s.checkin.tIn : null,
+          patAuto: pat,
           aviso: s && s.avisos && s.avisos[cod] ? { t: s.avisos[cod].tLocal, hora: s.avisos[cod].hora, veces: s.avisos[cod].veces || 1 } : null,
           nc: !v && st.nc[pat] && st.nc[pat][cod] ? { estado: st.nc[pat][cod].estado, motivo: st.nc[pat][cod].motivo, nota: st.nc[pat][cod].nota || '', t: st.nc[pat][cod].tLocal } : null,
           motivo: v ? [v.motivo, v.nota].filter(Boolean).join(': ') : '', fuente: 'app',
@@ -673,13 +677,13 @@
     var h = '<p class="ch-sub">' + (publicando ? 'Publicando la hoja de ruta…' + (st.pubProg ? ' (' + st.pubProg.hechos + ' de ' + st.pubProg.total + ' camiones)' : '') : st.pub.dia === DIA ? 'Hoja de ruta publicada a las ' + hhmm(st.pub.at) + ' (' + st.pub.n + ' camiones). Se vuelve a publicar sola cuando cambia Chess.' : 'La hoja de ruta se publica sola cada vez que el Tablero lee Chess.') + '</p>';
     if (!pats.length) h += '<p class="ch-vacio">Todavía no hay hoja de ruta publicada hoy. Tocá <b>Chess</b> o <b>Actualizar todo</b> arriba.</p>';
     else {
-      h += '<table class="ch-tabla"><thead><tr><th>Camión</th><th>Chofer en la app</th><th class="n">Visitados</th><th class="n" title="Avisos de próximo cliente enviados por WhatsApp">Avisos WA</th><th>GPS</th></tr></thead><tbody>' + pats.map(function (p) {
+      h += '<table class="ch-tabla"><thead><tr><th>Camión</th><th>Chofer en la app</th><th class="n">Visitados</th><th class="n" title="Avisos de próximo cliente enviados por WhatsApp">Avisos WA</th><th class="n" title="Notificación automática al salir la ruta (clientes que activaron AVISAME)">Aviso auto</th><th>GPS</th></tr></thead><tbody>' + pats.map(function (p) {
         var s = st.sesiones[p], g = st.gps[p], vis = st.visitas[p] || {}, tot = Object.keys(rutas[p].clientes || {}).length;
         var nVis = Object.keys(vis).filter(function (k) { return rutas[p].clientes && rutas[p].clientes[k]; }).length;
         var pars = api.paradasDe(p).map(function (x) { return '<span class="chip-par' + (x.hecha ? ' ok' : '') + '">' + (x.hecha ? '✓ ' : '') + 'Bromatología ' + esc(x.localidad || x.ciudad) + (x.hecha ? ' ' + hhmm(x.tHecha) : '') + '</span>'; }).join('');
         var viejo = g && Date.now() - (g.tLocal || g.t) > 10 * 6e4;
         return '<tr><td>' + chapa(p) + '</td><td>' + (s ? esc(s.nombre || s.usuario) + '<span class="ch-sub">' + (s.fin ? 'Cerró ' + hhmm(s.fin) : 'Desde ' + hhmm(s.inicio)) + '</span>' : '<span class="ch-sub">Sin iniciar</span>') + pars + '</td>' +
-          '<td class="n">' + nVis + '/' + tot + '</td><td class="n">' + (s && s.avisos ? Object.keys(s.avisos).length : 0) + '</td><td>' + (g ? '<span class="ch-gps' + (viejo ? ' viejo' : '') + '">' + hace(g.tLocal || g.t) + '</span>' : '<span class="ch-sub">—</span>') + '</td></tr>';
+          '<td class="n">' + nVis + '/' + tot + '</td><td class="n">' + (s && s.avisos ? Object.keys(s.avisos).length : 0) + '</td>' + celdaAuto(p) + '<td>' + (g ? '<span class="ch-gps' + (viejo ? ' viejo' : '') + '">' + hace(g.tLocal || g.t) + '</span>' : '<span class="ch-sub">—</span>') + '</td></tr>';
       }).join('') + '</tbody></table>';
     }
     el.innerHTML = h;
@@ -755,6 +759,107 @@
       msg.textContent = 'Listo: ' + nombre + ' ya puede entrar con el usuario ' + usuario + '.';
       return recargarUsuarios();
     }).catch(function (er) { msg.textContent = er.message; }).then(function () { b.disabled = false; });
+  }
+
+  // ---------- aviso automático al cliente (notificación web) ----------
+  // Los clientes que tocaron "AVISAME" en su página de seguimiento quedan en push/{cod}/{id}. Cuando un camión
+  // levanta la ruta, el Tablero del modulador (con la extensión) les manda una notificación con el link para
+  // seguir el pedido en vivo, y después mantiene actualizado ese seguimiento. Registro: dias/{día}/avisosAuto/{PAT}.
+  var push = { v: null, subs: null, subsAt: 0, enviando: {}, segUlt: {} };
+  var LINK_SEG = 'https://jorgevichdarian.github.io/lotodeliver/seguimiento/?t=';
+  function tokenSeg() {
+    var a = new Uint8Array(18), abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789', t = '';
+    crypto.getRandomValues(a); for (var i = 0; i < a.length; i++) t += abc[a[i] % abc.length];
+    return t;
+  }
+  function prepararPush() {
+    if (push.v || push.prep || !window.LTWebPush || !esModulador()) return push.prep || Promise.resolve(push.v);
+    push.prep = fb.get('pushConfig').then(function (c) {
+      if (c && c.publica && c.privada) return (push.v = { publica: c.publica, privada: c.privada });
+      return LTWebPush.claves().then(function (k) {
+        return fb.put('pushConfig', { publica: k.publica, privada: k.privada, creado: fb.AHORA }).then(function () { return (push.v = k); });
+      });
+    }).then(null, function () { return null; }).then(function (v) { push.prep = null; return v; });
+    return push.prep;
+  }
+  function suscripciones() {
+    if (push.subs && Date.now() - push.subsAt < 2 * 6e4) return Promise.resolve(push.subs);
+    return fb.get('push').then(function (v) { push.subs = v || {}; push.subsAt = Date.now(); return push.subs; });
+  }
+  function revisarAvisosAuto() {
+    if (!fb || !fb.sesion() || !esModulador() || !api.enviarPush || DIA !== LTFirebase.dia()) return;
+    Object.keys(st.sesiones || {}).forEach(function (pat) {
+      var s = st.sesiones[pat];
+      if (!s || !+s.inicio || s.fin || Date.now() - +s.inicio > 6 * 36e5) return;
+      if ((st.avAuto || {})[pat] || push.enviando[pat] || !(st.rutas && st.rutas[pat])) return;
+      push.enviando[pat] = true;
+      enviarAvisosRuta(pat).then(null, function () { /* se reintenta en la próxima revisión */ }).then(function () { delete push.enviando[pat]; });
+    });
+    actualizarSegAuto();
+  }
+  function enviarAvisosRuta(pat) {
+    var quien = st.perfil.nombre || fb.sesion().usuario, base = 'dias/' + DIA + '/avisosAuto/' + pat;
+    return prepararPush().then(function (v) {
+      if (!v) return;
+      return fb.put(base, { estado: 'enviando', por: quien, t: fb.AHORA, tLocal: Date.now() }).then(function () { return suscripciones(); }).then(function (subs) {
+        var r = st.rutas[pat], cods = Object.keys(r.clientes || {}).filter(function (cod) { return subs[cod]; }), res = {};
+        return cods.reduce(function (cadena, cod) {
+          return cadena.then(function () {
+            var c = r.clientes[cod], tok = tokenSeg(), e = api.etaDe ? api.etaDe(pat, cod) : null;
+            var seg = { v: 1, auto: true, dia: DIA, pat: pat, cod: cod, cliente: c.nombre || '', domicilio: [c.domicilio, c.localidad].filter(Boolean).join(', '), ll: c.ll || null, ventana: c.ventana || '',
+              cajones: c.cajones || 0, estado: 'en_camino', eta: e ? e.eta : null, antes: e ? e.antes : null, creado: fb.AHORA, actualizado: Date.now() };
+            return fb.put('seguimiento/' + tok, seg).then(function () {
+              var payload = { title: 'Logística Total', body: '¡Tu pedido salió en reparto!' + (e && e.eta ? ' Llegada estimada: ' + hhmm(e.eta) + '.' : '') + ' Tocá para seguirlo en vivo.', url: LINK_SEG + tok, tag: 'lt-' + DIA };
+              var ids = Object.keys(subs[cod]), ok = 0;
+              return Promise.all(ids.map(function (id) {
+                var sub = subs[cod][id];
+                if (!sub || !sub.endpoint || !sub.keys) return null;
+                return LTWebPush.armar(sub, payload, v).then(api.enviarPush).then(function (rr) {
+                  if (rr.status >= 200 && rr.status < 300) ok++;
+                  else if (rr.status === 404 || rr.status === 410) fb.del('push/' + cod + '/' + id).then(null, function () {}); // el cliente la desactivó
+                }, function () { /* falló este envío */ });
+              })).then(function () { res[cod] = { ok: ok, n: ids.length, tok: tok, t: Date.now() }; });
+            });
+          });
+        }, Promise.resolve()).then(function () {
+          var nOk = Object.keys(res).filter(function (k) { return res[k].ok; }).length;
+          return fb.put(base, { estado: 'enviado', por: quien, t: fb.AHORA, tLocal: Date.now(), clientes: Object.keys(res).length ? res : null, nSus: cods.length, nOk: nOk });
+        });
+      });
+    });
+  }
+  // Mantiene al día los seguimientos creados por el aviso automático (estado, hora estimada, camión cerca).
+  function actualizarSegAuto() {
+    if (Date.now() - (push.segAt || 0) < 90000) return;
+    push.segAt = Date.now();
+    Object.keys(st.avAuto || {}).forEach(function (pat) {
+      var cl = (st.avAuto[pat] || {}).clientes || {};
+      Object.keys(cl).forEach(function (cod) {
+        var tok = cl[cod].tok; if (!tok) return;
+        var v = st.visitas[pat] && st.visitas[pat][cod], n = st.nc[pat] && st.nc[pat][cod], s = st.sesiones[pat] || {}, g = st.gps[pat], d;
+        if (v && v.estado) d = { estado: v.estado === 'modulado' ? 'no_entregado' : v.estado === 'parcial' ? 'parcial' : 'entregado', motivo: v.estado === 'modulado' ? v.motivo || null : null, tFin: v.tLocal || Date.now(), eta: null, camion: null };
+        else if (n && n.estado !== 'revisita') d = { estado: 'no_concretada', motivo: n.motivo || null, eta: null, camion: null };
+        else if (s.checkin && s.checkin.cod === cod) d = { estado: 'en_el_lugar', tLlego: s.checkin.tIn, eta: null, camion: null };
+        else {
+          var e = api.etaDe ? api.etaDe(pat, cod) : null;
+          d = { estado: 'en_camino', eta: e ? e.eta : null, antes: e ? e.antes : null,
+            camion: e && e.antes <= 3 && g && g.lat != null && Date.now() - (g.tLocal || g.t) < 10 * 6e4 ? { lat: g.lat, lng: g.lng, t: g.tLocal || g.t } : null };
+        }
+        var firma = JSON.stringify(d);
+        if (push.segUlt[tok] === firma) return;
+        push.segUlt[tok] = firma;
+        d.actualizado = Date.now();
+        fb.patch('seguimiento/' + tok, d).then(null, function () { delete push.segUlt[tok]; });
+      });
+    });
+  }
+  setInterval(revisarAvisosAuto, 60000);
+  function avisoAutoDe(pat) { return (st.avAuto || {})[pat] || null; }
+  function celdaAuto(pat) {
+    var a = avisoAutoDe(pat);
+    if (!a) return '<td class="n"><span class="ch-sub">—</span></td>';
+    if (a.estado === 'enviando') return '<td class="n"><span class="ch-sub">Enviando…</span></td>';
+    return '<td class="n" title="' + esc('Aviso automático a las ' + hhmm(a.tLocal || a.t) + ': ' + (a.nOk || 0) + ' de ' + (a.nSus || 0) + ' clientes con AVISAME lo recibieron') + '">🔔 ' + (a.nOk || 0) + '</td>';
   }
 
   // ---------- cierre automático de jornadas a las 23:59 ----------
@@ -1120,6 +1225,8 @@
       return /^BROMA-/.test(cod) ? { min: BROMATO_DEMORA, fuente: 'manual', por: 'demora inicial del control', n: 0 } : null;
     },
     // Paradas fijas del camión (control bromatológico) con la ciudad que habilita y si ya pasó.
+    avisoAutoDe: function (pat) { return avisoAutoDe(pat); },
+    avisoAutoCliente: function (pat, cod) { var a = avisoAutoDe(pat), c = a && a.clientes && a.clientes[cod]; return c && c.ok ? c : null; },
     paradasDe: function (pat) {
       // Se calculan de los clientes (no dependen de que quien publicó tenga la versión con paradas).
       var r = st.rutas && st.rutas[pat], p = (r && r.clientes && paradasRuta(r.clientes)) || {};

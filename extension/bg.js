@@ -183,12 +183,28 @@ async function actualizarBaseClientes(msg) {
   }
 }
 
+// Notificación web (Web Push) ya cifrada y firmada por el Tablero (webpush.js). Se manda desde acá porque
+// los servicios de notificaciones de los navegadores no aceptan pedidos directos desde una página web.
+const SERVICIOS_PUSH = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|[\w.-]+\.notify\.windows\.com|web\.push\.apple\.com|[\w.-]+\.push\.apple\.com)\//;
+async function enviarPush(msg) {
+  try {
+    if (!SERVICIOS_PUSH.test(String(msg.endpoint || ''))) return { ok: false, error: 'Servicio de notificaciones no reconocido.' };
+    const bin = atob(msg.body || ''), body = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) body[i] = bin.charCodeAt(i);
+    const r = await fetch(msg.endpoint, { method: 'POST', headers: msg.headers || {}, body: body });
+    return { ok: true, data: { status: r.status, texto: r.ok ? '' : (await r.text()).slice(0, 200) } };
+  } catch (e) {
+    return { ok: false, error: String((e && e.message) || e) };
+  }
+}
+
 // Un solo pedido en curso por fuente.
 const enCurso = {};
 function atender(msg) {
   if (msg && msg.tipo === 'ping') return Promise.resolve({ ok: true, version: VERSION });
   const clave = msg && msg.tipo;
   if (clave === 'prioridades') return leerPrioridades();
+  if (clave === 'push') return enviarPush(msg);
   if (clave === 'ventanas') return leerVentanas();
   if (clave === 'guardarHistorico') return guardarHistorico(msg);
   if (clave === 'historico') return leerHistorico(msg);

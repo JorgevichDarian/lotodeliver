@@ -17,7 +17,7 @@
     <div>
     <span class="empresa">Logística Total SRL</span>
     <h1>Tablero de ruta <span class="lotod">LoToDeliver</span></h1>
-    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.19.3</span></p>
+    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.20.0</span></p>
     </div>
   </div>
   <div class="fuentes" aria-label="Fuentes de datos">
@@ -134,13 +134,28 @@
         &quot;optimo&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
         &quot;noconcretadas&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
         &quot;comodatos&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;ncmanual&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; }
+        &quot;ncmanual&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; },
+        &quot;avisosAuto&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } }
       }
     },
 
     &quot;demoras&quot;: {
       &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
       &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; }
+    },
+    &quot;pushConfig&quot;: {
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,
+      &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,
+      &quot;publica&quot;: { &quot;.read&quot;: true }
+    },
+    &quot;push&quot;: {
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
+      &quot;$cod&quot;: {
+        &quot;$id&quot;: {
+          &quot;.write&quot;: &quot;(auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;) || (newData.exists() &amp;&amp; root.child(&#x27;seguimiento&#x27;).child(newData.child(&#x27;tok&#x27;).val() + &#x27;&#x27;).child(&#x27;cod&#x27;).val() === $cod) || (!newData.exists() &amp;&amp; root.child(&#x27;seguimiento&#x27;).child(data.child(&#x27;tok&#x27;).val() + &#x27;&#x27;).child(&#x27;cod&#x27;).val() === $cod)&quot;,
+          &quot;.validate&quot;: &quot;!newData.exists() || (newData.child(&#x27;endpoint&#x27;).isString() &amp;&amp; newData.child(&#x27;endpoint&#x27;).val().beginsWith(&#x27;https://&#x27;) &amp;&amp; newData.child(&#x27;endpoint&#x27;).val().length &lt; 800 &amp;&amp; newData.child(&#x27;keys&#x27;).child(&#x27;p256dh&#x27;).isString() &amp;&amp; newData.child(&#x27;keys&#x27;).child(&#x27;auth&#x27;).isString())&quot;
+        }
+      }
     },
     &quot;seguimiento&quot;: {
       &quot;$token&quot;: {
@@ -209,6 +224,7 @@
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="firebase-config.js"></script>
 <script src="lt-firebase.js"></script>
+<script src="webpush.js"></script>
 <script src="choferes.js"></script>
 <script src="reporte.js"></script>
 <script src="mapa.js"></script>

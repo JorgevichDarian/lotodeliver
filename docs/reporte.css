@@ -768,3 +768,6 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .chip-par{display:inline-block;margin:3px 4px 0 0;padding:2px 8px;border-radius:999px;background:#E1ECFF;color:#174EA6;font-size:12px;font-weight:700;white-space:nowrap}
 .chip-par.ok{background:#E3F5EA;color:#11663A}
 .estado .chip-par{display:block;width:max-content}
+/* Aviso automático (notificación AVISAME) */
+.chip-auto{display:block;width:max-content;margin:3px 0 0;padding:2px 8px;border-radius:999px;background:#FFF1E2;color:#9A4A06;font-size:12px;font-weight:700}
+.av-chip.auto{background:#FFF1E2;color:#9A4A06;border-color:#F5C79A}
