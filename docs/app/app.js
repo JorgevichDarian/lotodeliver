@@ -101,7 +101,7 @@
   function continuar() {
     var g = leer('ldAppCamion', null);
     HOY = LTFirebase.dia();
-    if (g && g.uid === fb.sesion().uid && (g.en || g.dia) === HOY) { st.pat = g.pat; DIA = g.dia; } else DIA = HOY;
+    if (g && g.uid === fb.sesion().uid && (g.en || g.dia) === HOY && g.dia <= HOY) { st.pat = g.pat; DIA = g.dia; } else DIA = HOY;
     escucharDia();
     if (st.pat) pantallaRuta(); else pantallaCamion();
   }
@@ -137,7 +137,7 @@
       '<button type="button" class="icono-btn" id="b-salir" aria-label="Salir">Salir</button></header>' +
       '<div class="elegir-dia"><label for="f-dia">Día de entrega</label><input type="date" id="f-dia" value="' + esc(DIA) + '">' +
       (DIA !== HOY ? '<button type="button" class="btn sec" id="b-hoy">Hoy</button>' : '') + '</div>' +
-      (DIA !== HOY ? '<p class="aviso-dia">Estás viendo la hoja de ruta del ' + fechaCorta(DIA) + '. Lo que marques queda registrado en ese día. El GPS solo se manda en las rutas de hoy.</p>' : '') +
+      (motivoNoLevantar() ? '<p class="aviso-dia bloqueo">' + esc(motivoNoLevantar()) + '</p>' : '') +
       '<main class="lista-camiones">';
     if (rutas === null) h += '<p class="vacio">Buscando la hoja de ruta ' + delDia() + '…</p>';
     else if (!Object.keys(rutas).length) h += '<p class="vacio">' + (DIA === HOY ? 'Todavía no se cargó la hoja de ruta de hoy. Avisale al modulador; esta pantalla se actualiza sola.' : 'No hay hoja de ruta publicada para el ' + fechaCorta(DIA) + '.') + '</p>';
@@ -145,7 +145,7 @@
       Object.keys(rutas).sort().forEach(function (pat) {
         var r = rutas[pat], s = st.sesiones[pat], n = Object.keys(r.clientes || {}).length;
         var otro = s && !s.fin && s.uid !== fb.sesion().uid;
-        h += '<button type="button" class="camion" data-pat="' + esc(pat) + '">' + chapa(pat) +
+        h += '<button type="button" class="camion' + (motivoNoLevantar() && !(s && !s.fin && s.uid === fb.sesion().uid && DIA === HOY) ? ' bloq' : '') + '" data-pat="' + esc(pat) + '">' + chapa(pat) +
           '<span class="cam-dato">' + (r.chofer ? '<span>Chess: ' + esc(r.chofer) + '</span>' : '') +
           (otro ? '<span class="en-uso">En uso por ' + esc(s.nombre || s.usuario) + ' desde las ' + hhmm(s.inicio) + '</span>' : s && s.fin ? '<span class="en-uso">Jornada cerrada a las ' + hhmm(s.fin) + '</span>' : '') +
           '</span></button>';
@@ -170,8 +170,19 @@
     pantallaCamion();
     escucharDia();
   }
+  // Horario para levantar ruta: solo las rutas del día, de 05:00 a 23:59.
+  var HORA_APERTURA = 5;
+  function motivoNoLevantar() {
+    HOY = LTFirebase.dia();
+    if (DIA > HOY) return 'Las rutas del ' + fechaCorta(DIA) + ' todavía no se pueden levantar. Se habilitan ese día desde las 0' + HORA_APERTURA + ':00.';
+    if (DIA < HOY) return 'La ruta del ' + fechaCorta(DIA) + ' ya no se puede levantar: solo se levantan las rutas del día.';
+    if (new Date().getHours() < HORA_APERTURA) return 'Las rutas de hoy se pueden levantar desde las 0' + HORA_APERTURA + ':00.';
+    return '';
+  }
   function elegirCamion(pat) {
-    var s = st.sesiones[pat];
+    var s = st.sesiones[pat], no = motivoNoLevantar();
+    // Quien ya tiene este camión abierto hoy puede seguir (por ejemplo, si recargó la app).
+    if (no && !(s && !s.fin && s.uid === fb.sesion().uid && DIA === HOY)) { avisar(no, true); pantallaCamion(); return; }
     if (s && !s.fin && s.uid !== fb.sesion().uid && !confirm('El camión ' + pat + ' figura en uso por ' + (s.nombre || s.usuario) + '. ¿Lo tomás igual?')) return;
     if (s && s.fin && s.uid === fb.sesion().uid && !confirm('Ya cerraste la jornada de ' + pat + '. ¿La abrís de nuevo?')) return;
     var ses = { uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: st.perfil.nombre || fb.sesion().usuario, inicio: s && s.uid === fb.sesion().uid && s.inicio ? s.inicio : fb.AHORA, fin: null };

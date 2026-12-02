@@ -296,3 +296,6 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 .rj-nota{margin-top:6px}
 .hoja-cab p.rj-prueba{color:#C62828;font-weight:700;font-size:14px;margin:2px 0 4px}
 .cli-eta .prio{display:inline-block;background:#1F6FEB;color:#fff;font-size:12px;padding:1px 7px;border-radius:999px;margin-right:4px;vertical-align:1px}
+/* Horario para levantar ruta */
+.aviso-dia.bloqueo{background:#FDE2E2;color:#9B1C1C;border-color:#F3A8A8;font-weight:700}
+.camion.bloq{opacity:.55}
