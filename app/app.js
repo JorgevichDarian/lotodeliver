@@ -1196,7 +1196,7 @@
   }
   // ---------- registrar pago (efectivo, transferencia con comprobante o mixto) ----------
   // El comprobante (foto achicada o PDF) va a comprobantes/{id}; el registro a dias/D/pagos/{patente}.
-  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto', cc: 'Cuenta corriente / pago pendiente' }, MAX_COMP = 4 * 1024 * 1024, MAX_ARCH = 4;
+  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto', cc: 'Cuenta corriente', pendiente: 'Pago pendiente' }, MAX_COMP = 4 * 1024 * 1024, MAX_ARCH = 4;
   function clavePago() { return 'ldAppPago_' + DIA + '_' + st.pat; }
   function pagosDe(cod) { return leer(clavePago(), []).filter(function (x) { return x.cliente === cod; }); }
   function textoPago(x) {
@@ -1251,7 +1251,8 @@
         '<button type="button" class="btn pago-op" data-met="efectivo"><b>💵 Solo efectivo</b><small>Cargás cuánto entregó en efectivo</small></button>' +
         '<button type="button" class="btn pago-op" data-met="transferencia"><b>📲 Transferencia</b><small>Foto o archivo del comprobante</small></button>' +
         '<button type="button" class="btn pago-op" data-met="mixto"><b>💵 + 📲 Mixto</b><small>Comprobante y monto en efectivo</small></button>' +
-        '<button type="button" class="btn pago-op" data-met="cc"><b>📒 Cuenta corriente / pago pendiente</b><small>El cliente no paga ahora</small></button></div>' +
+        '<button type="button" class="btn pago-op" data-met="cc"><b>📒 Cuenta corriente</b><small>El cliente tiene cuenta corriente</small></button>' +
+        '<button type="button" class="btn pago-op" data-met="pendiente"><b>⏳ Pago pendiente</b><small>El cliente no paga ahora</small></button></div>' +
         '<label class="campo pago-favor">Dinero a favor del cliente<small>Completalo solo si el cliente tiene saldo a favor</small><input id="pago-favor" inputmode="decimal" autocomplete="off" placeholder="$ 0" value="' + (aFavor != null ? esc(String(aFavor).replace('.', ',')) : '') + '"></label>' +
         '<button type="button" class="btn sec ancho" data-volver>Volver al cliente</button>');
       Array.prototype.forEach.call($hoja.querySelectorAll('[data-met]'), function (b) {
@@ -1272,7 +1273,7 @@
         '<label class="btn sec">📎 Cargar archivo<input type="file" accept="image/*,application/pdf,.pdf" multiple data-arch hidden></label></div>' +
         '<div id="pago-prev" class="pago-prev"></div></fieldset>' : '') +
       (conEf ? '<label class="campo">Monto entregado en efectivo <b>*</b><input name="ef" inputmode="decimal" autocomplete="off" placeholder="$ 0"></label>' : '') +
-      '<label class="campo">Comentario<textarea name="nota" rows="2" placeholder="' + (metodo === 'cc' ? 'Opcional. Ej.: paga el viernes, autorizó el vendedor' : 'Opcional') + '"></textarea></label>' +
+      '<label class="campo">Comentario<textarea name="nota" rows="2" placeholder="' + (metodo === 'pendiente' ? 'Opcional. Ej.: paga el viernes, autorizó el vendedor' : 'Opcional') + '"></textarea></label>' +
       '<button class="btn prim grande ancho" type="submit">' + (antes ? 'Registrar pago y seguir' : 'Registrar pago') + '</button></form>');
     var f = document.getElementById('f-pago'), prev = document.getElementById('pago-prev');
     f.querySelector('[data-cambiar]').onclick = function () { formPago(cod, null, antes, aFavor); };

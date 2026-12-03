@@ -1355,7 +1355,7 @@ window.LTUI = (function () {
   }
 
   // ---------- control de pagos (lo que el chofer registró en la app: método, efectivo y comprobante) ----------
-  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto', cc: 'Cuenta corriente / pago pendiente' };
+  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto', cc: 'Cuenta corriente', pendiente: 'Pago pendiente' };
   var cp = { el: null, abiertos: {}, filtro: '', dia: '', otro: null, leyendo: false, error: '' };
   // Datos del día elegido en la pestaña: el del Tablero llega en vivo; otro día se lee una vez.
   function datosCP() {
@@ -1414,7 +1414,7 @@ window.LTUI = (function () {
     var r = D.rutas[pat], s = D.sesiones[pat] || {}, chofer = s.nombre || s.usuario || r.chofer || '', cl = r.clientes || {};
     var cods = Object.keys(cl).filter(function (k) { return !/^BROMA-/.test(k); }).sort(function (a, b) { return (cl[a].n || 0) - (cl[b].n || 0); });
     var p0 = function (n) { return n == null || n === '' ? '' : plata(n); };
-    var filas = [], ef = 0, trans = [], cc = [], sinPago = [], favor = 0, notas = [];
+    var filas = [], ef = 0, trans = [], cc = [], pend = [], sinPago = [], favor = 0, notas = [];
     cods.forEach(function (cod) {
       var c = cl[cod], v = D.visitas[pat] && D.visitas[pat][cod], ps = pagosDeCli(D, pat, cod), x = ps[ps.length - 1];
       var ent = v && (v.estado === 'entregado' || v.estado === 'parcial');
@@ -1425,6 +1425,7 @@ window.LTUI = (function () {
         ef += +x.efectivo || 0; favor += +x.aFavor || 0;
         if (x.metodo === 'transferencia' || x.metodo === 'mixto') trans.push({ cod: cod, nombre: c.nombre || '', imp: Math.max(0, cobrar - (+x.efectivo || 0) - (+x.aFavor || 0)), n: compsDe(x).length });
         if (x.metodo === 'cc') cc.push({ cod: cod, nombre: c.nombre || '', imp: cobrar });
+        if (x.metodo === 'pendiente') pend.push({ cod: cod, nombre: c.nombre || '', imp: cobrar });
         if (x.nota) notas.push(cod + ': ' + x.nota);
       }
       filas.push('<tr' + (!x ? ' class="falta"' : '') + '><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : '') + '</td><td class="n">' + p0(cobrar) + '</td>' +
@@ -1452,7 +1453,8 @@ window.LTUI = (function () {
       '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(pat) + '</div></div>' +
       '<h3>Detalle de pago por cliente</h3><table class="det"><colgroup><col class="cod"><col><col class="ent"><col class="imp"><col class="pag"><col class="ef"><col class="cmp"><col class="fav"></colgroup><thead><tr><th>N° cliente</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago</th><th class="n">Efectivo</th><th class="c">Comp.</th><th class="n">A favor</th></tr></thead><tbody>' +
       (filas.join('') || '<tr><td colspan="8">Sin entregas registradas.</td></tr>') + '</tbody></table>' +
-      '<div class="cols">' + lista('Transferencias', trans, 'Importe *') + lista('Cuenta corriente / pago pendiente', cc, 'A cobrar') + '</div>' +
+      lista('Transferencias', trans, 'Importe *') +
+      '<div class="cols">' + lista('Cuenta corriente', cc, 'A cobrar') + lista('Pago pendiente', pend, 'A cobrar') + '</div>' +
       (sinPago.length ? '<div class="bloque"><h3>Entregados sin pago registrado</h3><p>' + sinPago.map(esc).join(' · ') + '</p></div>' : '') +
       '<div class="pie"><div class="obs"><b>Observaciones:</b>' + notas.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + '</div>' +
       '<div><div class="tot"><div>TOTAL EFECTIVO<br><small>declarado en la app</small></div><div>' + plata(ef) + '</div><div>EFECTIVO RECIBIDO EN CAJA</div><div>&nbsp;</div>' + (favor ? '<div>DINERO A FAVOR DE CLIENTES</div><div>' + plata(favor) + '</div>' : '') + '</div>' +

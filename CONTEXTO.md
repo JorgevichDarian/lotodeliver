@@ -191,3 +191,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.27.0 — Registrar pago: campo opcional "Dinero a favor del cliente" en el menú de métodos (aFavor en el registro, se ve en ficha y Control de pagos). Hasta 4 comprobantes por pago (comprobantes[] + comprobante = el primero, compatibilidad); tablero muestra "Ver comprobante N".
 
 - v1.28.0 — Control de pagos: botón "Imprimir planilla" por camión (imprimirCaja): planilla de CAJA A4 con chofer, fecha, planillas (cargas), patente, detalle de pago por cliente (entregados o con pago), transferencias (importe estimado = a cobrar − efectivo − a favor), cuenta corriente, entregados sin pago, observaciones (comentarios de los pagos), total efectivo declarado, efectivo recibido en caja (a mano), firma y liquidación.
+
+- v1.29.0 — Métodos de pago separados: cc = "Cuenta corriente" y pendiente = "Pago pendiente" (antes uno solo). Planilla de caja: Transferencias a lo ancho y debajo Cuenta corriente | Pago pendiente.
