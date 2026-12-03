@@ -1433,28 +1433,29 @@ window.LTUI = (function () {
     });
     var fecha = D.dia.split('-').reverse().join('/');
     var lista = function (tit, l, imp) {
-      return '<div class="bloque"><h3>' + tit + '</h3>' + (l.length ? '<table><tr><th>N° cliente</th><th>Cliente</th>' + (imp ? '<th class="n">' + imp + '</th>' : '') + '</tr>' +
+      return '<div class="bloque"><h3>' + tit + '</h3>' + (l.length ? '<table class="lis"><colgroup><col class="cod"><col>' + (imp ? '<col class="imp">' : '') + '</colgroup><thead><tr><th>N° cliente</th><th>Cliente</th>' + (imp ? '<th class="n">' + imp + '</th>' : '') + '</tr></thead>' +
         l.map(function (y) { return '<tr><td>' + esc(y.cod) + '</td><td>' + esc(y.nombre) + (y.n ? ' <small>(' + y.n + (y.n > 1 ? ' comprobantes' : ' comprobante') + ')</small>' : '') + '</td>' + (imp ? '<td class="n">' + p0(y.imp) + '</td>' : '') + '</tr>'; }).join('') + '</table>' : '<p class="nada">—</p>') + '</div>';
     };
     var logo = new URL('logo-lt.png', location.href).href;
     var html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Caja ' + esc(pat) + ' ' + fecha + '</title><style>' +
-      '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;color:#111;margin:0}' +
-      '.cab{display:flex;align-items:center;gap:14px;border:1.5px solid #111;padding:8px 12px}.cab img{height:46px}.cab .t{flex:1;text-align:center}.cab h1{font-size:13pt;margin:0;text-decoration:underline}.cab h2{font-size:10.5pt;margin:2px 0 0;font-weight:normal}.cab .caja{font-weight:bold;font-size:12pt}' +
+      '@page{size:A4 portrait;margin:12mm 12mm 14mm}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;font-size:9.5pt;color:#111;width:186mm;max-width:100%;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '.cab{display:flex;align-items:center;gap:14px;border:1.5px solid #111;padding:6px 10px}.cab img{height:40px}.cab .t{flex:1;text-align:center}.cab h1{font-size:13pt;margin:0;text-decoration:underline}.cab h2{font-size:10.5pt;margin:2px 0 0;font-weight:normal}.cab .caja{font-weight:bold;font-size:12pt}' +
       '.datos{display:grid;grid-template-columns:2fr 1fr;border:1.5px solid #111;border-top:0}.datos div{padding:6px 12px;border-top:1px solid #111}.datos div:nth-child(-n+2){border-top:0}.datos div:nth-child(odd){border-right:1px solid #111}' +
-      'h3{font-size:10.5pt;margin:12px 0 4px;text-transform:uppercase;text-decoration:underline}table{width:100%;border-collapse:collapse}th,td{border:1px solid #111;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee;font-size:9pt}td.n,th.n{text-align:right;white-space:nowrap}td.c{text-align:center}tr.falta td{background:#fde8e8}small{color:#444}' +
-      '.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}.nada{margin:2px 0;color:#666}' +
-      '.pie{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin-top:14px;break-inside:avoid}.obs{border:1.5px solid #111;min-height:110px;padding:6px 8px}.obs b{display:block;margin-bottom:4px}.obs p{margin:2px 0;font-size:9.5pt}' +
-      '.tot{border:1.5px solid #111;display:grid;grid-template-columns:auto 1fr}.tot div{padding:7px 10px;border-top:1px solid #111}.tot div:nth-child(-n+2){border-top:0}.tot div:nth-child(odd){font-weight:bold;border-right:1px solid #111}' +
+      'h3{font-size:9.5pt;margin:10px 0 3px;text-transform:uppercase;text-decoration:underline;break-after:avoid}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}tr{break-inside:avoid}th,td{border:1px solid #111;padding:3px 5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eee;font-size:8.5pt}td.n,th.n{text-align:right;white-space:nowrap}td.c,th.c{text-align:center}tr.falta td{background:#fde8e8}small{color:#444}' +
+      '.det col.cod{width:19mm}.det col.ent{width:25mm}.det col.imp{width:22mm}.det col.pag{width:30mm}.det col.ef{width:22mm}.det col.cmp{width:14mm}.det col.fav{width:18mm}.lis col.cod{width:18mm}.lis col.imp{width:24mm}' +
+      '.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.nada{margin:2px 0;color:#666}' +
+      '.pie{display:grid;grid-template-columns:1.2fr 1fr;gap:10px;margin-top:12px;break-inside:avoid}.obs{border:1.5px solid #111;min-height:100px;padding:6px 8px}.obs b{display:block;margin-bottom:4px}.obs p{margin:2px 0;font-size:9.5pt}' +
+      '.tot{border:1.5px solid #111;display:grid;grid-template-columns:1fr 30mm}.tot div{padding:6px 8px;border-top:1px solid #111}.tot div:nth-child(even){text-align:right;white-space:nowrap;font-weight:bold}.tot div:nth-child(-n+2){border-top:0}.tot div:nth-child(odd){font-weight:bold;border-right:1px solid #111}' +
       '.firma{margin-top:44px;border-top:1px solid #111;text-align:center;font-size:9pt;padding-top:3px}.liq{border:1.5px solid #111;margin-top:12px;padding:7px 10px;font-weight:bold}' +
-      '.nota{font-size:8.5pt;color:#555;margin-top:6px}@media screen{body{max-width:900px;margin:20px auto}}</style></head><body>' +
+      '.nota{font-size:7.5pt;color:#555;margin-top:6px}@media screen{html{background:#e5e7eb}body{background:#fff;margin:16px auto;padding:12mm;width:210mm;max-width:none;min-height:297mm;box-shadow:0 2px 12px rgba(0,0,0,.2)}}</style></head><body>' +
       '<div class="cab"><img src="' + logo + '" alt=""><div class="t"><h1>DISTRIBUIDORA LOGÍSTICA TOTAL SRL</h1><h2>Patagonia Argentina</h2></div><div class="caja">CAJA</div></div>' +
       '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(pat) + '</div></div>' +
-      '<h3>Detalle de pago por cliente</h3><table><tr><th>N° cliente</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago</th><th class="n">Efectivo</th><th>Comprob.</th><th class="n">A favor</th></tr>' +
-      (filas.join('') || '<tr><td colspan="8">Sin entregas registradas.</td></tr>') + '</table>' +
+      '<h3>Detalle de pago por cliente</h3><table class="det"><colgroup><col class="cod"><col><col class="ent"><col class="imp"><col class="pag"><col class="ef"><col class="cmp"><col class="fav"></colgroup><thead><tr><th>N° cliente</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago</th><th class="n">Efectivo</th><th class="c">Comp.</th><th class="n">A favor</th></tr></thead><tbody>' +
+      (filas.join('') || '<tr><td colspan="8">Sin entregas registradas.</td></tr>') + '</tbody></table>' +
       '<div class="cols">' + lista('Transferencias', trans, 'Importe *') + lista('Cuenta corriente / pago pendiente', cc, 'A cobrar') + '</div>' +
       (sinPago.length ? '<div class="bloque"><h3>Entregados sin pago registrado</h3><p>' + sinPago.map(esc).join(' · ') + '</p></div>' : '') +
       '<div class="pie"><div class="obs"><b>Observaciones:</b>' + notas.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + '</div>' +
-      '<div><div class="tot"><div>TOTAL EFECTIVO (declarado en la app)</div><div>' + plata(ef) + '</div><div>EFECTIVO RECIBIDO EN CAJA</div><div>&nbsp;</div>' + (favor ? '<div>DINERO A FAVOR DE CLIENTES</div><div>' + plata(favor) + '</div>' : '') + '</div>' +
+      '<div><div class="tot"><div>TOTAL EFECTIVO<br><small>declarado en la app</small></div><div>' + plata(ef) + '</div><div>EFECTIVO RECIBIDO EN CAJA</div><div>&nbsp;</div>' + (favor ? '<div>DINERO A FAVOR DE CLIENTES</div><div>' + plata(favor) + '</div>' : '') + '</div>' +
       '<div class="firma">FIRMA Y ACLARACIÓN</div><div class="liq">Liquidación:</div></div></div>' +
       '<p class="nota">* Importe de transferencia estimado: a cobrar menos efectivo y dinero a favor. Impreso desde el Tablero de ruta el ' + new Date().toLocaleString('es-AR') + '.</p>' +
       '<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>';
