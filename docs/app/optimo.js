@@ -9,6 +9,9 @@
    - Costo de un orden: hora de fin + penalidad por cada minuto que se llega después de que cierra
      la ventana (y una penalidad fija por cliente fuera de ventana). Si se llega antes de que abra,
      se espera.
+   - Hora habitual: si el cliente suele recibir a cierta hora (promedio de sus entregas exitosas),
+     llegar muy lejos de esa hora suma un costo chico, menor que el de la ventana y que el de manejar
+     de más: ordena entre opciones parecidas, sin romper ventanas ni hacer zigzag.
    - Prioridad: supermercados y pedidos grandes (100 bultos o más) suman un costo por cada minuto
      que se demora su llegada (peso según bultos), así tienden a ir primero sin desviar demasiado
      la ruta ni romper ventanas de otros clientes.
@@ -22,6 +25,8 @@
   var FACTOR_CAMION = 1.25;     // OSRM calcula para auto; un camión de reparto es más lento.
   var PEN_MIN_TARDE = 20;       // costo de cada minuto fuera de ventana (en minutos equivalentes)
   var PEN_CLIENTE_TARDE = 240;  // costo fijo por cada cliente que queda fuera de ventana
+  var TOL_HABITUAL = 30;        // minutos alrededor de la hora habitual del cliente sin costo
+  var PEN_MIN_HABITUAL = 0.35;  // costo de cada minuto más lejos de la hora habitual (bajo a propósito)
 
   // "10:00 a 14:00; 16:00 a 18:00" → [[600, 840], [960, 1080]]. Sin horario (o una nota) → [].
   function ventanas(txt) {
@@ -73,7 +78,7 @@
 
   // Recorre un orden (índices de parada, 1..n; el 0 es el origen) y calcula llegadas y penalidades.
   function evaluar(orden, M, P, t0, servicio, conDetalle) {
-    var t = t0, prev = 0, tarde = 0, nTarde = 0, espera = 0, kmT = 0, prio = 0, det = conDetalle ? [] : null;
+    var t = t0, prev = 0, tarde = 0, nTarde = 0, espera = 0, kmT = 0, prio = 0, hab = 0, det = conDetalle ? [] : null;
     // Paradas obligatorias (control bromatológico): tienen que ir antes que cualquier cliente de su ciudad.
     var hayParada = P.ciudadesParada || {}, vista = {}, viol = 0;
     for (var i = 0; i < orden.length; i++) {
@@ -92,11 +97,12 @@
       }
       if (det) det.push({ i: k - 1, llega: llega, inicio: t, est: est, atraso: atraso });
       if (P[k - 1].w) prio += P[k - 1].w * (t - t0);
+      if (P[k - 1].h != null) { var dh = Math.abs(t - P[k - 1].h) - TOL_HABITUAL; if (dh > 0) hab += dh; }
       t += P[k - 1].s != null ? P[k - 1].s : servicio;
       prev = k;
     }
-    var costo = (t - t0) + tarde * PEN_MIN_TARDE + nTarde * PEN_CLIENTE_TARDE + prio + viol * 1e6;
-    return { costo: costo, fin: t, tarde: tarde, nTarde: nTarde, espera: espera, km: kmT, prio: prio, det: det };
+    var costo = (t - t0) + tarde * PEN_MIN_TARDE + nTarde * PEN_CLIENTE_TARDE + prio + hab * PEN_MIN_HABITUAL + viol * 1e6;
+    return { costo: costo, fin: t, tarde: tarde, nTarde: nTarde, espera: espera, km: kmT, prio: prio, hab: hab, det: det };
   }
 
   function mejorar(orden, f) {
@@ -222,7 +228,7 @@
   function calcular(origen, clientes, t0, servicio, fetchFn) {
     var con = clientes.filter(function (c) { return c.ll && isFinite(c.ll[0]) && isFinite(c.ll[1]); });
     var sin = clientes.filter(function (c) { return con.indexOf(c) < 0; }).map(function (c) { return c.codigo; });
-    var P = con.map(function (c) { return { v: ventanas(c.ventana), orden: c.n, s: c.dem != null && isFinite(c.dem) ? +c.dem : null, w: +c.w || 0, ciudad: c.ciudad || '', parada: !!c.parada }; });
+    var P = con.map(function (c) { return { v: ventanas(c.ventana), orden: c.n, s: c.dem != null && isFinite(c.dem) ? +c.dem : null, w: +c.w || 0, h: c.hab != null && isFinite(c.hab) ? +c.hab : null, ciudad: c.ciudad || '', parada: !!c.parada }; });
     P.ciudadesParada = {};
     P.forEach(function (p) { if (p.parada) P.ciudadesParada[p.ciudad] = true; });
     var pts = [origen].concat(con.map(function (c) { return c.ll; }));

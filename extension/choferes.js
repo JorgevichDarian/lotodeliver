@@ -97,7 +97,37 @@ window.LTUI = (function () {
       setTimeout(revisarCierres, 5000);
       setTimeout(function () { prepararPush(); revisarAvisosAuto(); }, 6000);
       setTimeout(limpiarComprobantes, 15000);
+      setTimeout(cargarHorasHistoricas, 20000);
     }, function (e) { st.error = e.message; pintar(); });
+  }
+  // Hora habitual de entrega: la app guarda la hora de cada entrega exitosa en horasEntrega/{cliente}.
+  // Una sola vez, el Tablero de un modulador carga las de los últimos 45 días para que la ruta óptima
+  // ya tenga con qué trabajar desde el primer día.
+  function cargarHorasHistoricas() {
+    if (!fb || !fb.sesion() || !esModulador() || !window.LTFirebase) return;
+    fb.get('horasEntregaInit').then(function (ya) {
+      if (ya) return;
+      var hoy = LTFirebase.dia(), dias = [];
+      for (var i = 1; i <= 45; i++) dias.push(diaMas(hoy, -i));
+      var out = {}, n = 0;
+      return dias.reduce(function (cad, d) {
+        return cad.then(function () {
+          return fb.get('dias/' + d + '/visitas').then(function (v) {
+            Object.keys(v || {}).forEach(function (pat) {
+              Object.keys(v[pat] || {}).forEach(function (cod) {
+                var x = v[pat][cod];
+                if (/^BROMA-/.test(cod) || !x || !(x.estado === 'entregado' || x.estado === 'parcial') || !x.tLocal) return;
+                var t = new Date(x.tLocal); out[cod + '/' + d + '_' + pat] = { m: t.getHours() * 60 + t.getMinutes(), dia: d }; n++;
+              });
+            });
+          }, function () { /* día sin datos */ });
+        });
+      }, Promise.resolve()).then(function () {
+        var ks = Object.keys(out), lotes = [];
+        for (var j = 0; j < ks.length; j += 400) lotes.push(ks.slice(j, j + 400));
+        return lotes.reduce(function (cad, l) { return cad.then(function () { var b = {}; l.forEach(function (k) { b[k] = out[k]; }); return fb.patch('horasEntrega', b); }); }, Promise.resolve());
+      }).then(function () { return fb.put('horasEntregaInit', { t: fb.AHORA, por: st.perfil.nombre || fb.sesion().usuario, entregas: n, dias: 45 }); });
+    }).then(null, function () { /* se reintenta la próxima vez que se abra el Tablero */ });
   }
   // Los comprobantes de pago (fotos y PDF) se guardan 14 días: ocupan casi todo el espacio de la base.
   // Una vez por día, el Tablero de un modulador borra los más viejos (el registro del pago queda).

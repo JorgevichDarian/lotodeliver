@@ -590,6 +590,16 @@
   // promedio de sus últimos 10 check-in (sin el más alto ni el más bajo cuando hay 5 o más).
   function cargarDemoras() {
     if (st.demCarga && Date.now() - st.demCarga < 30 * 6e4) return Promise.resolve();
+    // Hora habitual de entrega exitosa de cada cliente (mediana de sus últimas 10 entregas, con 2 o más).
+    fb.get('horasEntrega').then(function (h) {
+      var out = {};
+      Object.keys(h || {}).forEach(function (cod) {
+        var m = Object.keys(h[cod] || {}).map(function (k) { return h[cod][k]; }).filter(function (x) { return x && +x.m >= 300 && +x.m <= 1380; })
+          .sort(function (a, b) { return String(a.dia).localeCompare(String(b.dia)); }).slice(-10).map(function (x) { return +x.m; }).sort(function (a, b) { return a - b; });
+        if (m.length >= 2) out[cod] = { m: m.length % 2 ? m[(m.length - 1) / 2] : (m[m.length / 2 - 1] + m[m.length / 2]) / 2, n: m.length };
+      });
+      st.hab = out;
+    }, function () { /* sin conexión o sin permiso: no se usa */ });
     return Promise.all([fb.get('demoras'), fb.get('demoraManual')]).then(function (r) {
       var out = {};
       Object.keys(r[0] || {}).forEach(function (cod) {
@@ -603,6 +613,7 @@
       st.dem = out; st.demCarga = Date.now();
     }, function () { /* sin conexión: se usa la demora general */ });
   }
+  function habitualDe(cod) { var h = st.hab && st.hab[cod]; return h ? h.m : null; }
   function demoraDe(cod) { var d = st.dem && st.dem[cod]; return d ? Math.max(1, Math.min(120, d.min)) : null; }
   // Prioridad: supermercados y cadenas (por razón social) y pedidos de 100 bultos o más.
   var RE_SUPER = /\b(COTO|INC|S\.?\s?A\.?\s?I\.?\s?E\.?\s?P\.?|SAIEP|DORINKA|COOPERATIVA OBRERA|COOP\.? OBRERA|CARREFOUR|LA AN[OÓ]NIMA|AN[OÓ]NIMA|CHANGOM[AÁ]S|WALMART|JUMBO|VEA|DISCO|MAKRO|VITAL|DIARCO|YAGUAR|MAXICONSUMO|SUPERMERCADOS?|HIPERMERCADOS?|AUTOSERVICIO MAYORISTA)\b/i;
@@ -638,7 +649,7 @@
     if (desdeCD && DIA === HOY) { var p0 = HOY.split('-'), ap = new Date(+p0[0], +p0[1] - 1, +p0[2]).getDay() === 6 ? 8 * 60 : 7 * 60 + 30; t0 = Math.max(t0, ap); }
     cargarDemoras().then(function () { return desdeCD ? CD_LL : ubicacion(); }).then(function (ll) {
       origen = ll;
-      return LTOptimo.calcular(origen, pend.map(function (c) { return { codigo: c.codigo, ll: c.ll, ventana: c.ventana, n: c.n, dem: c.parada ? (demoraDe(c.codigo) || c.demora || 15) : demoraDe(c.codigo), w: c.parada ? 0 : prioridadDe(c).w, ciudad: c.ciudad || '', parada: !!c.parada }; }), t0, servicio);
+      return LTOptimo.calcular(origen, pend.map(function (c) { return { codigo: c.codigo, ll: c.ll, ventana: c.ventana, n: c.n, dem: c.parada ? (demoraDe(c.codigo) || c.demora || 15) : demoraDe(c.codigo), w: c.parada ? 0 : prioridadDe(c).w, hab: c.parada ? null : habitualDe(c.codigo), ciudad: c.ciudad || '', parada: !!c.parada }; }), t0, servicio);
     }).then(function (res) {
       res.desdeCD = desdeCD;
       st.opt = { dia: DIA, pat: st.pat, uid: fb.sesion().uid, at: Date.now(), origen: origen, res: res, g: null, desdeCD: desdeCD };
@@ -730,7 +741,8 @@
     var c = ruta().clientes[cod], vis = visita(cod);
     var facts = c.facturas || [];
     var h = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>' + esc(c.nombre) + '</h2><p>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</p>' +
-      '<p class="ven">Ventana: <b>' + esc(c.ventana || 'Sin ventana') + '</b>' + (c.pago ? ' · Pago pendiente: <b>' + esc(c.pago) + '</b>' : '') + '</p></div>' +
+      '<p class="ven">Ventana: <b>' + esc(c.ventana || 'Sin ventana') + '</b>' + (c.pago ? ' · Pago pendiente: <b>' + esc(c.pago) + '</b>' : '') + '</p>' +
+      (st.hab && st.hab[cod] ? '<p class="ven hab">Suele recibir cerca de las <b>' + ('0' + Math.floor(st.hab[cod].m / 60)).slice(-2) + ':' + ('0' + Math.round(st.hab[cod].m % 60)).slice(-2) + '</b> <small>(últimas ' + st.hab[cod].n + ' entregas)</small></p>' : '') + '</div>' +
       '<button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
     if (vis) h += '<p class="ya ' + vis.estado + '">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + (vis.nota ? ' (' + esc(vis.nota) + ')' : '') + ' a las ' + hhmm(vis.tLocal) + '.' + (vis.rechazadas && vis.rechazadas.length ? ' Facturas rechazadas: <b>' + esc(vis.rechazadas.join(', ')) + '</b>.' : '') + ' Podés corregirlo abajo.</p>';
     if (facts.length) {
@@ -1046,6 +1058,11 @@
     }
     st.local[cod] = x;
     fb.encolar('put', 'dias/' + DIA + '/visitas/' + st.pat + '/' + cod, x);
+    // Hora de la entrega exitosa (para la hora habitual del cliente en la ruta óptima); si se corrige a otro estado, se saca.
+    if (!/^BROMA-/.test(cod) && v.estado !== 'control') {
+      var dEnt = new Date(x.tLocal);
+      fb.encolar('put', 'horasEntrega/' + cod + '/' + DIA + '_' + st.pat, v.estado === 'entregado' || v.estado === 'parcial' ? { m: dEnt.getHours() * 60 + dEnt.getMinutes(), dia: DIA } : null);
+    }
     actualizarSeguimientos({ cod: cod, estado: v.estado === 'modulado' ? 'no_entregado' : v.estado, motivo: v.estado === 'modulado' ? v.motivo : null }, true);
     cerrarHoja();
     avisar(TXT_EST[v.estado] + ' guardado.');
