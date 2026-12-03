@@ -17,7 +17,7 @@
     <div>
     <span class="empresa">Logística Total SRL</span>
     <h1>Tablero de ruta <span class="lotod">LoToDeliver</span></h1>
-    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.24.0</span></p>
+    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.25.0</span></p>
     </div>
   </div>
   <div class="fuentes" aria-label="Fuentes de datos">
@@ -36,6 +36,7 @@
   <a href="#consultas" id="tab-consultas" role="tab">Consultas equipo comercial</a>
   <a href="#modulacion" id="tab-modulacion" role="tab">Reporte de modulación</a>
   <a href="#noruteados" id="tab-noruteados" role="tab">Pedidos no ruteados</a>
+  <a href="#pagos" id="tab-pagos" role="tab">Control de pagos</a>
   <a href="#guia" id="tab-guia" role="tab">Guía instalación extensión</a>
   <div class="ajustes">
     <label class="chk"><input type="checkbox" id="auto" checked> Actualizar cada 5 min</label>
@@ -60,6 +61,7 @@
 <section id="historico" class="historico-vista" hidden></section>
 <section id="modulacion" class="modulacion-vista" hidden></section>
 <section id="noruteados" class="modulacion-vista noruteados-vista" hidden></section>
+<section id="pagos" class="modulacion-vista pagos-vista" hidden></section>
 <section id="consultas" class="consultas-vista" hidden>
   <h2>Consultas equipo comercial</h2>
   <p class="cs-sub">Buscá un cliente por código o nombre para ver el estado de su pedido, la hora estimada de llegada y si su ruta está abierta. Día de entrega: <b id="cs-dia"></b> (se cambia arriba, en "Día de entrega").</p>
@@ -140,6 +142,7 @@
         &quot;avisosAuto&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
         &quot;checklist&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
         &quot;checklistCierre&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
+        &quot;pagos&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
         &quot;noruteados&quot;: {
           &quot;captura&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; &amp;&amp; !data.exists()&quot; },
           &quot;gestion&quot;: { &quot;$k&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; } }
@@ -169,6 +172,13 @@
       &quot;$token&quot;: {
         &quot;.read&quot;: &quot;$token.length &gt;= 16&quot;,
         &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;
+      }
+    },
+    &quot;comprobantes&quot;: {
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,
+      &quot;$id&quot;: {
+        &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; !data.exists()&quot;,
+        &quot;.validate&quot;: &quot;newData.child(&#x27;datos&#x27;).isString() &amp;&amp; newData.child(&#x27;datos&#x27;).val().length &lt; 6000000&quot;
       }
     },
     &quot;adjuntos&quot;: {

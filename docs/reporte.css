@@ -814,3 +814,20 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .nr-ign li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .nr-tabla td:nth-child(3){white-space:nowrap}
 .nr-avisame{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:8px;background:#FFF3D0;color:#8A5A00;font-size:11.5px;font-weight:600;white-space:nowrap}
+/* Control de pagos */
+.cp-buscar{font:inherit;padding:8px 12px;border:1px solid #cfd3da;border-radius:8px;min-width:280px}
+.cp-cam{padding:0;margin-bottom:10px;overflow:hidden}
+.cp-cam>summary{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;cursor:pointer;list-style:none}
+.cp-cam>summary::-webkit-details-marker{display:none}
+.cp-cam>summary::before{content:'▸';color:#6b7280;font-size:14px}
+.cp-cam[open]>summary::before{content:'▾'}
+.cp-chofer{font-weight:600;min-width:160px}
+.cp-res{color:#4b5563;font-size:13.5px}
+.cp-alerta{color:var(--rojo);font-weight:700}
+.cp-cam .ch-scroll{padding:0 12px 12px}
+.cp-tabla td{vertical-align:top}
+.cp-tabla td.n,.cp-tabla th.n{text-align:right;white-space:nowrap}
+.cp-tabla tr.cp-falta td{background:#FFF7ED}
+.cp-pago{margin-bottom:4px}.cp-pago.viejo{opacity:.55;text-decoration:line-through}
+.cp-est{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:#EEF0F3;white-space:nowrap}
+.cp-est.entregado{background:#DCFCE7;color:#14532D}.cp-est.parcial{background:#FEF3C7;color:#92400E}.cp-est.modulado{background:#FDE7E7;color:#A12222}

@@ -748,8 +748,10 @@
       '<button type="button" class="btn malo" data-est="modulado">No se entregó</button>' +
       '<button type="button" class="btn morado grande" data-nc>' + (nc ? 'Volver a avisar: visita no concretada' : 'Visita no concretada') + '</button></div>' +
       '<button type="button" class="btn amarillo ancho" data-desc>Pedir descuento para este cliente</button>' +
-      '<button type="button" class="btn comodato ancho" data-com>Pedir comodato para este cliente</button>';
+      '<button type="button" class="btn comodato ancho" data-com>Pedir comodato para este cliente</button>' +
+      '<button type="button" class="btn pago ancho" data-pago>💵 Registrar pago</button>';
     var coms = comodatosDe(cod);
+    h += pagosDe(cod).map(function (x) { return '<p class="ya pago">Pago registrado a las ' + hhmm(x.tLocal) + ': ' + esc(textoPago(x)) + '.</p>'; }).join('');
     if (coms.length) h += coms.map(function (x) { return '<p class="ya comodato">Comodato pedido a las ' + hhmm(x.tLocal) + ': ' + esc(x.items.map(function (i) { return i.cantidad + ' ' + i.art; }).join(', ')) + '.</p>'; }).join('');
     var telWa = telWhatsapp(c), avi = avisoDe(cod);
     if (!vis && avi) h += '<p class="ya avisado">Avisado por WhatsApp a las ' + hhmm(avi.tLocal) + ' (llegada ' + esc(avi.hora) + ')' + (avi.veces > 1 ? ' · ' + avi.veces + ' veces' : '') + '.</p>';
@@ -781,6 +783,7 @@
     });
     $hoja.querySelector('[data-desc]').onclick = function () { formDescuento({ cliente: cod }); };
     $hoja.querySelector('[data-com]').onclick = function () { formComodato(cod); };
+    $hoja.querySelector('[data-pago]').onclick = function () { formPago(cod); };
     var bvn = $hoja.querySelector('[data-ver-nc]'); if (bvn) bvn.onclick = function () { cerrarHoja(); setTimeout(function () { verVista('nc'); var x = document.getElementById('nc-' + cod); if (x) x.scrollIntoView({ block: 'start' }); }, 120); };
     $hoja.querySelector('[data-nc]').onclick = function () { fichaNoConcretada(cod); };
     var bwa = $hoja.querySelector('[data-wa]'); if (bwa) bwa.onclick = function () { avisoWhatsapp(cod); };
@@ -1188,6 +1191,104 @@
       fb.encolar('post', 'dias/' + DIA + '/comodatos/' + st.pat, d);
       avisar('Pedido de comodato enviado.');
       fichaCliente(cod);
+    };
+  }
+  // ---------- registrar pago (efectivo, transferencia con comprobante o mixto) ----------
+  // El comprobante (foto achicada o PDF) va a comprobantes/{id}; el registro a dias/D/pagos/{patente}.
+  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto' }, MAX_COMP = 4 * 1024 * 1024;
+  function clavePago() { return 'ldAppPago_' + DIA + '_' + st.pat; }
+  function pagosDe(cod) { return leer(clavePago(), []).filter(function (x) { return x.cliente === cod; }); }
+  function textoPago(x) {
+    return MET_PAGO[x.metodo] + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') + (x.comp ? ' · comprobante adjunto' : '');
+  }
+  function idComp() {
+    var a = new Uint8Array(10), abc = 'abcdefghijkmnopqrstuvwxyz23456789', t = '';
+    crypto.getRandomValues(a); for (var i = 0; i < a.length; i++) t += abc[a[i] % abc.length];
+    return DIA + '_' + st.pat + '_' + t;
+  }
+  // Las fotos se achican (lado mayor 1600 px, JPEG) para que suban rápido aunque la señal sea mala.
+  function leerComprobante(f) {
+    return new Promise(function (res, rej) {
+      if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+        if (f.size > MAX_COMP) return rej(new Error('El PDF pesa ' + (f.size / 1048576).toFixed(1) + ' MB. El máximo es 4 MB.'));
+        var r = new FileReader();
+        r.onload = function () { res({ tipo: 'application/pdf', nombre: f.name || 'comprobante.pdf', datos: String(r.result).split(',')[1] }); };
+        r.onerror = function () { rej(new Error('No se pudo leer el archivo.')); };
+        return r.readAsDataURL(f);
+      }
+      if (!/^image\//i.test(f.type)) return rej(new Error('Solo se pueden adjuntar fotos o PDF.'));
+      var url = URL.createObjectURL(f), img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)), cv = document.createElement('canvas');
+        cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(url);
+        var d = cv.toDataURL('image/jpeg', 0.72);
+        res({ tipo: 'image/jpeg', nombre: (f.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg', datos: d.split(',')[1], vista: d });
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); rej(new Error('No se pudo abrir la foto.')); };
+      img.src = url;
+    });
+  }
+  function formPago(cod, metodo) {
+    var c = Object.assign({ codigo: cod }, ruta().clientes[cod] || {}), total = totalCobrar(c);
+    var cab = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>Registrar pago</h2><p>' + esc(c.nombre || '') + ' · Total a cobrar <b>' + plata(total) + '</b></p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
+    if (!metodo) {
+      abrirHoja(cab + '<p class="sub">¿Cómo pagó el cliente?</p><div class="pago-ops">' +
+        '<button type="button" class="btn pago-op" data-met="efectivo"><b>💵 Solo efectivo</b><small>Cargás cuánto entregó en efectivo</small></button>' +
+        '<button type="button" class="btn pago-op" data-met="transferencia"><b>📲 Transferencia</b><small>Foto o archivo del comprobante</small></button>' +
+        '<button type="button" class="btn pago-op" data-met="mixto"><b>💵 + 📲 Mixto</b><small>Comprobante y monto en efectivo</small></button></div>' +
+        '<button type="button" class="btn sec ancho" data-volver>Volver al cliente</button>');
+      Array.prototype.forEach.call($hoja.querySelectorAll('[data-met]'), function (b) { b.onclick = function () { formPago(cod, b.getAttribute('data-met')); }; });
+      $hoja.querySelector('[data-volver]').onclick = function () { fichaCliente(cod); };
+      return;
+    }
+    var conComp = metodo !== 'efectivo', conEf = metodo !== 'transferencia', comp = null;
+    abrirHoja(cab + '<form id="f-pago" class="form"><p class="pago-met">' + esc(MET_PAGO[metodo]) + ' <button type="button" class="btn-link" data-cambiar>Cambiar</button></p>' +
+      (conComp ? '<fieldset class="campo"><legend>Comprobante de la transferencia <b>*</b></legend><div class="pago-adj">' +
+        '<label class="btn azul">📷 Sacar foto<input type="file" accept="image/*" capture="environment" data-arch hidden></label>' +
+        '<label class="btn sec">📎 Cargar archivo<input type="file" accept="image/*,application/pdf,.pdf" data-arch hidden></label></div>' +
+        '<div id="pago-prev" class="pago-prev">Todavía no adjuntaste el comprobante.</div></fieldset>' : '') +
+      (conEf ? '<label class="campo">Monto entregado en efectivo <b>*</b><input name="ef" inputmode="decimal" autocomplete="off" placeholder="$ 0"></label>' : '') +
+      '<label class="campo">Comentario<textarea name="nota" rows="2" placeholder="Opcional"></textarea></label>' +
+      '<button class="btn prim grande ancho" type="submit">Registrar pago</button></form>');
+    var f = document.getElementById('f-pago'), prev = document.getElementById('pago-prev');
+    f.querySelector('[data-cambiar]').onclick = function () { formPago(cod); };
+    Array.prototype.forEach.call(f.querySelectorAll('[data-arch]'), function (inp) {
+      inp.onchange = function () {
+        var a = inp.files && inp.files[0]; if (!a) return;
+        prev.textContent = 'Preparando el comprobante…';
+        leerComprobante(a).then(function (x) {
+          comp = x;
+          prev.innerHTML = (x.vista ? '<img src="' + x.vista + '" alt="Comprobante">' : '<span class="pdf">📄 ' + esc(x.nombre) + '</span>') + '<small>' + Math.round(x.datos.length * 0.75 / 1024) + ' KB · listo para enviar</small>';
+        }, function (e) { comp = null; prev.textContent = e.message; avisar(e.message, true); });
+        inp.value = '';
+      };
+    });
+    f.onsubmit = function (ev) {
+      ev.preventDefault();
+      var ef = null;
+      if (conEf) {
+        var t = String(f.ef.value || '').replace(/\$|\s/g, '');
+        if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else t = t.replace(/[.,]/g, '');
+        ef = t === '' ? NaN : Number(t);
+        if (!(ef >= 0)) { avisar('Poné el monto que entregó en efectivo.', true); f.ef.focus(); return; }
+      }
+      if (conComp && !comp) { avisar('Adjuntá la foto o el archivo del comprobante.', true); return; }
+      var btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Enviando…';
+      var id = conComp ? idComp() : null, quien = st.perfil.nombre || fb.sesion().usuario;
+      var reg = { cliente: cod, nombreCliente: c.nombre || '', metodo: metodo, efectivo: ef, total: Math.round(total * 100) / 100, nota: f.nota.value.trim() || null,
+        comprobante: id ? { id: id, nombre: comp.nombre, tipo: comp.tipo, kb: Math.round(comp.datos.length * 0.75 / 1024) } : null,
+        uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: quien, t: fb.AHORA, tLocal: Date.now() };
+      var subir = id ? fb.put('comprobantes/' + id, { tipo: comp.tipo, nombre: comp.nombre, datos: comp.datos, dia: DIA, pat: st.pat, cliente: cod, uid: fb.sesion().uid, t: fb.AHORA })
+        .then(function () { return true; }, function () { fb.encolar('put', 'comprobantes/' + id, { tipo: comp.tipo, nombre: comp.nombre, datos: comp.datos, dia: DIA, pat: st.pat, cliente: cod, uid: fb.sesion().uid, t: fb.AHORA }); return false; })
+        : Promise.resolve(true);
+      subir.then(function (enLinea) {
+        fb.encolar('post', 'dias/' + DIA + '/pagos/' + st.pat, reg);
+        var loc = leer(clavePago(), []); loc.push({ cliente: cod, metodo: metodo, efectivo: ef, comp: !!id, tLocal: reg.tLocal }); guardar(clavePago(), loc.slice(-200));
+        avisar(enLinea ? 'Pago registrado.' : 'Pago registrado. El comprobante se manda cuando vuelva la señal.');
+        fichaCliente(cod);
+      });
     };
   }
   function formDescuento(pre) {
