@@ -1387,6 +1387,7 @@ window.LTUI = (function () {
       .reduce(function (a, d) { return a + (+d.monto || 0); }, 0);
     return bruto - desc;
   }
+  function compsDe(x) { return x.comprobantes && x.comprobantes.length ? x.comprobantes : x.comprobante ? [x.comprobante] : []; }
   function verComprobante(id, nombre) {
     var win = window.open('', '_blank');
     fb.get('comprobantes/' + id).then(function (a) {
@@ -1404,7 +1405,7 @@ window.LTUI = (function () {
       var v = D.visitas[pat] && D.visitas[pat][cod], ent = v && (v.estado === 'entregado' || v.estado === 'parcial'), ps = pagosDeCli(D, pat, cod);
       if (ent) { o.entregados++; o.cobrar += totalCli(D, cl[cod], cod); }
       var ult = ps[ps.length - 1];
-      if (ult) { o.conPago++; o.efectivo += +ult.efectivo || 0; if (ult.comprobante) o.comp++; } else if (ent) o.sinPago++;
+      if (ult) { o.conPago++; o.efectivo += +ult.efectivo || 0; o.comp += compsDe(ult).length; } else if (ent) o.sinPago++;
     });
     return o;
   }
@@ -1445,8 +1446,8 @@ window.LTUI = (function () {
         var c = cl[cod], v = D.visitas[pat] && D.visitas[pat][cod], ps = pagosDeCli(D, pat, cod), ent = v && (v.estado === 'entregado' || v.estado === 'parcial');
         var est = v ? EST_VIS[v.estado] || v.estado : 'Pendiente';
         var pagoTxt = ps.length ? ps.map(function (x, i) {
-          return '<div class="cp-pago' + (i < ps.length - 1 ? ' viejo' : '') + '"><b>' + esc(MET_PAGO[x.metodo] || x.metodo) + '</b>' + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') +
-            (x.comprobante ? ' · <button type="button" class="ch-mini" data-comp="' + esc(x.comprobante.id) + '" data-nom="' + esc(x.comprobante.nombre || '') + '">' + (/pdf/.test(x.comprobante.tipo || '') ? '📄' : '🖼') + ' Ver comprobante</button>' : '') +
+          return '<div class="cp-pago' + (i < ps.length - 1 ? ' viejo' : '') + '"><b>' + esc(MET_PAGO[x.metodo] || x.metodo) + '</b>' + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') + (x.aFavor ? ' · <span class="cp-favor">a favor del cliente ' + plata(x.aFavor) + '</span>' : '') +
+            compsDe(x).map(function (c, j, l) { return ' <button type="button" class="ch-mini" data-comp="' + esc(c.id) + '" data-nom="' + esc(c.nombre || '') + '">' + (/pdf/.test(c.tipo || '') ? '📄' : '🖼') + ' Ver comprobante' + (l.length > 1 ? ' ' + (j + 1) : '') + '</button>'; }).join('') +
             '<span class="ch-sub"> ' + hhmm(x.tLocal) + (x.nota ? ' · ' + esc(x.nota) : '') + (i < ps.length - 1 ? ' · reemplazado' : '') + '</span></div>';
         }).join('') : '<span class="ch-sub">' + (ent ? '⚠ Sin registrar' : 'Sin registrar') + '</span>';
         return '<tr class="' + (ent && !ps.length ? 'cp-falta' : '') + '"><td class="n">' + (c.n || '') + '</td><td><b>' + esc(cod) + '</b> ' + esc(c.nombre || '') + '<br><span class="ch-sub">' + esc(c.localidad || '') + '</span></td>' +

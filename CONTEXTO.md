@@ -187,3 +187,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - Comprobantes: se guardan 14 días (DIAS_COMP). Una vez por día el Tablero de un modulador lista comprobantes con shallow=true y borra los de fecha (prefijo del id) anterior a hoy-14, de a 50. Regla comprobantes/$id: escritura única de usuarios o borrado por modulador.
 
 - v1.26.0 — App: sin pago registrado no deja marcar Entregado ni Entrega parcial (si hay monto a cobrar); abre Registrar pago y al guardar sigue con la entrega. Nuevo método "Cuenta corriente / pago pendiente" (cc, solo comentario). Rutas publicadas llevan cargas (idplanilla de Chess) y Control de pagos las muestra y busca por número de carga.
+
+- v1.27.0 — Registrar pago: campo opcional "Dinero a favor del cliente" en el menú de métodos (aFavor en el registro, se ve en ficha y Control de pagos). Hasta 4 comprobantes por pago (comprobantes[] + comprobante = el primero, compatibilidad); tablero muestra "Ver comprobante N".

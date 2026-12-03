@@ -331,3 +331,13 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 .pago-prev img{max-width:100%;max-height:260px;border-radius:8px}
 .pago-prev .pdf{font-weight:700;color:#111}
 .pago-aviso{background:#FEF3C7;color:#78350F;border-radius:10px;padding:10px 12px;font-weight:600;margin:0 0 8px}
+.pago-favor{margin-top:4px}
+.pago-favor small{display:block;font-weight:400;color:#5b6470;font-size:13px;margin-top:2px}
+.pago-favor-info{background:#EEF2FF;color:#3730A3;border-radius:10px;padding:8px 12px;margin:0 0 8px}
+.pago-minis{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;width:100%}
+.pago-mini{position:relative;border:1px solid #d6dbe1;border-radius:8px;background:#fff;min-height:90px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.pago-mini img{width:100%;height:120px;object-fit:cover;border-radius:0}
+.pago-mini .pdf{padding:10px;font-size:13px;word-break:break-all}
+.pago-quitar{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(17,24,39,.75);color:#fff;font-size:14px;line-height:28px;padding:0}
+.pago-adj .btn.apagado{opacity:.45;pointer-events:none}
+legend small{font-weight:400;color:#5b6470}
