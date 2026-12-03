@@ -7,7 +7,7 @@
 // Al redibujar una sección con datos nuevos, conserva lo que la persona está haciendo:
 // lo escrito en cuadros de texto, el foco y el cursor, los desplegables abiertos y el scroll de las listas.
 window.LTUI = (function () {
-  var ATR = ['data-keep', 'data-r', 'data-m', 'data-rn', 'id', 'name'];
+  var ATR = ['data-keep', 'data-r', 'data-m', 'data-rn', 'data-nrm', 'data-nrc', 'id', 'name'];
   function clave(x) {
     for (var i = 0; i < ATR.length; i++) { var v = x.getAttribute(ATR[i]); if (v) return ATR[i] + '=' + v + (x.type === 'radio' || x.type === 'checkbox' ? '|' + x.value : ''); }
     return null;
@@ -111,10 +111,10 @@ window.LTUI = (function () {
     oyentes = [
       fb.escuchar('dias/' + DIA, function (v) {
         v = v || {};
-        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), ca = cambio('avAuto', v.avisosAuto), ck = cambio('check', v.checklist) | cambio('checkC', v.checklistCierre), cg = cambio('gps', v.gps);
+        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), ca = cambio('avAuto', v.avisosAuto), ck = cambio('check', v.checklist) | cambio('checkC', v.checklistCierre), cg = cambio('gps', v.gps), cnr = cambio('nr', v.noruteados);
         st.diaOk = true;
         var cr = cambio('rutas', v.rutas); if (cr) st.rutas = v.rutas || {};
-        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.avAuto = v.avisosAuto || {}; st.check = v.checklist || {}; st.checkC = v.checklistCierre || {}; st.gps = v.gps || {};
+        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.avAuto = v.avisosAuto || {}; st.check = v.checklist || {}; st.checkC = v.checklistCierre || {}; st.gps = v.gps || {}; st.nr = v.noruteados || {};
         if (cn) { pintarBadge(); pintarNC(); }
         if (cv) { pintarBadge(); pintarRechazos(); }
         if (cc) { pintarBadge(); pintarComodatos(); }
@@ -122,6 +122,8 @@ window.LTUI = (function () {
         if (ca) pintarCamiones();
         if (cs || ca) setTimeout(revisarAvisosAuto, 500);
         if (cg) { if (api.alGps) api.alGps(); pintarCamiones(); }
+        if (cnr) { pintarNR(); if (api.alCambiar) api.alCambiar(); }
+        setTimeout(capturarNR, 0);
         if (cv || cs || co || cn || cr || ca || ck) avisarCambio();
         if (ck) { pintarCamiones(); pintarBadge(); }
       }, err),
@@ -1331,6 +1333,161 @@ window.LTUI = (function () {
     a.download = 'reporte-modulacion_' + rm.desde + '_' + rm.hasta + (rm.chofer ? '_' + rm.chofer.replace(/[^\w]+/g, '-') : '') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
   }
 
+  // ---------- pedidos no ruteados (foto del día de Chess, motivo, aviso por WhatsApp) ----------
+  // dias/D/noruteados/captura: foto de "Ruteo y generación" (se toma una sola vez por día, con la primera
+  // actualización del Tablero). dias/D/noruteados/gestion/{pedido}: motivo, comentario, ignorado y aviso.
+  var MOTIVOS_NR = ['Límite de crédito excedido', 'Bonificaciones no autorizadas', 'Frecuencia incorrecta', 'Cargado fuera de horario', 'Exceso de capacidad logística'];
+  var LUGAR_NR = { pendiente: 'Pendiente de distribuir', errores: 'Errores de facturación', vuelta: '2da vuelta' };
+  var nr = { el: null, dia: '', otro: null, leyendo: false, capturando: false, error: '', intento: '' };
+  function claveNR(p) { return String(p || '').replace(/[^\w-]/g, '_'); }
+  function datosNR(dia) { return dia === DIA ? st.nr || {} : nr.otro || {}; }
+  function filasNR(d) {
+    var c = d.captura, g = d.gestion || {};
+    if (!c || !c.pedidos) return [];
+    return Object.keys(c.pedidos).map(function (k) { return Object.assign({ k: k, g: g[k] || {} }, c.pedidos[k]); })
+      .sort(function (a, b) { return (a.lugar === b.lugar ? 0 : a.lugar === 'pendiente' ? -1 : b.lugar === 'pendiente' ? 1 : a.lugar < b.lugar ? -1 : 1) || (a.nombre < b.nombre ? -1 : 1); });
+  }
+  function hoyNR() { return window.LTFirebase ? LTFirebase.dia() : ''; }
+  // Pedidos de hoy que no se ignoraron y todavía no tienen aviso al cliente.
+  function sinAvisoNR() {
+    if (DIA !== hoyNR()) return 0;
+    return filasNR(st.nr || {}).filter(function (x) { return x.g.estado !== 'ignorado' && !x.g.aviso; }).length;
+  }
+  // Primera actualización del día: toma la foto de Chess si todavía no hay una.
+  function capturarNR(forzarIntento) {
+    var hoy = hoyNR();
+    if (!fb || !fb.sesion() || !esModulador() || !st.diaOk || DIA !== hoy || nr.capturando || !api.pedirExt) return;
+    if (st.nr && st.nr.captura) return;
+    if (nr.intento === hoy && !forzarIntento) return; // ya se intentó en esta sesión: se reintenta con "Actualizar todo"
+    nr.intento = hoy; nr.capturando = true; nr.error = ''; pintarNR();
+    api.pedirExt('noRuteados', { fecha: hoy }).then(function (r) {
+      if (!r || r.fecha !== hoy) throw new Error('Chess devolvió otro día.');
+      var ped = {};
+      (r.pedidos || []).forEach(function (p) { ped[claveNR(p.pedido)] = p; });
+      return fb.put('dias/' + hoy + '/noruteados/captura', { t: fb.AHORA, tLocal: Date.now(), por: quienNR(), n: (r.pedidos || []).length, pedidos: ped })
+        .then(null, function (e) {
+          if (!/denied|permission/i.test(e.message)) throw e;
+          // Puede que otro modulador la haya tomado antes; si no hay foto, faltan las reglas nuevas.
+          return fb.get('dias/' + hoy + '/noruteados/captura/t').then(function (t) {
+            if (!t) throw new Error('Firebase no dejó guardar los pedidos no ruteados: hay que publicar las reglas nuevas (pestaña Guía instalación extensión).');
+          });
+        });
+    }).catch(function (e) {
+      var m = String(e.message || e);
+      nr.error = m === 'NOEXT' ? 'Hace falta la extensión del Tablero en este Chrome para leer Chess.' : m;
+    }).then(function () { nr.capturando = false; pintarNR(); });
+  }
+  function quienNR() { return (st.perfil && st.perfil.nombre) || (fb.sesion() && fb.sesion().usuario) || ''; }
+  function textoNR(motivo) {
+    return 'Buenos días, me comunico de Logística Total S.R.L., su pedido de hoy no fue asignado a reparto por ' + String(motivo || '').charAt(0).toLowerCase() + String(motivo || '').slice(1) +
+      '. Por favor comuníquese con su promotor de ventas para mas información.\nMuchas gracias!';
+  }
+  function pintarBadgeNR() {
+    var t = document.getElementById('tab-noruteados'); if (!t) return;
+    var n = sinAvisoNR();
+    t.innerHTML = 'Pedidos no ruteados' + (n ? ' <i class="ch-badge nr" title="' + n + ' pedidos no ruteados sin aviso al cliente">' + n + '</i>' : '');
+  }
+  function leerOtroNR() {
+    if (nr.dia === DIA) { nr.otro = null; pintarNR(); return; }
+    nr.leyendo = true; pintarNR();
+    var d = nr.dia;
+    fb.get('dias/' + d + '/noruteados').then(function (v) { if (nr.dia === d) nr.otro = v || {}; }, function (e) { nr.error = e.message; })
+      .then(function () { nr.leyendo = false; pintarNR(); });
+  }
+  function pintarNR() {
+    pintarBadgeNR();
+    var el = nr.el;
+    if (!el || el.hidden) return;
+    if (!fb) { el.innerHTML = '<div class="ch-card"><p>Falta conectar la app con Firebase.</p></div>'; return; }
+    if (!fb.sesion() || !st.perfil) { el.innerHTML = '<div class="ch-card"><h2>Pedidos no ruteados</h2><p>Para ver los pedidos no ruteados, entrá primero con tu usuario en la pestaña <a href="#choferes">App choferes</a>.</p></div>'; return; }
+    var dia = nr.dia || DIA, esHoyNR = dia === hoyNR(), d = datosNR(dia), filas = filasNR(d), c = d.captura;
+    var vis = filas.filter(function (x) { return x.g.estado !== 'ignorado'; }), ign = filas.filter(function (x) { return x.g.estado === 'ignorado'; });
+    var reg = vis.filter(function (x) { return x.g.estado === 'guardado'; }), avis = vis.filter(function (x) { return x.g.aviso; });
+    var porMot = {}; reg.forEach(function (x) { porMot[x.g.motivo] = (porMot[x.g.motivo] || 0) + 1; });
+    var h = '<div class="nr-cab"><div><h2 class="ch-tit">Pedidos no ruteados</h2><p class="ch-sub">Pedidos del día que en Chess quedaron pendientes de distribuir, en "Errores de facturación" o en "2da vuelta". La foto se toma una vez por día, con la primera actualización del Tablero.</p></div>' +
+      '<div class="nr-dia"><button type="button" class="ch-mini" data-nrd="-1" aria-label="Día anterior">‹</button><input type="date" id="nr-dia" value="' + esc(dia) + '"><button type="button" class="ch-mini" data-nrd="1" aria-label="Día siguiente">›</button>' +
+      (dia !== hoyNR() ? '<button type="button" class="ch-mini" data-nrhoy>Hoy</button>' : '') + '</div></div>';
+    if (nr.error) h += '<div class="err">' + esc(nr.error) + (esHoyNR && !c ? ' <button type="button" class="ch-mini" id="nr-reintentar">Reintentar</button>' : '') + '</div>';
+    if (nr.leyendo) h += '<p class="ch-vacio">Leyendo…</p>';
+    else if (!c) {
+      h += '<div class="ch-card"><p class="ch-vacio">' + (esHoyNR ? (nr.capturando ? 'Leyendo los pedidos no ruteados de Chess…' : dia === DIA && !st.diaOk ? 'Conectando…' : 'Todavía no se tomó la foto de hoy.') : 'No hay registro de pedidos no ruteados para este día.') + '</p>' +
+        (esHoyNR && !nr.capturando && dia === DIA ? '<button type="button" class="ch-btn" id="nr-capturar">Leer ahora de Chess</button>' : '') + '</div>';
+    } else {
+      h += '<div class="kpis nr-kpis">' +
+        '<div class="kpi sd"><span class="kpi-tit">Pedidos no ruteados</span><b class="kpi-val">' + vis.length + '</b><span class="kpi-det">' + nClientesNR(vis) + ' clientes · ' + nf1(vis.reduce(function (a, x) { return a + (+x.bultos || 0); }, 0)) + ' bultos · ' + plata(vis.reduce(function (a, x) { return a + (+x.importe || 0); }, 0)) + '</span></div>' +
+        '<div class="kpi ' + (reg.length === vis.length ? 'ok' : 'mal') + '"><span class="kpi-tit">Con motivo registrado</span><b class="kpi-val">' + reg.length + ' de ' + vis.length + '</b><span class="kpi-det">' + (Object.keys(porMot).map(function (m) { return esc(m) + ': ' + porMot[m]; }).join(' · ') || 'Sin motivos cargados') + '</span></div>' +
+        '<div class="kpi ' + (avis.length === vis.length ? 'ok' : 'mal') + '"><span class="kpi-tit">Clientes avisados</span><b class="kpi-val">' + avis.length + ' de ' + vis.length + '</b><span class="kpi-det">Aviso por WhatsApp del modulador</span></div></div>' +
+        '<p class="ch-sub nr-foto">Foto de Chess del ' + esc(fechaLarga(dia)) + ' a las ' + hhmm(c.t || c.tLocal) + (c.por ? ' (' + esc(c.por) + ')' : '') + '.</p>';
+      if (!vis.length) h += '<div class="ch-card"><p class="ch-vacio">' + (filas.length ? 'Todos los pedidos de este día se ignoraron.' : 'No quedaron pedidos sin rutear este día.') + '</p></div>';
+      else {
+        h += '<div class="ch-card nr-card"><div class="ch-scroll"><table class="ch-tabla nr-tabla"><thead><tr><th>En Chess</th><th>Cliente</th><th>Pedido</th><th class="n">Bultos</th><th class="n">Importe</th><th>Motivo <b>*</b></th><th>Comentario</th><th></th><th>Aviso al cliente</th></tr></thead><tbody>' +
+          vis.map(function (x) {
+            var g = x.g, tel = api.telDe ? api.telDe(x.cod) : '';
+            return '<tr data-nr="' + esc(x.k) + '" class="' + (g.estado === 'guardado' ? 'nr-ok' : '') + '"><td><span class="nr-lugar ' + esc(x.lugar) + '">' + esc(LUGAR_NR[x.lugar] || x.transporte) + '</span></td>' +
+              '<td><b>' + esc(x.cod) + '</b> ' + esc(x.nombre) + (x.fantasia && x.fantasia !== x.nombre ? '<br><span class="ch-sub">' + esc(x.fantasia) + '</span>' : '') + '<br><span class="ch-sub">' + esc([x.localidad, x.ruta].filter(Boolean).join(' · ')) + '</span></td>' +
+              '<td>' + esc(x.pedido) + '</td><td class="n">' + nf1(x.bultos) + '</td><td class="n">' + plata(x.importe) + '</td>' +
+              '<td><select data-nrm="' + esc(x.k) + '"><option value="">Elegí un motivo</option>' + MOTIVOS_NR.map(function (m) { return '<option' + (g.motivo === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></td>' +
+              '<td><input data-nrc="' + esc(x.k) + '" value="' + esc(g.comentario || '') + '" placeholder="Opcional"></td>' +
+              '<td class="nr-acc"><button type="button" class="ch-btn ok" data-nrg="' + esc(x.k) + '">Guardar</button><button type="button" class="ch-btn malo" data-nri="' + esc(x.k) + '">Ignorar</button>' +
+              (g.estado === 'guardado' ? '<span class="ch-sub">Registrado por ' + esc(g.por || '') + ' ' + hhmm(g.t) + '</span>' : '') + '</td>' +
+              '<td class="nr-wa">' + (g.aviso ? '<span class="nr-avisado">✓ Avisado ' + hhmm(g.aviso.t) + (g.aviso.por ? ' · ' + esc(g.aviso.por) : '') + '</span>' : '') +
+              (!esHoyNR ? '' : tel ? '<button type="button" class="ch-btn wa" data-nrw="' + esc(x.k) + '">' + (g.aviso ? 'Avisar de nuevo' : 'Avisar por WhatsApp') + '</button>' : '<span class="ch-sub">Sin celular en la base</span>') + '</td></tr>';
+          }).join('') + '</tbody></table></div></div>';
+      }
+      if (ign.length) h += '<details class="ch-hechos nr-ign"><summary>Ignorados (' + ign.length + ')</summary><ul class="ch-lista">' + ign.map(function (x) {
+        return '<li><b>' + esc(x.cod) + '</b> ' + esc(x.nombre) + ' · ' + esc(x.pedido) + ' <span class="ch-sub">ignorado por ' + esc(x.g.por || '') + ' ' + hhmm(x.g.t) + '</span> <button type="button" class="ch-mini" data-nrr="' + esc(x.k) + '">Volver al listado</button></li>';
+      }).join('') + '</ul></details>';
+    }
+    var ui = window.LTUI ? LTUI.leer(el) : null;
+    el.innerHTML = h;
+    if (ui) LTUI.poner(el, ui);
+    atarNR(el, dia, d);
+  }
+  function nClientesNR(l) { var u = {}; l.forEach(function (x) { u[x.cod] = 1; }); return Object.keys(u).length; }
+  function nf1(n) { return (+n || 0).toLocaleString('es-AR', { maximumFractionDigits: 1 }); }
+  function fechaLarga(d) { var p = d.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+  function atarNR(el, dia, d) {
+    var irDia = function (x) { nr.dia = x; nr.error = ''; leerOtroNR(); };
+    var inp = document.getElementById('nr-dia'); if (inp) inp.onchange = function () { if (/^\d{4}-\d{2}-\d{2}$/.test(inp.value)) irDia(inp.value); };
+    Array.prototype.forEach.call(el.querySelectorAll('[data-nrd]'), function (b) { b.onclick = function () { irDia(diaMas(dia, +b.getAttribute('data-nrd'))); }; });
+    var bh = el.querySelector('[data-nrhoy]'); if (bh) bh.onclick = function () { irDia(hoyNR()); };
+    var bc = document.getElementById('nr-capturar') || document.getElementById('nr-reintentar'); if (bc) bc.onclick = function () { capturarNR(true); };
+    var base = 'dias/' + dia + '/noruteados/gestion/';
+    var refrescar = function () { if (dia !== DIA) leerOtroNR(); };
+    var leerFila = function (k) { var s = el.querySelector('[data-nrm="' + k + '"]'), c = el.querySelector('[data-nrc="' + k + '"]'); return { motivo: s ? s.value : '', comentario: c ? c.value.trim() : '' }; };
+    var guardar = function (k, extra) {
+      var f = leerFila(k), g = (d.gestion || {})[k] || {};
+      if (!f.motivo) { var s = el.querySelector('[data-nrm="' + k + '"]'); if (s) { s.classList.add('falta'); s.focus(); } alert('Elegí el motivo antes de guardar.'); return null; }
+      return fb.patch(base + k, Object.assign({ estado: 'guardado', motivo: f.motivo, comentario: f.comentario || null, por: quienNR(), t: fb.AHORA, tLocal: Date.now(), uid: fb.sesion().uid, aviso: g.aviso || null }, extra || {}));
+    };
+    Array.prototype.forEach.call(el.querySelectorAll('[data-nrm]'), function (s) { s.onchange = function () { s.classList.remove('falta'); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-nrg]'), function (b) {
+      b.onclick = function () { var p = guardar(b.getAttribute('data-nrg')); if (!p) return; b.disabled = true; p.then(refrescar, function (e) { alert('No se pudo guardar: ' + e.message); b.disabled = false; }); };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-nri]'), function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute('data-nri'), f = leerFila(k); b.disabled = true;
+        fb.patch(base + k, { estado: 'ignorado', motivo: f.motivo || null, comentario: f.comentario || null, por: quienNR(), t: fb.AHORA, tLocal: Date.now(), uid: fb.sesion().uid })
+          .then(refrescar, function (e) { alert('No se pudo ignorar: ' + e.message); b.disabled = false; });
+      };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-nrr]'), function (b) {
+      b.onclick = function () { b.disabled = true; fb.patch(base + b.getAttribute('data-nrr'), { estado: 'pendiente', t: fb.AHORA, por: quienNR() }).then(refrescar, function (e) { alert('No se pudo: ' + e.message); b.disabled = false; }); };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-nrw]'), function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute('data-nrw'), x = filasNR(d).filter(function (y) { return y.k === k; })[0], f = leerFila(k);
+        if (!x) return;
+        if (!f.motivo) { alert('Elegí el motivo: va en el mensaje al cliente.'); var s = el.querySelector('[data-nrm="' + k + '"]'); if (s) { s.classList.add('falta'); s.focus(); } return; }
+        var tel = api.telDe ? api.telDe(x.cod) : '';
+        if (!tel) return;
+        window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(textoNR(f.motivo)), '_blank');
+        // Al avisar queda registrado con el motivo del mensaje.
+        var p = guardar(k, { aviso: { t: fb.AHORA, tLocal: Date.now(), por: quienNR(), tel: tel, motivo: f.motivo } });
+        if (p) p.then(refrescar, function (e) { alert('Se abrió WhatsApp, pero no se pudo registrar el aviso: ' + e.message); });
+      };
+    });
+  }
   var api = {
     configurado: !!fb,
     activo: function () { return !!(fb && fb.sesion() && st.perfil && cfg.fuente === 'app'); },
@@ -1346,11 +1503,17 @@ window.LTUI = (function () {
       if (!window.LTFirebase || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
       sigueHoy = d === LTFirebase.dia();
       if (d === DIA) return;
-      DIA = d; st.rutas = null; st.visitas = {}; st.sesiones = {}; st.gps = {}; st.desc = {}; st.optimo = {}; st.nc = {};
+      DIA = d; st.rutas = null; st.visitas = {}; st.sesiones = {}; st.gps = {}; st.desc = {}; st.optimo = {}; st.nc = {}; st.nr = {};
       if (fb && fb.sesion() && st.perfil) escuchar(); else pintar();
       if (api.alCambiar) api.alCambiar();
     },
     dia: function () { return DIA; },
+    // Pestaña "Pedidos no ruteados".
+    abrirNoRuteados: function (el) { nr.el = el; if (!nr.dia) nr.dia = DIA; if (nr.dia !== DIA && !nr.otro) leerOtroNR(); else pintarNR(); },
+    noRuteadosSinAviso: function () { return sinAvisoNR(); },
+    capturarNoRuteados: function () { capturarNR(true); },
+    pedirExt: null,
+    telDe: null,
     pendientes: function () { return pendientes().length; },
     // Pestaña "Reporte de modulación".
     abrirModulacion: function (el) {

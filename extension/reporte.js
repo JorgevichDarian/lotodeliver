@@ -110,6 +110,12 @@
     // Nombre del cliente según la base de clientes (para el reporte de modulación).
     // Aviso automático (Web Push): lo manda la extensión; la hora estimada sale de la proyección del Tablero.
     LTChoferes.enviarPush = function (armado) { return pedir('push', armado); };
+    LTChoferes.pedirExt = pedir;
+    // Celular del cliente para WhatsApp (base de clientes): el móvil si hay, si no el primero.
+    LTChoferes.telDe = function (cod) {
+      var v = vt && vt.mapa && vt.mapa[cod], t = v && v.tel && (v.tel.filter(function (x) { return x.movil; })[0] || v.tel[0]);
+      return t ? String(t.n).replace(/\D/g, '') : '';
+    };
     LTChoferes.etaDe = function (pat, cod) {
       var c = listaClientes(pat).filter(function (x) { return x.codigo === cod; })[0];
       if (!c) return null;
@@ -190,6 +196,8 @@
     // La hoja de prioridades cambia poco: se vuelve a leer si tiene más de 1 hora.
     if (!pr || Date.now() - pr.at > 36e5) actualizarPrioridades();
     if (!vt || !vt.conTel || Date.now() - vt.at > 36e5) actualizarVentanas();
+    // Pedidos no ruteados: la foto del día se toma con la primera actualización (si ya está, no hace nada).
+    if (window.LTChoferes && LTChoferes.capturarNoRuteados) LTChoferes.capturarNoRuteados();
     return Promise.all([actualizar('nextbyn'), actualizar('chess')]);
   }
 
@@ -1129,6 +1137,8 @@
     } else {
       if (extVersion && extVersion !== VERSION_PAG) av += '<div class="err">La extensión instalada en este Chrome es la <b>v' + esc(extVersion) + '</b> y el tablero es la <b>v' + VERSION_PAG + '</b>. Reemplazala con el archivo nuevo y tocá recargar en chrome://extensions; si no, algunos datos (como los teléfonos de los clientes) no llegan a la app. <a href="https://jorgevichdarian.github.io/lotodeliver/lotodeliver-extension.zip" download>Descargar</a>.</div>';
       if (window.LTChoferes && LTChoferes.pendientesNC && LTChoferes.pendientesNC()) av += '<div class="aviso-nc">' + LTChoferes.pendientesNC() + (LTChoferes.pendientesNC() === 1 ? ' visita no concretada espera' : ' visitas no concretadas esperan') + ' tu respuesta para salvar la entrega. <a href="#choferes">Responder</a></div>';
+      var nrSin = window.LTChoferes && LTChoferes.noRuteadosSinAviso ? LTChoferes.noRuteadosSinAviso() : 0;
+      if (nrSin) av += '<div class="aviso-desc">' + nrSin + (nrSin === 1 ? ' pedido no ruteado sin aviso' : ' pedidos no ruteados sin aviso') + ' al cliente. <a href="#noruteados">Avisar</a></div>';
       if (window.LTChoferes && LTChoferes.pendientes()) av += '<div class="aviso-desc">' + LTChoferes.pendientes() + (LTChoferes.pendientes() === 1 ? ' pedido de descuento espera' : ' pedidos de descuento esperan') + ' respuesta. <a href="#choferes">Responder</a></div>';
       if (errNb) av += '<div class="err">Nextbyn: ' + esc(errNb) + (nb ? ' Se muestran los datos de las ' + hhmm(nb.at) + '.' : '') + '</div>';
       if (errCh) av += '<div class="err">Chess: ' + esc(errCh) + (ch ? ' Se muestran los datos de las ' + hhmm(ch.at) + '.' : '') + '</div>';
@@ -1754,7 +1764,7 @@
   $('cs-lista').addEventListener('click', function (e) { var b = e.target.closest('[data-cs]'); if (b) { $('cs-lista').innerHTML = ''; csMostrar(b.getAttribute('data-cs')); } });
 
   function mostrarVista() {
-    var v = location.hash === '#modulacion' ? 'modulacion' : location.hash === '#consultas' ? 'consultas' : location.hash === '#guia' ? 'guia' : location.hash === '#historico' ? 'historico' : location.hash === '#mapa' ? 'mapa' : location.hash === '#choferes' ? 'choferes' : 'tablero';
+    var v = location.hash === '#noruteados' ? 'noruteados' : location.hash === '#modulacion' ? 'modulacion' : location.hash === '#consultas' ? 'consultas' : location.hash === '#guia' ? 'guia' : location.hash === '#historico' ? 'historico' : location.hash === '#mapa' ? 'mapa' : location.hash === '#choferes' ? 'choferes' : 'tablero';
     $('main').hidden = v !== 'tablero';
     $('guia').hidden = v !== 'guia';
     $('historico').hidden = v !== 'historico';
@@ -1762,11 +1772,12 @@
     $('choferes').hidden = v !== 'choferes';
     $('consultas').hidden = v !== 'consultas';
     $('modulacion').hidden = v !== 'modulacion';
+    $('noruteados').hidden = v !== 'noruteados';
     document.body.classList.toggle('ver-guia', v !== 'tablero');
     document.body.classList.toggle('ver-mapa', v === 'mapa');
     document.body.classList.toggle('ver-consultas', v === 'consultas');
     if (v === 'consultas') { csBuscar(); setTimeout(function () { $('cs-q').focus(); }, 50); }
-    ['tablero', 'mapa', 'choferes', 'historico', 'consultas', 'modulacion', 'guia'].forEach(function (k) {
+    ['tablero', 'mapa', 'choferes', 'historico', 'consultas', 'modulacion', 'noruteados', 'guia'].forEach(function (k) {
       $('tab-' + k).classList.toggle('act', v === k);
       $('tab-' + k).setAttribute('aria-selected', String(v === k));
     });
@@ -1774,6 +1785,7 @@
     if (window.LTMapa) window.LTMapa.visible(v === 'mapa');
     if (v === 'choferes' && window.LTChoferes) LTChoferes.abrir($('choferes'));
     if (v === 'modulacion' && window.LTChoferes && LTChoferes.abrirModulacion) LTChoferes.abrirModulacion($('modulacion'));
+    if (v === 'noruteados' && window.LTChoferes && LTChoferes.abrirNoRuteados) LTChoferes.abrirNoRuteados($('noruteados'));
   }
   window.addEventListener('hashchange', function () { mostrarVista(); window.scrollTo(0, 0); });
   mostrarVista();

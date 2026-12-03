@@ -787,3 +787,29 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .ch-cams-tabla{font-size:13.5px}
 .ch-cams-tabla .chip-check{display:block;width:max-content}
 .ch-cams-tabla .chip-par{white-space:normal}
+/* Pedidos no ruteados */
+.nr-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.nr-cab .ch-sub{max-width:760px}
+.nr-dia{display:flex;gap:6px;align-items:center}
+.nr-dia input{font:inherit;padding:6px 8px;border:1px solid var(--borde,#d9dce1);border-radius:6px}
+.nr-kpis{margin-bottom:6px}
+.nr-foto{margin:0 0 12px}
+.nr-card{padding:8px 12px}
+.nr-tabla td{vertical-align:middle}
+.nr-tabla td.n,.nr-tabla th.n{text-align:right;white-space:nowrap}
+.nr-tabla select,.nr-tabla input{font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cfd3da;border-radius:6px;background:#fff;min-width:170px}
+.nr-tabla select.falta{border-color:var(--rojo);box-shadow:0 0 0 2px rgba(220,38,38,.18)}
+.nr-tabla tr.nr-ok td{background:#F1FAF4}
+.nr-acc{white-space:nowrap}
+.nr-acc .ch-btn{margin:0 4px 0 0;padding:6px 10px}
+.nr-acc .ch-sub{display:block;margin-top:4px}
+.nr-wa{white-space:nowrap}
+.ch-btn.wa{background:#25A35A}
+.nr-avisado{display:block;color:#167A3E;font-weight:600;font-size:12.5px;margin-bottom:4px}
+.nr-lugar{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:#EEF0F3;white-space:nowrap}
+.nr-lugar.pendiente{background:#FFF3D0;color:#8A5A00}
+.nr-lugar.errores{background:#FDE7E7;color:#A12222}
+.nr-lugar.vuelta{background:#E6EEFB;color:#244E9C}
+.ch-badge.nr{background:var(--ambar,#F59E0B)}
+.nr-ign li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.nr-tabla td:nth-child(3){white-space:nowrap}

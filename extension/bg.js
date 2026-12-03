@@ -1,6 +1,6 @@
 // Service worker de la extensión: recibe los pedidos del reporte ("nextbyn" o "chess"),
 // lee la página correspondiente con la sesión del usuario y devuelve los datos.
-/* global importScripts, leerNextbyn, leerChess, descargarClientesChess, prepararBaseClientes, chrome */
+/* global importScripts, leerNextbyn, leerChess, descargarClientesChess, prepararBaseClientes, leerNoRuteados, chrome */
 importScripts('lectores.js', 'base-clientes.js');
 
 const VERSION = chrome.runtime.getManifest().version;
@@ -24,6 +24,13 @@ const FUENTES = {
     abiertas: 'https://logisticatotal.chesserp.com/*',
     url: 'https://logisticatotal.chesserp.com/AR1176/#/ventas/gestion/clientes',
     lector: descargarClientesChess,
+    nombre: 'Chess',
+  },
+  // Pedidos no ruteados del día (Distribución → Ruteo y generación).
+  chessNoRuteados: {
+    abiertas: 'https://logisticatotal.chesserp.com/*',
+    url: 'https://logisticatotal.chesserp.com/AR1176/#/distribucion/reportes/repartos',
+    lector: leerNoRuteados,
     nombre: 'Chess',
   },
 };
@@ -212,7 +219,15 @@ function atender(msg) {
     if (!enCurso.baseClientes) enCurso.baseClientes = actualizarBaseClientes(msg).finally(() => { delete enCurso.baseClientes; });
     return enCurso.baseClientes;
   }
-  if (!FUENTES[clave] || clave === 'chessClientes') return Promise.resolve({ ok: false, error: 'Pedido desconocido.' });
+  if (clave === 'noRuteados') {
+    const f = /^\d{4}-\d{2}-\d{2}$/.test(msg.fecha || '') ? msg.fecha : '';
+    if (!enCurso.noRuteados) {
+      enCurso.noRuteados = leer('chessNoRuteados', { fecha: f }).then((data) => ({ ok: true, data: data }), (e) => ({ ok: false, error: String((e && e.message) || e) }))
+        .finally(() => { delete enCurso.noRuteados; });
+    }
+    return enCurso.noRuteados;
+  }
+  if (!FUENTES[clave] || clave === 'chessClientes' || clave === 'chessNoRuteados') return Promise.resolve({ ok: false, error: 'Pedido desconocido.' });
   // Chess puede pedirse para otro día de entrega (msg.fecha = 'aaaa-mm-dd').
   const fecha = clave === 'chess' && /^\d{4}-\d{2}-\d{2}$/.test(msg.fecha || '') ? msg.fecha : '';
   const k = clave + (fecha ? '|' + fecha : '');

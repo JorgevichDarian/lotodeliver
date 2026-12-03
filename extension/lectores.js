@@ -512,3 +512,35 @@ async function descargarClientesChess() {
     return { error: 'No se pudo leer la base de clientes de Chess: ' + String((e && e.message) || e) };
   }
 }
+
+// Pedidos no ruteados del día (Distribución → Ruteo y generación). Se corre dentro de una pestaña de Chess.
+// Es la misma consulta que hace la pantalla al abrir el entorno de distribución (solo lectura).
+// Devuelve los pedidos con fecha de entrega del día que están "pendientes de distribuir" o en los
+// transportes "Errores de facturación" y "2da vuelta"; deja afuera remitos, facturas y notas de crédito.
+async function leerNoRuteados(opts) {
+  const base = (/^\/[^/]+/.exec(location.pathname) || ['/AR1176'])[0];
+  const d0 = new Date();
+  const hoy = opts && /^\d{4}-\d{2}-\d{2}$/.test(opts.fecha || '') ? opts.fecha
+    : d0.getFullYear() + '-' + ('0' + (d0.getMonth() + 1)).slice(-2) + '-' + ('0' + d0.getDate()).slice(-2);
+  try {
+    const r = await fetch(base + '/web/api/ruteo/actualizarDistribucion', {
+      method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pdtentrega: hoy, piiddepo: 1, piidentorno: 1, pinrorela: null, pltodos: true, plpickup: false, dsRepartos: { dsRepartos: { eRepartos: [] } } }),
+    });
+    if (r.status === 401 || r.status === 403) return { error: 'Chess pidió iniciar sesión. Entrá con tu usuario y volvé a intentar.' };
+    if (!r.ok) return { error: 'Chess no devolvió la distribución (' + r.status + ').' };
+    const j = await r.json();
+    const ptos = (j && j.dsRepartos && j.dsRepartos.ePtosEntrega) || [];
+    const lugar = (t) => /^0\s*-|PENDIENTE DE DISTRIBUIR/i.test(t) ? 'pendiente' : /ERRORES? DE FACTURACI/i.test(t) ? 'errores' : /2DA\.? VUELTA/i.test(t) ? 'vuelta' : '';
+    const pedidos = ptos.filter((x) => x.fecha === hoy && /^PED\b/i.test(x.detallecpbte || '') && lugar(x.dstransp || '')).map((x) => ({
+      cod: String(x.idcliente), nombre: (x.dscliente || '').trim(), fantasia: (x.fantacli || '').trim(),
+      pedido: String(x.cpbte || '').trim(), lugar: lugar(x.dstransp || ''), transporte: (x.dstransp || '').trim(),
+      bultos: +x.totcnt || 0, importe: +x.totval || 0, kg: +x.totpes || 0,
+      localidad: (x.dslocalidad || '').trim(), domicilio: (x.calle || '').trim(), ruta: (x.d_ruta || '').trim(),
+      ll: x.ycoord && x.xcoord ? [+x.ycoord, +x.xcoord] : null,
+    }));
+    return { fecha: hoy, pedidos: pedidos, total: ptos.length, at: Date.now() };
+  } catch (e) {
+    return { error: 'No se pudo leer Ruteo y generación de Chess: ' + String((e && e.message) || e) };
+  }
+}
