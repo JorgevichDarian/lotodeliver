@@ -331,7 +331,8 @@ window.LTUI = (function () {
           facturas: fl, importe: Math.round(+c.importe || 0), cajones: Math.round(+c.cajones || 0),
         };
       });
-      out[pat] = { pat: pat, chofer: String(dc.chofer || '').replace(/^\d+\s*-\s*/, ''), clientes: clientes, paradas: paradasRuta(clientes) };
+      out[pat] = { pat: pat, chofer: String(dc.chofer || '').replace(/^\d+\s*-\s*/, ''), clientes: clientes, paradas: paradasRuta(clientes),
+        cargas: (dc.planillas || []).filter(function (x) { return x != null && x !== ''; }).map(String) }; // números de carga (planillas) de Chess
     });
     return out;
   }
@@ -1354,7 +1355,7 @@ window.LTUI = (function () {
   }
 
   // ---------- control de pagos (lo que el chofer registró en la app: método, efectivo y comprobante) ----------
-  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto' };
+  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto', cc: 'Cuenta corriente / pago pendiente' };
   var cp = { el: null, abiertos: {}, filtro: '', dia: '', otro: null, leyendo: false, error: '' };
   // Datos del día elegido en la pestaña: el del Tablero llega en vivo; otro día se lee una vez.
   function datosCP() {
@@ -1424,7 +1425,7 @@ window.LTUI = (function () {
     var h = '<div class="nr-cab"><div><h2 class="ch-tit">Control de pagos</h2><p class="ch-sub">Pagos que registran los choferes en la app: método, efectivo entregado y comprobante de transferencia. Los comprobantes se guardan ' + DIAS_COMP + ' días.</p></div>' +
       '<div class="cp-filtros"><div class="nr-dia"><button type="button" class="ch-mini" data-cpd="-1" aria-label="Día anterior">‹</button><input type="date" id="cp-dia" value="' + esc(D.dia) + '" max="' + esc(LTFirebase.dia()) + '"><button type="button" class="ch-mini" data-cpd="1" aria-label="Día siguiente">›</button>' +
       (D.dia !== LTFirebase.dia() ? '<button type="button" class="ch-mini" data-cphoy>Hoy</button>' : '') + '</div>' +
-      '<input type="search" id="cp-buscar" class="cp-buscar" placeholder="Buscar camión, chofer o cliente" value="' + esc(cp.filtro) + '"></div></div>';
+      '<input type="search" id="cp-buscar" class="cp-buscar" placeholder="Buscar camión, carga, chofer o cliente" value="' + esc(cp.filtro) + '"></div></div>';
     if (cp.error) h += '<div class="err">' + esc(cp.error) + '</div>';
     if (cp.leyendo || !D.rutas) { el.innerHTML = h + '<p class="ch-vacio">' + (cp.leyendo ? 'Leyendo los pagos del ' + esc(D.dia.split('-').reverse().join('/')) + '…' : 'Cargando las rutas…') + '</p>'; atarDiaCP(el, D.dia); return; }
     h += '<div class="kpis nr-kpis">' +
@@ -1435,7 +1436,7 @@ window.LTUI = (function () {
     h += pats.map(function (pat) {
       var r = D.rutas[pat], o = res[pat], s = D.sesiones[pat] || {}, chofer = s.nombre || s.usuario || r.chofer || '';
       var cl = r.clientes || {}, cods = Object.keys(cl).filter(function (k) { return !/^BROMA-/.test(k); }).sort(function (a, b) { return (cl[a].n || 0) - (cl[b].n || 0); });
-      var coinciCam = !q || pat.toLowerCase().indexOf(q) >= 0 || chofer.toLowerCase().indexOf(q) >= 0;
+      var coinciCam = !q || pat.toLowerCase().indexOf(q) >= 0 || chofer.toLowerCase().indexOf(q) >= 0 || (r.cargas || []).join(' ').indexOf(q) >= 0;
       var coinciCli = q && !coinciCam ? cods.filter(function (cod) { return cod.indexOf(q) >= 0 || String(cl[cod].nombre || '').toLowerCase().indexOf(q) >= 0; }) : null;
       if (coinciCli && !coinciCli.length) return '';
       hay++;
@@ -1451,7 +1452,7 @@ window.LTUI = (function () {
         return '<tr class="' + (ent && !ps.length ? 'cp-falta' : '') + '"><td class="n">' + (c.n || '') + '</td><td><b>' + esc(cod) + '</b> ' + esc(c.nombre || '') + '<br><span class="ch-sub">' + esc(c.localidad || '') + '</span></td>' +
           '<td><span class="cp-est ' + esc(v ? v.estado : 'pend') + '">' + esc(est) + '</span></td><td class="n">' + plata(totalCli(D, c, cod)) + '</td><td>' + pagoTxt + '</td></tr>';
       }).join('');
-      return '<details class="ch-card cp-cam" data-cam="' + esc(pat) + '"' + (abierto ? ' open' : '') + '><summary>' + chapa(pat) + '<span class="cp-chofer">' + esc(chofer) + '</span>' +
+      return '<details class="ch-card cp-cam" data-cam="' + esc(pat) + '"' + (abierto ? ' open' : '') + '><summary>' + chapa(pat) + '<span class="cp-chofer">' + esc(chofer) + (r.cargas && r.cargas.length ? '<small>' + (r.cargas.length > 1 ? 'Cargas ' : 'Carga ') + esc(r.cargas.join(', ')) + '</small>' : '') + '</span>' +
         '<span class="cp-res"><b>' + (o.entregados - o.sinPago) + '/' + o.entregados + '</b> entregados con pago · efectivo <b>' + plata(o.efectivo) + '</b> · ' + o.comp + (o.comp === 1 ? ' comprobante' : ' comprobantes') + (o.sinPago ? ' · <span class="cp-alerta">' + o.sinPago + ' sin registrar</span>' : '') + '</span></summary>' +
         '<div class="ch-scroll"><table class="ch-tabla cp-tabla"><thead><tr><th class="n">#</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago registrado</th></tr></thead><tbody>' + filas + '</tbody></table></div></details>';
     }).join('');

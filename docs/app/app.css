@@ -330,3 +330,4 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 .pago-prev{margin-top:8px;padding:10px;border:1px dashed #c3c9d1;border-radius:10px;color:#5b6470;font-size:14px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .pago-prev img{max-width:100%;max-height:260px;border-radius:8px}
 .pago-prev .pdf{font-weight:700;color:#111}
+.pago-aviso{background:#FEF3C7;color:#78350F;border-radius:10px;padding:10px 12px;font-weight:600;margin:0 0 8px}

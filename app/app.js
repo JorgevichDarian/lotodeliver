@@ -777,6 +777,7 @@
       b.onclick = function () {
         var e = b.getAttribute('data-est');
         if (e === 'modulado') return fichaModulacion(cod);
+        if ((e === 'entregado' || e === 'parcial') && faltaPago(cod)) return formPago(cod, null, e);
         if (e === 'parcial') return fichaParcial(cod);
         cargarVisita(cod, { estado: e });
       };
@@ -1195,7 +1196,7 @@
   }
   // ---------- registrar pago (efectivo, transferencia con comprobante o mixto) ----------
   // El comprobante (foto achicada o PDF) va a comprobantes/{id}; el registro a dias/D/pagos/{patente}.
-  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto' }, MAX_COMP = 4 * 1024 * 1024;
+  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto', cc: 'Cuenta corriente / pago pendiente' }, MAX_COMP = 4 * 1024 * 1024;
   function clavePago() { return 'ldAppPago_' + DIA + '_' + st.pat; }
   function pagosDe(cod) { return leer(clavePago(), []).filter(function (x) { return x.cliente === cod; }); }
   function textoPago(x) {
@@ -1230,30 +1231,36 @@
       img.src = url;
     });
   }
-  function formPago(cod, metodo) {
+  // Sin pago registrado no se puede marcar entregado ni entrega parcial (salvo que no haya nada para cobrar).
+  function faltaPago(cod) {
+    var c = Object.assign({ codigo: cod }, ruta().clientes[cod] || {});
+    return totalCobrar(c) > 0 && !pagosDe(cod).length;
+  }
+  function formPago(cod, metodo, antes) {
     var c = Object.assign({ codigo: cod }, ruta().clientes[cod] || {}), total = totalCobrar(c);
     var cab = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>Registrar pago</h2><p>' + esc(c.nombre || '') + ' · Total a cobrar <b>' + plata(total) + '</b></p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
     if (!metodo) {
-      abrirHoja(cab + '<p class="sub">¿Cómo pagó el cliente?</p><div class="pago-ops">' +
+      abrirHoja(cab + (antes ? '<p class="pago-aviso">Antes de marcar ' + (antes === 'parcial' ? 'la entrega parcial' : 'el pedido como entregado') + ', registrá cómo pagó el cliente.</p>' : '') + '<p class="sub">¿Cómo pagó el cliente?</p><div class="pago-ops">' +
         '<button type="button" class="btn pago-op" data-met="efectivo"><b>💵 Solo efectivo</b><small>Cargás cuánto entregó en efectivo</small></button>' +
         '<button type="button" class="btn pago-op" data-met="transferencia"><b>📲 Transferencia</b><small>Foto o archivo del comprobante</small></button>' +
-        '<button type="button" class="btn pago-op" data-met="mixto"><b>💵 + 📲 Mixto</b><small>Comprobante y monto en efectivo</small></button></div>' +
+        '<button type="button" class="btn pago-op" data-met="mixto"><b>💵 + 📲 Mixto</b><small>Comprobante y monto en efectivo</small></button>' +
+        '<button type="button" class="btn pago-op" data-met="cc"><b>📒 Cuenta corriente / pago pendiente</b><small>El cliente no paga ahora</small></button></div>' +
         '<button type="button" class="btn sec ancho" data-volver>Volver al cliente</button>');
-      Array.prototype.forEach.call($hoja.querySelectorAll('[data-met]'), function (b) { b.onclick = function () { formPago(cod, b.getAttribute('data-met')); }; });
+      Array.prototype.forEach.call($hoja.querySelectorAll('[data-met]'), function (b) { b.onclick = function () { formPago(cod, b.getAttribute('data-met'), antes); }; });
       $hoja.querySelector('[data-volver]').onclick = function () { fichaCliente(cod); };
       return;
     }
-    var conComp = metodo !== 'efectivo', conEf = metodo !== 'transferencia', comp = null;
+    var conComp = metodo === 'transferencia' || metodo === 'mixto', conEf = metodo === 'efectivo' || metodo === 'mixto', comp = null;
     abrirHoja(cab + '<form id="f-pago" class="form"><p class="pago-met">' + esc(MET_PAGO[metodo]) + ' <button type="button" class="btn-link" data-cambiar>Cambiar</button></p>' +
       (conComp ? '<fieldset class="campo"><legend>Comprobante de la transferencia <b>*</b></legend><div class="pago-adj">' +
         '<label class="btn azul">📷 Sacar foto<input type="file" accept="image/*" capture="environment" data-arch hidden></label>' +
         '<label class="btn sec">📎 Cargar archivo<input type="file" accept="image/*,application/pdf,.pdf" data-arch hidden></label></div>' +
         '<div id="pago-prev" class="pago-prev">Todavía no adjuntaste el comprobante.</div></fieldset>' : '') +
       (conEf ? '<label class="campo">Monto entregado en efectivo <b>*</b><input name="ef" inputmode="decimal" autocomplete="off" placeholder="$ 0"></label>' : '') +
-      '<label class="campo">Comentario<textarea name="nota" rows="2" placeholder="Opcional"></textarea></label>' +
-      '<button class="btn prim grande ancho" type="submit">Registrar pago</button></form>');
+      '<label class="campo">Comentario<textarea name="nota" rows="2" placeholder="' + (metodo === 'cc' ? 'Opcional. Ej.: paga el viernes, autorizó el vendedor' : 'Opcional') + '"></textarea></label>' +
+      '<button class="btn prim grande ancho" type="submit">' + (antes ? 'Registrar pago y seguir' : 'Registrar pago') + '</button></form>');
     var f = document.getElementById('f-pago'), prev = document.getElementById('pago-prev');
-    f.querySelector('[data-cambiar]').onclick = function () { formPago(cod); };
+    f.querySelector('[data-cambiar]').onclick = function () { formPago(cod, null, antes); };
     Array.prototype.forEach.call(f.querySelectorAll('[data-arch]'), function (inp) {
       inp.onchange = function () {
         var a = inp.files && inp.files[0]; if (!a) return;
@@ -1287,7 +1294,8 @@
         fb.encolar('post', 'dias/' + DIA + '/pagos/' + st.pat, reg);
         var loc = leer(clavePago(), []); loc.push({ cliente: cod, metodo: metodo, efectivo: ef, comp: !!id, tLocal: reg.tLocal }); guardar(clavePago(), loc.slice(-200));
         avisar(enLinea ? 'Pago registrado.' : 'Pago registrado. El comprobante se manda cuando vuelva la señal.');
-        fichaCliente(cod);
+        // Si venía de "Entregado" o "Entrega parcial", sigue con eso.
+        if (antes === 'parcial') fichaParcial(cod); else if (antes === 'entregado') cargarVisita(cod, { estado: 'entregado' }); else fichaCliente(cod);
       });
     };
   }
