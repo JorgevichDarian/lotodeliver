@@ -1409,6 +1409,59 @@ window.LTUI = (function () {
     });
     return o;
   }
+  // Planilla de caja del camión para imprimir (se abre en una pestaña nueva y se manda a imprimir).
+  function imprimirCaja(D, pat) {
+    var r = D.rutas[pat], s = D.sesiones[pat] || {}, chofer = s.nombre || s.usuario || r.chofer || '', cl = r.clientes || {};
+    var cods = Object.keys(cl).filter(function (k) { return !/^BROMA-/.test(k); }).sort(function (a, b) { return (cl[a].n || 0) - (cl[b].n || 0); });
+    var p0 = function (n) { return n == null || n === '' ? '' : plata(n); };
+    var filas = [], ef = 0, trans = [], cc = [], sinPago = [], favor = 0, notas = [];
+    cods.forEach(function (cod) {
+      var c = cl[cod], v = D.visitas[pat] && D.visitas[pat][cod], ps = pagosDeCli(D, pat, cod), x = ps[ps.length - 1];
+      var ent = v && (v.estado === 'entregado' || v.estado === 'parcial');
+      if (!ent && !x) return; // solo lo entregado o con pago registrado
+      var cobrar = totalCli(D, c, cod);
+      if (!x) { sinPago.push(cod + ' ' + (c.nombre || '')); }
+      else {
+        ef += +x.efectivo || 0; favor += +x.aFavor || 0;
+        if (x.metodo === 'transferencia' || x.metodo === 'mixto') trans.push({ cod: cod, nombre: c.nombre || '', imp: Math.max(0, cobrar - (+x.efectivo || 0) - (+x.aFavor || 0)), n: compsDe(x).length });
+        if (x.metodo === 'cc') cc.push({ cod: cod, nombre: c.nombre || '', imp: cobrar });
+        if (x.nota) notas.push(cod + ': ' + x.nota);
+      }
+      filas.push('<tr' + (!x ? ' class="falta"' : '') + '><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : '') + '</td><td class="n">' + p0(cobrar) + '</td>' +
+        '<td>' + (x ? esc(MET_PAGO[x.metodo] || x.metodo) : '<b>SIN REGISTRAR</b>') + '</td><td class="n">' + (x && x.efectivo != null ? p0(x.efectivo) : '') + '</td>' +
+        '<td class="c">' + (x && compsDe(x).length ? compsDe(x).length : '') + '</td><td class="n">' + (x && x.aFavor ? p0(x.aFavor) : '') + '</td></tr>');
+    });
+    var fecha = D.dia.split('-').reverse().join('/');
+    var lista = function (tit, l, imp) {
+      return '<div class="bloque"><h3>' + tit + '</h3>' + (l.length ? '<table><tr><th>N° cliente</th><th>Cliente</th>' + (imp ? '<th class="n">' + imp + '</th>' : '') + '</tr>' +
+        l.map(function (y) { return '<tr><td>' + esc(y.cod) + '</td><td>' + esc(y.nombre) + (y.n ? ' <small>(' + y.n + (y.n > 1 ? ' comprobantes' : ' comprobante') + ')</small>' : '') + '</td>' + (imp ? '<td class="n">' + p0(y.imp) + '</td>' : '') + '</tr>'; }).join('') + '</table>' : '<p class="nada">—</p>') + '</div>';
+    };
+    var logo = new URL('logo-lt.png', location.href).href;
+    var html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Caja ' + esc(pat) + ' ' + fecha + '</title><style>' +
+      '@page{size:A4;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;color:#111;margin:0}' +
+      '.cab{display:flex;align-items:center;gap:14px;border:1.5px solid #111;padding:8px 12px}.cab img{height:46px}.cab .t{flex:1;text-align:center}.cab h1{font-size:13pt;margin:0;text-decoration:underline}.cab h2{font-size:10.5pt;margin:2px 0 0;font-weight:normal}.cab .caja{font-weight:bold;font-size:12pt}' +
+      '.datos{display:grid;grid-template-columns:2fr 1fr;border:1.5px solid #111;border-top:0}.datos div{padding:6px 12px;border-top:1px solid #111}.datos div:nth-child(-n+2){border-top:0}.datos div:nth-child(odd){border-right:1px solid #111}' +
+      'h3{font-size:10.5pt;margin:12px 0 4px;text-transform:uppercase;text-decoration:underline}table{width:100%;border-collapse:collapse}th,td{border:1px solid #111;padding:4px 6px;text-align:left;vertical-align:top}th{background:#eee;font-size:9pt}td.n,th.n{text-align:right;white-space:nowrap}td.c{text-align:center}tr.falta td{background:#fde8e8}small{color:#444}' +
+      '.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}.nada{margin:2px 0;color:#666}' +
+      '.pie{display:grid;grid-template-columns:1.3fr 1fr;gap:14px;margin-top:14px;break-inside:avoid}.obs{border:1.5px solid #111;min-height:110px;padding:6px 8px}.obs b{display:block;margin-bottom:4px}.obs p{margin:2px 0;font-size:9.5pt}' +
+      '.tot{border:1.5px solid #111;display:grid;grid-template-columns:auto 1fr}.tot div{padding:7px 10px;border-top:1px solid #111}.tot div:nth-child(-n+2){border-top:0}.tot div:nth-child(odd){font-weight:bold;border-right:1px solid #111}' +
+      '.firma{margin-top:44px;border-top:1px solid #111;text-align:center;font-size:9pt;padding-top:3px}.liq{border:1.5px solid #111;margin-top:12px;padding:7px 10px;font-weight:bold}' +
+      '.nota{font-size:8.5pt;color:#555;margin-top:6px}@media screen{body{max-width:900px;margin:20px auto}}</style></head><body>' +
+      '<div class="cab"><img src="' + logo + '" alt=""><div class="t"><h1>DISTRIBUIDORA LOGÍSTICA TOTAL SRL</h1><h2>Patagonia Argentina</h2></div><div class="caja">CAJA</div></div>' +
+      '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(pat) + '</div></div>' +
+      '<h3>Detalle de pago por cliente</h3><table><tr><th>N° cliente</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago</th><th class="n">Efectivo</th><th>Comprob.</th><th class="n">A favor</th></tr>' +
+      (filas.join('') || '<tr><td colspan="8">Sin entregas registradas.</td></tr>') + '</table>' +
+      '<div class="cols">' + lista('Transferencias', trans, 'Importe *') + lista('Cuenta corriente / pago pendiente', cc, 'A cobrar') + '</div>' +
+      (sinPago.length ? '<div class="bloque"><h3>Entregados sin pago registrado</h3><p>' + sinPago.map(esc).join(' · ') + '</p></div>' : '') +
+      '<div class="pie"><div class="obs"><b>Observaciones:</b>' + notas.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + '</div>' +
+      '<div><div class="tot"><div>TOTAL EFECTIVO (declarado en la app)</div><div>' + plata(ef) + '</div><div>EFECTIVO RECIBIDO EN CAJA</div><div>&nbsp;</div>' + (favor ? '<div>DINERO A FAVOR DE CLIENTES</div><div>' + plata(favor) + '</div>' : '') + '</div>' +
+      '<div class="firma">FIRMA Y ACLARACIÓN</div><div class="liq">Liquidación:</div></div></div>' +
+      '<p class="nota">* Importe de transferencia estimado: a cobrar menos efectivo y dinero a favor. Impreso desde el Tablero de ruta el ' + new Date().toLocaleString('es-AR') + '.</p>' +
+      '<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>';
+    var w = window.open('', '_blank');
+    if (!w) { alert('El navegador bloqueó la ventana para imprimir. Permití las ventanas emergentes para este sitio.'); return; }
+    w.document.open(); w.document.write(html); w.document.close();
+  }
   function atarDiaCP(el, dia) {
     var ir = function (d) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > LTFirebase.dia()) return; cp.dia = d; cp.abiertos = {}; leerOtroCP(); };
     var inp = document.getElementById('cp-dia'); if (inp) inp.onchange = function () { ir(inp.value); };
@@ -1454,7 +1507,8 @@ window.LTUI = (function () {
           '<td><span class="cp-est ' + esc(v ? v.estado : 'pend') + '">' + esc(est) + '</span></td><td class="n">' + plata(totalCli(D, c, cod)) + '</td><td>' + pagoTxt + '</td></tr>';
       }).join('');
       return '<details class="ch-card cp-cam" data-cam="' + esc(pat) + '"' + (abierto ? ' open' : '') + '><summary>' + chapa(pat) + '<span class="cp-chofer">' + esc(chofer) + (r.cargas && r.cargas.length ? '<small>' + (r.cargas.length > 1 ? 'Cargas ' : 'Carga ') + esc(r.cargas.join(', ')) + '</small>' : '') + '</span>' +
-        '<span class="cp-res"><b>' + (o.entregados - o.sinPago) + '/' + o.entregados + '</b> entregados con pago · efectivo <b>' + plata(o.efectivo) + '</b> · ' + o.comp + (o.comp === 1 ? ' comprobante' : ' comprobantes') + (o.sinPago ? ' · <span class="cp-alerta">' + o.sinPago + ' sin registrar</span>' : '') + '</span></summary>' +
+        '<span class="cp-res"><b>' + (o.entregados - o.sinPago) + '/' + o.entregados + '</b> entregados con pago · efectivo <b>' + plata(o.efectivo) + '</b> · ' + o.comp + (o.comp === 1 ? ' comprobante' : ' comprobantes') + (o.sinPago ? ' · <span class="cp-alerta">' + o.sinPago + ' sin registrar</span>' : '') + '</span>' +
+        '<button type="button" class="ch-btn sec cp-imp" data-imp="' + esc(pat) + '">🖨 Imprimir planilla</button></summary>' +
         '<div class="ch-scroll"><table class="ch-tabla cp-tabla"><thead><tr><th class="n">#</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago registrado</th></tr></thead><tbody>' + filas + '</tbody></table></div></details>';
     }).join('');
     if (!hay) h += '<div class="ch-card"><p class="ch-vacio">' + (pats.length ? 'Nada coincide con la búsqueda.' : 'No hay rutas publicadas para este día.') + '</p></div>';
@@ -1464,6 +1518,7 @@ window.LTUI = (function () {
     Array.prototype.forEach.call(el.querySelectorAll('details[data-cam]'), function (d) { d.ontoggle = function () { cp.abiertos[d.getAttribute('data-cam')] = d.open; }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-comp]'), function (b) { b.onclick = function (e) { e.preventDefault(); verComprobante(b.getAttribute('data-comp'), b.getAttribute('data-nom')); }; });
     atarDiaCP(el, D.dia);
+    Array.prototype.forEach.call(el.querySelectorAll('[data-imp]'), function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); imprimirCaja(D, b.getAttribute('data-imp')); }; });
     var bq = document.getElementById('cp-buscar'); if (bq) bq.oninput = function () { cp.filtro = bq.value; pintarPagos(); var b2 = document.getElementById('cp-buscar'); if (b2) { b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); } };
   }
   // ---------- pedidos no ruteados (foto del día de Chess, motivo, aviso por WhatsApp) ----------

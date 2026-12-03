@@ -189,3 +189,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.26.0 — App: sin pago registrado no deja marcar Entregado ni Entrega parcial (si hay monto a cobrar); abre Registrar pago y al guardar sigue con la entrega. Nuevo método "Cuenta corriente / pago pendiente" (cc, solo comentario). Rutas publicadas llevan cargas (idplanilla de Chess) y Control de pagos las muestra y busca por número de carga.
 
 - v1.27.0 — Registrar pago: campo opcional "Dinero a favor del cliente" en el menú de métodos (aFavor en el registro, se ve en ficha y Control de pagos). Hasta 4 comprobantes por pago (comprobantes[] + comprobante = el primero, compatibilidad); tablero muestra "Ver comprobante N".
+
+- v1.28.0 — Control de pagos: botón "Imprimir planilla" por camión (imprimirCaja): planilla de CAJA A4 con chofer, fecha, planillas (cargas), patente, detalle de pago por cliente (entregados o con pago), transferencias (importe estimado = a cobrar − efectivo − a favor), cuenta corriente, entregados sin pago, observaciones (comentarios de los pagos), total efectivo declarado, efectivo recibido en caja (a mano), firma y liquidación.

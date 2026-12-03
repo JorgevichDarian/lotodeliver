@@ -834,3 +834,4 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .cp-filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .cp-chofer small{display:block;font-weight:500;color:#6b7280;font-size:12.5px}
 .cp-favor{color:#3730A3;font-weight:600}
+.cp-imp{margin-left:auto;padding:6px 12px;font-size:13px}
