@@ -96,7 +96,26 @@ window.LTUI = (function () {
       if (rm.el && !rm.el.hidden) api.abrirModulacion(rm.el);
       setTimeout(revisarCierres, 5000);
       setTimeout(function () { prepararPush(); revisarAvisosAuto(); }, 6000);
+      setTimeout(limpiarComprobantes, 15000);
     }, function (e) { st.error = e.message; pintar(); });
+  }
+  // Los comprobantes de pago (fotos y PDF) se guardan 14 días: ocupan casi todo el espacio de la base.
+  // Una vez por día, el Tablero de un modulador borra los más viejos (el registro del pago queda).
+  var DIAS_COMP = 14;
+  function limpiarComprobantes() {
+    if (!fb || !fb.sesion() || !esModulador() || !window.LTFirebase) return;
+    var hoy = LTFirebase.dia(), lim = diaMas(hoy, -DIAS_COMP);
+    try { if (localStorage.getItem('ldCompLimpio') === hoy) return; } catch (e) { /* sin almacenamiento */ }
+    fb.get('comprobantes', '&shallow=true').then(function (v) {
+      var viejos = Object.keys(v || {}).filter(function (k) { var d = k.slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(d) && d < lim; });
+      if (!viejos.length) return;
+      // De a 50 por pedido, para no mandar todo junto.
+      var lotes = [];
+      for (var i = 0; i < viejos.length; i += 50) lotes.push(viejos.slice(i, i + 50));
+      return lotes.reduce(function (cad, l) {
+        return cad.then(function () { var b = {}; l.forEach(function (k) { b[k] = null; }); return fb.patch('comprobantes', b); });
+      }, Promise.resolve());
+    }).then(function () { try { localStorage.setItem('ldCompLimpio', hoy); } catch (e) { /* sin almacenamiento */ } }, function () { /* se reintenta la próxima vez */ });
   }
   function escuchar() {
     cerrar();
@@ -1354,7 +1373,7 @@ window.LTUI = (function () {
   function verComprobante(id, nombre) {
     var win = window.open('', '_blank');
     fb.get('comprobantes/' + id).then(function (a) {
-      if (!a || !a.datos) throw new Error('Todavía no llegó el comprobante (el celular lo manda cuando tiene señal).');
+      if (!a || !a.datos) throw new Error(String(id).slice(0, 10) < diaMas(LTFirebase.dia(), -DIAS_COMP) ? 'Se borró: los comprobantes se guardan ' + DIAS_COMP + ' días.' : 'Todavía no llegó el comprobante (el celular lo manda cuando tiene señal).');
       var bin = atob(a.datos), u8 = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
       var url = URL.createObjectURL(new Blob([u8], { type: a.tipo || 'application/octet-stream' }));
@@ -1380,7 +1399,7 @@ window.LTUI = (function () {
     var pats = Object.keys(st.rutas || {}).sort(), tot = { n: 0, entregados: 0, conPago: 0, sinPago: 0, efectivo: 0, comp: 0, cobrar: 0 }, res = {};
     pats.forEach(function (p) { var o = res[p] = resumenCam(p); Object.keys(tot).forEach(function (k) { tot[k] += o[k]; }); });
     var q = cp.filtro.trim().toLowerCase();
-    var h = '<div class="nr-cab"><div><h2 class="ch-tit">Control de pagos</h2><p class="ch-sub">Pagos que registran los choferes en la app (' + esc(DIA.split('-').reverse().join('/')) + ', el día elegido arriba): método, efectivo entregado y comprobante de transferencia.</p></div>' +
+    var h = '<div class="nr-cab"><div><h2 class="ch-tit">Control de pagos</h2><p class="ch-sub">Pagos que registran los choferes en la app (' + esc(DIA.split('-').reverse().join('/')) + ', el día elegido arriba): método, efectivo entregado y comprobante de transferencia. Los comprobantes se guardan ' + DIAS_COMP + ' días.</p></div>' +
       '<input type="search" id="cp-buscar" class="cp-buscar" placeholder="Buscar camión, chofer o cliente" value="' + esc(cp.filtro) + '"></div>';
     if (!st.rutas) { el.innerHTML = h + '<p class="ch-vacio">Cargando las rutas…</p>'; return; }
     h += '<div class="kpis nr-kpis">' +
