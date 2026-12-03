@@ -193,3 +193,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.28.0 — Control de pagos: botón "Imprimir planilla" por camión (imprimirCaja): planilla de CAJA A4 con chofer, fecha, planillas (cargas), patente, detalle de pago por cliente (entregados o con pago), transferencias (importe estimado = a cobrar − efectivo − a favor), cuenta corriente, entregados sin pago, observaciones (comentarios de los pagos), total efectivo declarado, efectivo recibido en caja (a mano), firma y liquidación.
 
 - v1.29.0 — Métodos de pago separados: cc = "Cuenta corriente" y pendiente = "Pago pendiente" (antes uno solo). Planilla de caja: Transferencias a lo ancho y debajo Cuenta corriente | Pago pendiente.
+
+- v1.30.0 — Cobro de pago pendiente: en la app, aviso arriba de la lista con los clientes cuyo último pago es "pendiente", etiqueta en Visitados y botón "Ya pagó: registrar el cobro" en la ficha. El cobro es un pago nuevo con cobroPendiente:true (sin la opción pendiente) que reemplaza al anterior. Tablero: el pendiente se muestra tachado "cobrado después" y el nuevo con "✓ cobro del pago pendiente"; la planilla lo anota en Observaciones.

@@ -527,6 +527,9 @@
     var cliL = lista.filter(function (c) { return !c.parada; }), cliH = cliL.filter(function (c) { return c.vis; });
     var h = '<div class="avance"><div><b>' + cliH.length + '</b> de ' + cliL.length + ' clientes visitados</div><div class="medidor"><i style="width:' + (cliL.length ? cliH.length / cliL.length * 100 : 0) + '%"></i></div></div>' +
       '<div class="seg" role="group"><button type="button" data-f="pend" aria-pressed="' + (st.filtro === 'pend') + '">Pendientes <i>' + pend.length + '</i></button><button type="button" data-f="vis" aria-pressed="' + (st.filtro === 'vis') + '">Visitados <i>' + hechos.length + '</i></button></div>';
+    var conPP = lista.filter(function (c) { return conPagoPendiente(c.codigo); });
+    if (conPP.length) h += '<div class="pp-aviso"><b>⏳ ' + conPP.length + (conPP.length === 1 ? ' cliente con pago pendiente' : ' clientes con pago pendiente') + '</b><span>Si te pagan en el día, tocá el cliente y registrá el cobro.</span>' +
+      conPP.map(function (c) { return '<button type="button" class="pp-cli" data-pp="' + esc(c.codigo) + '">' + esc(c.nombre) + ' <small>' + esc(c.codigo) + '</small></button>'; }).join('') + '</div>';
     if (st.filtro === 'pend' && pend.length) h += panelOptimo(pend);
     if (!ver.length) h += '<p class="vacio">' + (st.filtro === 'pend' ? (lista.length ? '¡No quedan clientes pendientes! Cuando termines, tocá ⋮ → Cerrar jornada.' : 'La hoja de ruta no tiene clientes.') : 'Todavía no cargaste visitas.') + '</p>';
     h += '<ul class="clientes">' + ver.map(function (c, i) {
@@ -534,13 +537,14 @@
       return '<li><button type="button" class="cli' + (c.parada ? ' parada' : '') + (vis ? ' hecho ' + vis.estado : '') + (usarOpt && i === 0 ? ' prox' : '') + '" data-cod="' + esc(c.codigo) + '">' +
         '<span class="n' + (usarOpt ? ' opt' : '') + '">' + (vis ? (vis.estado === 'modulado' ? '✕' : '✓') : usarOpt ? i + 1 : (c.n || '·')) + '</span>' +
         '<span class="cli-txt"><b>' + esc(c.nombre) + '</b><span>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</span>' +
-        (vis ? '<span class="cli-est">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + (vis.rechazadas && vis.rechazadas.length ? ': ' + vis.rechazadas.length + (vis.rechazadas.length === 1 ? ' factura rechazada' : ' facturas rechazadas') : '') + ' · ' + hhmm(vis.tLocal) + (st.local[c.codigo] ? ' · sin enviar' : '') + '</span>'
+        (vis ? '<span class="cli-est">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + (vis.rechazadas && vis.rechazadas.length ? ': ' + vis.rechazadas.length + (vis.rechazadas.length === 1 ? ' factura rechazada' : ' facturas rechazadas') : '') + ' · ' + hhmm(vis.tLocal) + (st.local[c.codigo] ? ' · sin enviar' : '') + '</span>' + (conPagoPendiente(c.codigo) ? '<span class="cli-pp">⏳ Pago pendiente</span>' : '')
           : '<span class="cli-ven">' + esc(c.ventana || 'Sin ventana') + '</span>' + (!c.vis && (c.facturas || []).length ? '<span class="cli-cobrar">A cobrar ' + plata(totalCobrar(c)) + '</span>' : '') + (!c.vis && avisoDe(c.codigo) ? '<span class="cli-av">Avisado ' + hhmm(avisoDe(c.codigo).tLocal) + '</span>' : '') + (st.checkin && st.checkin.cod === c.codigo ? '<span class="cli-ci">En el cliente <b class="reloj-ci" data-t="' + st.checkin.tIn + '">' + reloj(st.checkin.tIn) + '</b></span>' : '') + lineaNC(c.codigo) + (usarOpt ? lineaLlegada(c, ll) : '')) +
         '</span><span class="cod">' + esc(c.codigo) + '</span></button></li>';
     }).join('') + '</ul>';
     v.innerHTML = h;
     Array.prototype.forEach.call(v.querySelectorAll('.seg button'), function (b) { b.onclick = function () { st.filtro = b.getAttribute('data-f'); pintarClientes(); }; });
     Array.prototype.forEach.call(v.querySelectorAll('.cli'), function (b) { b.onclick = function () { fichaCliente(b.getAttribute('data-cod')); }; });
+    Array.prototype.forEach.call(v.querySelectorAll('[data-pp]'), function (b) { b.onclick = function () { formPago(b.getAttribute('data-pp'), null, null, null, true); }; });
     var bo = document.getElementById('b-opt'); if (bo) bo.onclick = function () { calcularOptimo(bo.hasAttribute('data-cd')); };
     var bv = document.getElementById('b-opt-ver'); if (bv) bv.onclick = function () { st.verOpt = !st.verOpt; pintarClientes(); pintarMapa(); };
   }
@@ -751,7 +755,8 @@
       '<button type="button" class="btn comodato ancho" data-com>Pedir comodato para este cliente</button>' +
       '<button type="button" class="btn pago ancho" data-pago>💵 Registrar pago</button>';
     var coms = comodatosDe(cod);
-    h += pagosDe(cod).map(function (x) { return '<p class="ya pago">Pago registrado a las ' + hhmm(x.tLocal) + ': ' + esc(textoPago(x)) + '.</p>'; }).join('');
+    h += pagosDe(cod).map(function (x) { return '<p class="ya pago' + (x.metodo === 'pendiente' ? ' pend' : '') + '">' + (x.cobro ? 'Cobro registrado' : 'Pago registrado') + ' a las ' + hhmm(x.tLocal) + ': ' + esc(textoPago(x)) + (x.nota ? ' (' + esc(x.nota) + ')' : '') + '.</p>'; }).join('');
+    if (conPagoPendiente(cod)) h += '<button type="button" class="btn ok ancho" data-cobro>💵 Ya pagó: registrar el cobro</button>';
     if (coms.length) h += coms.map(function (x) { return '<p class="ya comodato">Comodato pedido a las ' + hhmm(x.tLocal) + ': ' + esc(x.items.map(function (i) { return i.cantidad + ' ' + i.art; }).join(', ')) + '.</p>'; }).join('');
     var telWa = telWhatsapp(c), avi = avisoDe(cod);
     if (!vis && avi) h += '<p class="ya avisado">Avisado por WhatsApp a las ' + hhmm(avi.tLocal) + ' (llegada ' + esc(avi.hora) + ')' + (avi.veces > 1 ? ' · ' + avi.veces + ' veces' : '') + '.</p>';
@@ -785,6 +790,7 @@
     $hoja.querySelector('[data-desc]').onclick = function () { formDescuento({ cliente: cod }); };
     $hoja.querySelector('[data-com]').onclick = function () { formComodato(cod); };
     $hoja.querySelector('[data-pago]').onclick = function () { formPago(cod); };
+    var bco = $hoja.querySelector('[data-cobro]'); if (bco) bco.onclick = function () { formPago(cod, null, null, null, true); };
     var bvn = $hoja.querySelector('[data-ver-nc]'); if (bvn) bvn.onclick = function () { cerrarHoja(); setTimeout(function () { verVista('nc'); var x = document.getElementById('nc-' + cod); if (x) x.scrollIntoView({ block: 'start' }); }, 120); };
     $hoja.querySelector('[data-nc]').onclick = function () { fichaNoConcretada(cod); };
     var bwa = $hoja.querySelector('[data-wa]'); if (bwa) bwa.onclick = function () { avisoWhatsapp(cod); };
@@ -1200,7 +1206,7 @@
   function clavePago() { return 'ldAppPago_' + DIA + '_' + st.pat; }
   function pagosDe(cod) { return leer(clavePago(), []).filter(function (x) { return x.cliente === cod; }); }
   function textoPago(x) {
-    return MET_PAGO[x.metodo] + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') + (x.comp ? ' · ' + (x.comp > 1 ? x.comp + ' comprobantes adjuntos' : 'comprobante adjunto') : '') + (x.aFavor ? ' · a favor del cliente ' + plata(x.aFavor) : '');
+    return MET_PAGO[x.metodo] + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') + (x.comp ? ' · ' + (x.comp > 1 ? x.comp + ' comprobantes adjuntos' : 'comprobante adjunto') : '') + (x.aFavor ? ' · a favor del cliente ' + plata(x.aFavor) : '') + (x.cobro ? ' (cobro del pago pendiente)' : '');
   }
   function idComp() {
     var a = new Uint8Array(10), abc = 'abcdefghijkmnopqrstuvwxyz23456789', t = '';
@@ -1243,23 +1249,30 @@
     var n = Number(t);
     return isFinite(n) && n >= 0 ? n : NaN;
   }
-  function formPago(cod, metodo, antes, aFavor) {
+  // Último pago registrado del cliente y si quedó como "Pago pendiente" (se puede cobrar más tarde en el día).
+  function ultimoPago(cod) { var l = pagosDe(cod); return l[l.length - 1] || null; }
+  function conPagoPendiente(cod) { var u = ultimoPago(cod); return !!(u && u.metodo === 'pendiente'); }
+  function formPago(cod, metodo, antes, aFavor, cobro) {
     var c = Object.assign({ codigo: cod }, ruta().clientes[cod] || {}), total = totalCobrar(c);
-    var cab = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>Registrar pago</h2><p>' + esc(c.nombre || '') + ' · Total a cobrar <b>' + plata(total) + '</b></p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
+    if (cobro == null && !antes && conPagoPendiente(cod)) cobro = true;
+    var cab = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>' + (cobro ? 'Cobro del pago pendiente' : 'Registrar pago') + '</h2><p>' + esc(c.nombre || '') + ' · Total a cobrar <b>' + plata(total) + '</b></p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
     if (!metodo) {
-      abrirHoja(cab + (antes ? '<p class="pago-aviso">Antes de marcar ' + (antes === 'parcial' ? 'la entrega parcial' : 'el pedido como entregado') + ', registrá cómo pagó el cliente.</p>' : '') + '<p class="sub">¿Cómo pagó el cliente?</p><div class="pago-ops">' +
+      var pp = cobro ? ultimoPago(cod) : null;
+      abrirHoja(cab + (antes ? '<p class="pago-aviso">Antes de marcar ' + (antes === 'parcial' ? 'la entrega parcial' : 'el pedido como entregado') + ', registrá cómo pagó el cliente.</p>' : '') +
+        (pp ? '<p class="pago-aviso pp">⏳ Quedó como pago pendiente a las ' + hhmm(pp.tLocal) + (pp.nota ? ' (' + esc(pp.nota) + ')' : '') + '. Elegí cómo terminó pagando: reemplaza al pago pendiente.</p>' : '') +
+        '<p class="sub">¿Cómo pagó el cliente?</p><div class="pago-ops">' +
         '<button type="button" class="btn pago-op" data-met="efectivo"><b>💵 Solo efectivo</b><small>Cargás cuánto entregó en efectivo</small></button>' +
         '<button type="button" class="btn pago-op" data-met="transferencia"><b>📲 Transferencia</b><small>Foto o archivo del comprobante</small></button>' +
         '<button type="button" class="btn pago-op" data-met="mixto"><b>💵 + 📲 Mixto</b><small>Comprobante y monto en efectivo</small></button>' +
         '<button type="button" class="btn pago-op" data-met="cc"><b>📒 Cuenta corriente</b><small>El cliente tiene cuenta corriente</small></button>' +
-        '<button type="button" class="btn pago-op" data-met="pendiente"><b>⏳ Pago pendiente</b><small>El cliente no paga ahora</small></button></div>' +
+        (cobro ? '' : '<button type="button" class="btn pago-op" data-met="pendiente"><b>⏳ Pago pendiente</b><small>El cliente no paga ahora</small></button>') + '</div>' +
         '<label class="campo pago-favor">Dinero a favor del cliente<small>Completalo solo si el cliente tiene saldo a favor</small><input id="pago-favor" inputmode="decimal" autocomplete="off" placeholder="$ 0" value="' + (aFavor != null ? esc(String(aFavor).replace('.', ',')) : '') + '"></label>' +
         '<button type="button" class="btn sec ancho" data-volver>Volver al cliente</button>');
       Array.prototype.forEach.call($hoja.querySelectorAll('[data-met]'), function (b) {
         b.onclick = function () {
           var fav = leerPesos(document.getElementById('pago-favor').value);
           if (fav !== fav) { avisar('Revisá el monto a favor del cliente.', true); document.getElementById('pago-favor').focus(); return; } // NaN
-          formPago(cod, b.getAttribute('data-met'), antes, fav || null);
+          formPago(cod, b.getAttribute('data-met'), antes, fav || null, cobro);
         };
       });
       $hoja.querySelector('[data-volver]').onclick = function () { fichaCliente(cod); };
@@ -1276,7 +1289,7 @@
       '<label class="campo">Comentario<textarea name="nota" rows="2" placeholder="' + (metodo === 'pendiente' ? 'Opcional. Ej.: paga el viernes, autorizó el vendedor' : 'Opcional') + '"></textarea></label>' +
       '<button class="btn prim grande ancho" type="submit">' + (antes ? 'Registrar pago y seguir' : 'Registrar pago') + '</button></form>');
     var f = document.getElementById('f-pago'), prev = document.getElementById('pago-prev');
-    f.querySelector('[data-cambiar]').onclick = function () { formPago(cod, null, antes, aFavor); };
+    f.querySelector('[data-cambiar]').onclick = function () { formPago(cod, null, antes, aFavor, cobro); };
     var preparando = 0;
     function pintarComps() {
       if (!prev) return;
@@ -1316,7 +1329,7 @@
       var btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Enviando…';
       var lista = conComp ? comps.map(function (x) { return { id: idComp(), x: x }; }) : [], quien = st.perfil.nombre || fb.sesion().usuario;
       var meta = lista.map(function (y) { return { id: y.id, nombre: y.x.nombre, tipo: y.x.tipo, kb: Math.round(y.x.datos.length * 0.75 / 1024) }; });
-      var reg = { cliente: cod, nombreCliente: c.nombre || '', metodo: metodo, efectivo: ef, aFavor: aFavor || null, total: Math.round(total * 100) / 100, nota: f.nota.value.trim() || null,
+      var reg = { cliente: cod, nombreCliente: c.nombre || '', metodo: metodo, efectivo: ef, aFavor: aFavor || null, cobroPendiente: cobro ? true : null, total: Math.round(total * 100) / 100, nota: f.nota.value.trim() || null,
         comprobante: meta[0] || null, comprobantes: meta.length ? meta : null,
         uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: quien, t: fb.AHORA, tLocal: Date.now() };
       // De a uno: si uno no sube (sin señal), ese y los siguientes quedan en la cola en orden.
@@ -1329,8 +1342,8 @@
       }, Promise.resolve(true));
       subir.then(function (enLinea) {
         fb.encolar('post', 'dias/' + DIA + '/pagos/' + st.pat, reg);
-        var loc = leer(clavePago(), []); loc.push({ cliente: cod, metodo: metodo, efectivo: ef, aFavor: aFavor || null, comp: lista.length, tLocal: reg.tLocal }); guardar(clavePago(), loc.slice(-200));
-        avisar(enLinea ? 'Pago registrado.' : 'Pago registrado. El comprobante se manda cuando vuelva la señal.');
+        var loc = leer(clavePago(), []); loc.push({ cliente: cod, metodo: metodo, efectivo: ef, aFavor: aFavor || null, comp: lista.length, cobro: !!cobro, nota: reg.nota, tLocal: reg.tLocal }); guardar(clavePago(), loc.slice(-200));
+        avisar(cobro ? 'Cobro registrado.' : enLinea ? 'Pago registrado.' : 'Pago registrado. El comprobante se manda cuando vuelva la señal.');
         // Si venía de "Entregado" o "Entrega parcial", sigue con eso.
         if (antes === 'parcial') fichaParcial(cod); else if (antes === 'entregado') cargarVisita(cod, { estado: 'entregado' }); else fichaCliente(cod);
       });

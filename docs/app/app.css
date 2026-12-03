@@ -341,3 +341,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 .pago-quitar{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(17,24,39,.75);color:#fff;font-size:14px;line-height:28px;padding:0}
 .pago-adj .btn.apagado{opacity:.45;pointer-events:none}
 legend small{font-weight:400;color:#5b6470}
+/* Pago pendiente que se cobra más tarde */
+.ya.pago.pend{background:#FEF3C7;color:#78350F}
+.pago-aviso.pp{background:#FEF3C7}
+.cli-pp{display:inline-block;margin-top:3px;padding:1px 8px;border-radius:10px;background:#FEF3C7;color:#78350F;font-size:12.5px;font-weight:700}
+.pp-aviso{background:#FFFBEB;border:1px solid #FCD34D;border-radius:12px;padding:10px 12px;margin:0 0 12px;display:flex;flex-direction:column;gap:6px}
+.pp-aviso span{font-size:14px;color:#78350F}
+.pp-cli{text-align:left;background:#fff;border:1px solid #FCD34D;border-radius:10px;padding:9px 12px;font:inherit;font-weight:600}
+.pp-cli small{color:#6b7280;font-weight:400;margin-left:6px}
