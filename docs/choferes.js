@@ -1013,7 +1013,7 @@ window.LTUI = (function () {
   setInterval(revisarCierres, 60000);
 
   // ---------- KPI de modulación ----------
-  // Objetivos: descuentos resueltos en menos de 3 min, re-visitas confirmadas ≥ 65 % de las visitas
+  // Objetivos: descuentos resueltos en menos de 3 min, no concretadas que se terminaron entregando (total o parcial) ≥ 65 % de las visitas
   // no concretadas y rechazo de clientes por debajo del 3,5 % de los clientes visitados.
   var OBJ = { desc: 3 * 60e3, rev: 65, rech: 3.5 };
   function finales(visitas) { var out = []; Object.keys(visitas || {}).forEach(function (pat) { Object.keys(visitas[pat] || {}).forEach(function (cod) { var v = visitas[pat][cod]; if (v && /^(entregado|parcial|modulado)$/.test(v.estado)) out.push(v); }); }); return out; }
@@ -1021,7 +1021,8 @@ window.LTUI = (function () {
   function tResolucion(d) { var t0 = +d.t || +d.tLocal || 0, t1 = +d.tResp || 0; return d.estado !== 'pendiente' && t0 && t1 >= t0 ? t1 - t0 : null; }
   function calcKpis(descs, ncs, fins) {
     var tiempos = descs.map(tResolucion).filter(function (x) { return x != null; });
-    var rev = ncs.filter(function (n) { return n.estado === 'revisita'; }).length;
+    // Visitas no concretadas que al final se entregaron (total o parcial).
+    var rev = ncs.filter(function (n) { return n.entrega === 'entregado' || n.entrega === 'parcial'; }).length;
     var rech = fins.filter(function (v) { return v.estado === 'modulado'; }).length;
     return {
       desc: { n: tiempos.length, pend: descs.filter(function (d) { return d.estado === 'pendiente'; }).length, prom: tiempos.length ? tiempos.reduce(function (a, b) { return a + b; }, 0) / tiempos.length : null },
@@ -1038,15 +1039,18 @@ window.LTUI = (function () {
     }
     return tarjeta('Resolución de descuentos', dur(k.desc.prom), k.desc.prom == null ? null : k.desc.prom < OBJ.desc, 'objetivo &lt; 3 min',
         'Promedio de ' + k.desc.n + (k.desc.n === 1 ? ' pedido respondido' : ' pedidos respondidos') + (k.desc.pend ? ' · ' + k.desc.pend + ' sin responder' : '')) +
-      tarjeta('Re-visitas confirmadas', pct(k.rev.pct), k.rev.pct == null ? null : k.rev.pct >= OBJ.rev, 'objetivo ≥ 65 %',
-        k.rev.si + ' de ' + k.rev.n + (k.rev.n === 1 ? ' visita no concretada' : ' visitas no concretadas')) +
+      tarjeta('No concretadas que se entregaron', pct(k.rev.pct), k.rev.pct == null ? null : k.rev.pct >= OBJ.rev, 'objetivo ≥ 65 %',
+        k.rev.si + ' de ' + k.rev.n + (k.rev.n === 1 ? ' visita no concretada' : ' visitas no concretadas') + ' (entrega total o parcial)') +
       tarjeta('Rechazo de clientes', pct(k.rech.pct), k.rech.pct == null ? null : k.rech.pct < OBJ.rech, 'objetivo &lt; 3,5 %',
         k.rech.si + ' de ' + k.rech.n + ' clientes visitados (“No se entregó”)');
   }
   function pintarKpis() {
     var el = document.getElementById('ch-kpis'); if (!el) return;
     var descs = Object.keys(st.desc || {}).map(function (k) { return st.desc[k]; }).filter(function (d) { return d && (!d.dia || d.dia === DIA); });
-    el.innerHTML = htmlKpis(calcKpis(descs, listaNcDe(st.nc).concat(Object.keys(st.ncman || {}).map(function (k) { return st.ncman[k]; })), finales(st.visitas)));
+    var ncs = listaNcDe(st.nc).concat(Object.keys(st.ncman || {}).map(function (k) { return st.ncman[k]; })).map(function (n) {
+      var v = visitaDe(st.visitas || {}, n.pat, n.cod); return Object.assign({}, n, { entrega: v ? v.estado : '' });
+    });
+    el.innerHTML = htmlKpis(calcKpis(descs, ncs, finales(st.visitas)));
   }
 
   // ---------- pestaña "Reporte de modulación" (histórico) ----------
@@ -1173,7 +1177,7 @@ window.LTUI = (function () {
       h += (D.recortado ? '<p class="ch-sub">Se muestran los primeros 62 días del rango.</p>' : '') +
         '<div class="kpis">' + htmlKpis(calcKpis(R.descs, R.nc, R.vis)) + '</div>';
       // Resumen por día
-      h += '<section class="ch-card rm-sec"><h3>Resumen por día</h3><div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th class="n">Clientes visitados</th><th class="n">Rechazo</th><th class="n">No concretadas</th><th class="n">Re-visitas</th>' + (rm.conDesc ? '<th class="n">Descuentos</th><th class="n">Resolución prom.</th>' : '') + '</tr></thead><tbody>' +
+      h += '<section class="ch-card rm-sec"><h3>Resumen por día</h3><div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th class="n">Clientes visitados</th><th class="n">Rechazo</th><th class="n">No concretadas</th><th class="n">Se entregaron</th>' + (rm.conDesc ? '<th class="n">Descuentos</th><th class="n">Resolución prom.</th>' : '') + '</tr></thead><tbody>' +
         D.dias.slice().reverse().map(function (d) {
           var deD = function (q) { return q.dia === d; }, k = calcKpis(R.descs.filter(deD), R.nc.filter(deD), R.vis.filter(deD));
           var cls = function (ok) { return ok == null ? '' : ok ? ' ok' : ' mal'; };
@@ -1299,9 +1303,9 @@ window.LTUI = (function () {
     var K = calcKpis(R.descs, R.nc, R.vis);
     fila(['INDICADORES']); fila(['Indicador', 'Valor', 'Objetivo', 'Resultado', 'Detalle']);
     fila(['Resolución de descuentos (min)', minDe(K.desc.prom), '< 3 min', cumple(K.desc.prom == null ? null : K.desc.prom < OBJ.desc), 'Promedio de ' + K.desc.n + ' pedidos respondidos' + (K.desc.pend ? ' · ' + K.desc.pend + ' sin responder' : '')]);
-    fila(['Re-visitas confirmadas (%)', num(K.rev.pct), '>= 65 %', cumple(K.rev.pct == null ? null : K.rev.pct >= OBJ.rev), K.rev.si + ' de ' + K.rev.n + ' visitas no concretadas']);
+    fila(['No concretadas que se entregaron (%)', num(K.rev.pct), '>= 65 %', cumple(K.rev.pct == null ? null : K.rev.pct >= OBJ.rev), K.rev.si + ' de ' + K.rev.n + ' visitas no concretadas (entrega total o parcial)']);
     fila(['Rechazo de clientes (%)', num(K.rech.pct), '< 3,5 %', cumple(K.rech.pct == null ? null : K.rech.pct < OBJ.rech), K.rech.si + ' de ' + K.rech.n + ' clientes visitados']);
-    fila([]); fila(['RESUMEN POR DÍA']); fila(['Día', 'Clientes visitados', 'Rechazos', 'Rechazo (%)', 'No concretadas', 'Re-visitas', 'Re-visitas (%)'].concat(rm.conDesc ? ['Descuentos', 'Resolución prom. (min)'] : []));
+    fila([]); fila(['RESUMEN POR DÍA']); fila(['Día', 'Clientes visitados', 'Rechazos', 'Rechazo (%)', 'No concretadas', 'Se entregaron', 'Se entregaron (%)'].concat(rm.conDesc ? ['Descuentos', 'Resolución prom. (min)'] : []));
     rm.datos.dias.slice().reverse().forEach(function (d) {
       var deD = function (q) { return q.dia === d; }, k = calcKpis(R.descs.filter(deD), R.nc.filter(deD), R.vis.filter(deD));
       fila([d, k.rech.n, k.rech.si, num(k.rech.pct), k.rev.n, k.rev.si, num(k.rev.pct)].concat(rm.conDesc ? [k.desc.n + k.desc.pend, minDe(k.desc.prom)] : []));

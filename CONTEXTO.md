@@ -175,3 +175,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - Reporte de modulación, Excel (CSV): ahora incluye Indicadores, Resumen por día, columnas de demora del cliente (promedio, visitas medidas, manual) y "Fuera de ventana", total aprobado de descuentos, estado legible, columna Momento en checklist y horas vacías en blanco.
 
 - LTUI (choferes.js): al redibujar App choferes, Reporte de modulación y Consultas se conserva lo escrito en cuadros de texto, el foco/cursor, los desplegables abiertos (chat, respondidos) y el scroll. Consultas no redibuja si no cambió nada.
+
+- KPI "Re-visitas confirmadas" reemplazado por "No concretadas que se entregaron": % de visitas no concretadas cuyo pedido terminó entregado o con entrega parcial (objetivo ≥ 65 %), en App choferes, Reporte de modulación y CSV.
