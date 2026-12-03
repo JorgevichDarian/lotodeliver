@@ -1351,7 +1351,7 @@ window.LTUI = (function () {
   // Pedidos de hoy que no se ignoraron y todavía no tienen aviso al cliente.
   function sinAvisoNR() {
     if (DIA !== hoyNR()) return 0;
-    return filasNR(st.nr || {}).filter(function (x) { return x.g.estado !== 'ignorado' && !x.g.aviso; }).length;
+    return filasNR(st.nr || {}).filter(function (x) { return x.g.estado !== 'ignorado' && !avisadoNR(x.g); }).length;
   }
   // Primera actualización del día: toma la foto de Chess si todavía no hay una.
   function capturarNR(forzarIntento) {
@@ -1377,10 +1377,41 @@ window.LTUI = (function () {
       nr.error = m === 'NOEXT' ? 'Hace falta la extensión del Tablero en este Chrome para leer Chess.' : m;
     }).then(function () { nr.capturando = false; pintarNR(); });
   }
+  function avisadoNR(g) { return !!(g.aviso || (g.push && g.push.ok)); }
+  // Página de seguimiento del cliente con el estado "no ruteado" (ahí puede activar AVISAME).
+  function segNR(dia, x, motivo, tokPrevio) {
+    var tok = tokPrevio || tokenSeg();
+    var d = { v: 1, dia: dia, cod: x.cod, cliente: x.fantasia || x.nombre || '', domicilio: [x.domicilio, x.localidad].filter(Boolean).join(', '), ll: x.ll || null,
+      pedido: x.pedido, estado: 'no_ruteado', motivo: motivo, actualizado: Date.now() };
+    if (!tokPrevio) d.creado = fb.AHORA;
+    return (tokPrevio ? fb.patch('seguimiento/' + tok, d) : fb.put('seguimiento/' + tok, d)).then(function () { return tok; });
+  }
+  // AVISAME: si el cliente activó las notificaciones, se le avisa solo apenas se guarda el motivo.
+  function pushNR(dia, x, motivo, tok) {
+    if (!api.enviarPush || !window.LTWebPush) return Promise.resolve(null);
+    return Promise.all([prepararPush(), suscripciones()]).then(function (r) {
+      var v = r[0], subs = (r[1] || {})[x.cod];
+      if (!v || !subs) return null;
+      var payload = { title: 'Logística Total', body: 'Tu pedido de hoy no fue asignado a reparto por ' + minus(motivo) + '. Comunicate con tu promotor de ventas. Tocá para ver el detalle.', url: LINK_SEG + tok, tag: 'lt-nr-' + dia };
+      var ids = Object.keys(subs), ok = 0;
+      return Promise.all(ids.map(function (id) {
+        var sub = subs[id];
+        if (!sub || !sub.endpoint || !sub.keys) return null;
+        return LTWebPush.armar(sub, payload, v).then(api.enviarPush).then(function (rr) {
+          if (rr.status >= 200 && rr.status < 300) ok++;
+          else if (rr.status === 404 || rr.status === 410) fb.del('push/' + x.cod + '/' + id).then(null, function () {});
+        }, function () { /* falló este envío */ });
+      })).then(function () { return { ok: ok, n: ids.length }; });
+    });
+  }
+  function minus(m) { m = String(m || ''); return m.charAt(0).toLowerCase() + m.slice(1); }
   function quienNR() { return (st.perfil && st.perfil.nombre) || (fb.sesion() && fb.sesion().usuario) || ''; }
-  function textoNR(motivo) {
-    return 'Buenos días, me comunico de Logística Total S.R.L., su pedido de hoy no fue asignado a reparto por ' + String(motivo || '').charAt(0).toLowerCase() + String(motivo || '').slice(1) +
-      '. Por favor comuníquese con su promotor de ventas para mas información.\nMuchas gracias!';
+  function textoNR(motivo, link) {
+    return 'Buenos días, me comunico de Logística Total S.R.L., su pedido de hoy no fue asignado a reparto por ' + minus(motivo) +
+      '. Por favor comuníquese con su promotor de ventas para mas información.' +
+      (link ? '\n\nVer el estado de su pedido: ' + link +
+        '\n\n🔔 ¿Querés que te avisemos automáticamente cuando tu pedido salga en reparto o si no pudo asignarse? Abrí el link, tocá *AVISAME* y después *Permitir*. (En iPhone: primero Compartir → Agregar a inicio y abrilo desde ese ícono.)\n' : '') +
+      '\nMuchas gracias!';
   }
   function pintarBadgeNR() {
     var t = document.getElementById('tab-noruteados'); if (!t) return;
@@ -1402,7 +1433,7 @@ window.LTUI = (function () {
     if (!fb.sesion() || !st.perfil) { el.innerHTML = '<div class="ch-card"><h2>Pedidos no ruteados</h2><p>Para ver los pedidos no ruteados, entrá primero con tu usuario en la pestaña <a href="#choferes">App choferes</a>.</p></div>'; return; }
     var dia = nr.dia || DIA, esHoyNR = dia === hoyNR(), d = datosNR(dia), filas = filasNR(d), c = d.captura;
     var vis = filas.filter(function (x) { return x.g.estado !== 'ignorado'; }), ign = filas.filter(function (x) { return x.g.estado === 'ignorado'; });
-    var reg = vis.filter(function (x) { return x.g.estado === 'guardado'; }), avis = vis.filter(function (x) { return x.g.aviso; });
+    var reg = vis.filter(function (x) { return x.g.estado === 'guardado'; }), avis = vis.filter(function (x) { return avisadoNR(x.g); }), conPush = vis.filter(function (x) { return x.g.push && x.g.push.ok; }).length;
     var porMot = {}; reg.forEach(function (x) { porMot[x.g.motivo] = (porMot[x.g.motivo] || 0) + 1; });
     var h = '<div class="nr-cab"><div><h2 class="ch-tit">Pedidos no ruteados</h2><p class="ch-sub">Pedidos del día que en Chess quedaron pendientes de distribuir, en "Errores de facturación" o en "2da vuelta". La foto se toma una vez por día, con la primera actualización del Tablero.</p></div>' +
       '<div class="nr-dia"><button type="button" class="ch-mini" data-nrd="-1" aria-label="Día anterior">‹</button><input type="date" id="nr-dia" value="' + esc(dia) + '"><button type="button" class="ch-mini" data-nrd="1" aria-label="Día siguiente">›</button>' +
@@ -1416,7 +1447,7 @@ window.LTUI = (function () {
       h += '<div class="kpis nr-kpis">' +
         '<div class="kpi sd"><span class="kpi-tit">Pedidos no ruteados</span><b class="kpi-val">' + vis.length + '</b><span class="kpi-det">' + nClientesNR(vis) + ' clientes · ' + nf1(vis.reduce(function (a, x) { return a + (+x.bultos || 0); }, 0)) + ' bultos · ' + plata(vis.reduce(function (a, x) { return a + (+x.importe || 0); }, 0)) + '</span></div>' +
         '<div class="kpi ' + (reg.length === vis.length ? 'ok' : 'mal') + '"><span class="kpi-tit">Con motivo registrado</span><b class="kpi-val">' + reg.length + ' de ' + vis.length + '</b><span class="kpi-det">' + (Object.keys(porMot).map(function (m) { return esc(m) + ': ' + porMot[m]; }).join(' · ') || 'Sin motivos cargados') + '</span></div>' +
-        '<div class="kpi ' + (avis.length === vis.length ? 'ok' : 'mal') + '"><span class="kpi-tit">Clientes avisados</span><b class="kpi-val">' + avis.length + ' de ' + vis.length + '</b><span class="kpi-det">Aviso por WhatsApp del modulador</span></div></div>' +
+        '<div class="kpi ' + (avis.length === vis.length ? 'ok' : 'mal') + '"><span class="kpi-tit">Clientes avisados</span><b class="kpi-val">' + avis.length + ' de ' + vis.length + '</b><span class="kpi-det">Por WhatsApp del modulador' + (conPush ? ' o AVISAME (' + conPush + ' automáticos)' : ' o AVISAME') + '</span></div></div>' +
         '<p class="ch-sub nr-foto">Foto de Chess del ' + esc(fechaLarga(dia)) + ' a las ' + hhmm(c.t || c.tLocal) + (c.por ? ' (' + esc(c.por) + ')' : '') + '.</p>';
       if (!vis.length) h += '<div class="ch-card"><p class="ch-vacio">' + (filas.length ? 'Todos los pedidos de este día se ignoraron.' : 'No quedaron pedidos sin rutear este día.') + '</p></div>';
       else {
@@ -1424,13 +1455,14 @@ window.LTUI = (function () {
           vis.map(function (x) {
             var g = x.g, tel = api.telDe ? api.telDe(x.cod) : '';
             return '<tr data-nr="' + esc(x.k) + '" class="' + (g.estado === 'guardado' ? 'nr-ok' : '') + '"><td><span class="nr-lugar ' + esc(x.lugar) + '">' + esc(LUGAR_NR[x.lugar] || x.transporte) + '</span></td>' +
-              '<td><b>' + esc(x.cod) + '</b> ' + esc(x.nombre) + (x.fantasia && x.fantasia !== x.nombre ? '<br><span class="ch-sub">' + esc(x.fantasia) + '</span>' : '') + '<br><span class="ch-sub">' + esc([x.localidad, x.ruta].filter(Boolean).join(' · ')) + '</span></td>' +
+              '<td><b>' + esc(x.cod) + '</b> ' + esc(x.nombre) + (x.fantasia && x.fantasia !== x.nombre ? '<br><span class="ch-sub">' + esc(x.fantasia) + '</span>' : '') + '<br><span class="ch-sub">' + esc([x.localidad, x.ruta].filter(Boolean).join(' · ')) + '</span>' + (push.subs && push.subs[x.cod] ? ' <span class="nr-avisame" title="El cliente activó AVISAME: al guardar el motivo recibe la notificación">🔔 AVISAME</span>' : '') + '</td>' +
               '<td>' + esc(x.pedido) + '</td><td class="n">' + nf1(x.bultos) + '</td><td class="n">' + plata(x.importe) + '</td>' +
               '<td><select data-nrm="' + esc(x.k) + '"><option value="">Elegí un motivo</option>' + MOTIVOS_NR.map(function (m) { return '<option' + (g.motivo === m ? ' selected' : '') + '>' + esc(m) + '</option>'; }).join('') + '</select></td>' +
               '<td><input data-nrc="' + esc(x.k) + '" value="' + esc(g.comentario || '') + '" placeholder="Opcional"></td>' +
               '<td class="nr-acc"><button type="button" class="ch-btn ok" data-nrg="' + esc(x.k) + '">Guardar</button><button type="button" class="ch-btn malo" data-nri="' + esc(x.k) + '">Ignorar</button>' +
               (g.estado === 'guardado' ? '<span class="ch-sub">Registrado por ' + esc(g.por || '') + ' ' + hhmm(g.t) + '</span>' : '') + '</td>' +
-              '<td class="nr-wa">' + (g.aviso ? '<span class="nr-avisado">✓ Avisado ' + hhmm(g.aviso.t) + (g.aviso.por ? ' · ' + esc(g.aviso.por) : '') + '</span>' : '') +
+              '<td class="nr-wa">' + (g.push && g.push.ok ? '<span class="nr-avisado">🔔 AVISAME ' + hhmm(g.push.t) + '</span>' : g.push && g.push.n ? '<span class="ch-sub">🔔 AVISAME no llegó</span>' : '') +
+              (g.aviso ? '<span class="nr-avisado">✓ WhatsApp ' + hhmm(g.aviso.t) + (g.aviso.por ? ' · ' + esc(g.aviso.por) : '') + '</span>' : '') +
               (!esHoyNR ? '' : tel ? '<button type="button" class="ch-btn wa" data-nrw="' + esc(x.k) + '">' + (g.aviso ? 'Avisar de nuevo' : 'Avisar por WhatsApp') + '</button>' : '<span class="ch-sub">Sin celular en la base</span>') + '</td></tr>';
           }).join('') + '</tbody></table></div></div>';
       }
@@ -1458,11 +1490,28 @@ window.LTUI = (function () {
     var guardar = function (k, extra) {
       var f = leerFila(k), g = (d.gestion || {})[k] || {};
       if (!f.motivo) { var s = el.querySelector('[data-nrm="' + k + '"]'); if (s) { s.classList.add('falta'); s.focus(); } alert('Elegí el motivo antes de guardar.'); return null; }
-      return fb.patch(base + k, Object.assign({ estado: 'guardado', motivo: f.motivo, comentario: f.comentario || null, por: quienNR(), t: fb.AHORA, tLocal: Date.now(), uid: fb.sesion().uid, aviso: g.aviso || null }, extra || {}));
+      return fb.patch(base + k, Object.assign({ estado: 'guardado', motivo: f.motivo, comentario: f.comentario || null, por: quienNR(), t: fb.AHORA, tLocal: Date.now(), uid: fb.sesion().uid, aviso: g.aviso || null, push: g.push || null }, extra || {}));
     };
     Array.prototype.forEach.call(el.querySelectorAll('[data-nrm]'), function (s) { s.onchange = function () { s.classList.remove('falta'); }; });
+    // Después de guardar: si el cliente tiene AVISAME, recibe la notificación (una vez por motivo).
+    var avisarPush = function (k, motivo) {
+      var x = filasNR(d).filter(function (y) { return y.k === k; })[0], g = (d.gestion || {})[k] || {};
+      if (!x || dia !== hoyNR() || (g.push && g.push.motivo === motivo && g.push.ok)) return Promise.resolve();
+      return suscripciones().then(function (subs) {
+        if (!subs || !subs[x.cod]) return;
+        var tok = (g.push && g.push.tok) || (g.aviso && g.aviso.tok) || null;
+        return segNR(dia, x, motivo, tok).then(function (t) {
+          return pushNR(dia, x, motivo, t).then(function (r) {
+            if (r) return fb.patch(base + k, { push: { t: fb.AHORA, tLocal: Date.now(), ok: r.ok, n: r.n, tok: t, motivo: motivo, por: quienNR() } });
+          });
+        });
+      }).then(null, function () { /* sin AVISAME: queda el WhatsApp */ });
+    };
     Array.prototype.forEach.call(el.querySelectorAll('[data-nrg]'), function (b) {
-      b.onclick = function () { var p = guardar(b.getAttribute('data-nrg')); if (!p) return; b.disabled = true; p.then(refrescar, function (e) { alert('No se pudo guardar: ' + e.message); b.disabled = false; }); };
+      b.onclick = function () {
+        var k = b.getAttribute('data-nrg'), mot = leerFila(k).motivo, p = guardar(k); if (!p) return; b.disabled = true;
+        p.then(function () { return avisarPush(k, mot); }).then(refrescar, function (e) { alert('No se pudo guardar: ' + e.message); b.disabled = false; });
+      };
     });
     Array.prototype.forEach.call(el.querySelectorAll('[data-nri]'), function (b) {
       b.onclick = function () {
@@ -1481,10 +1530,16 @@ window.LTUI = (function () {
         if (!f.motivo) { alert('Elegí el motivo: va en el mensaje al cliente.'); var s = el.querySelector('[data-nrm="' + k + '"]'); if (s) { s.classList.add('falta'); s.focus(); } return; }
         var tel = api.telDe ? api.telDe(x.cod) : '';
         if (!tel) return;
-        window.open('https://wa.me/' + tel + '?text=' + encodeURIComponent(textoNR(f.motivo)), '_blank');
-        // Al avisar queda registrado con el motivo del mensaje.
-        var p = guardar(k, { aviso: { t: fb.AHORA, tLocal: Date.now(), por: quienNR(), tel: tel, motivo: f.motivo } });
-        if (p) p.then(refrescar, function (e) { alert('Se abrió WhatsApp, pero no se pudo registrar el aviso: ' + e.message); });
+        // La ventana se abre ya (si se abre después de esperar a Firebase, el navegador la bloquea) y se le pone la dirección al tener el link.
+        var w = window.open('', '_blank'), g = x.g, tok0 = (g.aviso && g.aviso.tok) || (g.push && g.push.tok) || null;
+        b.disabled = true;
+        segNR(dia, x, f.motivo, tok0).then(function (t) { return t; }, function () { return null; }).then(function (tok) {
+          var url = 'https://wa.me/' + tel + '?text=' + encodeURIComponent(textoNR(f.motivo, tok ? LINK_SEG + tok : ''));
+          if (w) w.location = url; else window.open(url, '_blank');
+          // Al avisar queda registrado con el motivo del mensaje.
+          var p = guardar(k, { aviso: { t: fb.AHORA, tLocal: Date.now(), por: quienNR(), tel: tel, motivo: f.motivo, tok: tok } });
+          if (p) p.then(refrescar, function (e) { alert('Se abrió WhatsApp, pero no se pudo registrar el aviso: ' + e.message); b.disabled = false; });
+        });
       };
     });
   }
@@ -1509,7 +1564,9 @@ window.LTUI = (function () {
     },
     dia: function () { return DIA; },
     // Pestaña "Pedidos no ruteados".
-    abrirNoRuteados: function (el) { nr.el = el; if (!nr.dia) nr.dia = DIA; if (nr.dia !== DIA && !nr.otro) leerOtroNR(); else pintarNR(); },
+    abrirNoRuteados: function (el) {
+      nr.el = el; if (!nr.dia) nr.dia = DIA;
+      if (fb && fb.sesion() && esModulador()) suscripciones().then(function () { pintarNR(); }, function () {}); if (nr.dia !== DIA && !nr.otro) leerOtroNR(); else pintarNR(); },
     noRuteadosSinAviso: function () { return sinAvisoNR(); },
     capturarNoRuteados: function () { capturarNR(true); },
     pedirExt: null,

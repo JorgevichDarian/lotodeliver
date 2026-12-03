@@ -813,3 +813,4 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .ch-badge.nr{background:var(--ambar,#F59E0B)}
 .nr-ign li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .nr-tabla td:nth-child(3){white-space:nowrap}
+.nr-avisame{display:inline-block;margin-top:2px;padding:1px 6px;border-radius:8px;background:#FFF3D0;color:#8A5A00;font-size:11.5px;font-weight:600;white-space:nowrap}

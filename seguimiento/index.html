@@ -85,9 +85,13 @@ footer{text-align:center;font-size:13px;color:var(--tenue);margin-top:18px;line-
     var d = datos;
     if (!d) { mensaje('Enlace no válido o vencido', 'No encontramos este seguimiento. Si tenés dudas, respondé el WhatsApp que te enviamos.'); return; }
     var otroDia = d.dia && d.dia !== hoy();
-    var e = d.estado || 'en_camino', fin = { entregado: 1, parcial: 1, no_entregado: 1, no_concretada: 1 }[e];
+    var e = d.estado || 'en_camino', fin = { entregado: 1, parcial: 1, no_entregado: 1, no_concretada: 1, no_ruteado: 1 }[e];
     var h = '', paso = e === 'en_el_lugar' ? 3 : fin ? 4 : d.antes === 0 ? 2 : 1;
-    if (otroDia && !fin) h += '<div class="card estado"><h2>Seguimiento del ' + esc(d.dia.split('-').reverse().slice(0, 2).join('/')) + '</h2><p>Este enlace corresponde a una entrega de otro día.</p></div>';
+    if (e === 'no_ruteado') {
+      // Pedido que no se asignó a reparto ese día (lo avisa el modulador desde el Tablero).
+      h += '<div class="card estado mal"><h2>' + (otroDia ? 'Tu pedido del ' + esc(d.dia.split('-').reverse().slice(0, 2).join('/')) : 'Tu pedido de hoy') + ' no fue asignado a reparto</h2><p>' +
+        (d.motivo ? 'Motivo: <b>' + esc(d.motivo) + '</b>. ' : '') + 'Por favor comunicate con tu promotor de ventas para más información.</p></div>';
+    } else if (otroDia && !fin) h += '<div class="card estado"><h2>Seguimiento del ' + esc(d.dia.split('-').reverse().slice(0, 2).join('/')) + '</h2><p>Este enlace corresponde a una entrega de otro día.</p></div>';
     else {
       var est = '';
       if (e === 'entregado') est = '<div class="card estado ok"><h2>¡Pedido entregado!</h2><p>Entregado a las ' + hhmm(d.tFin || d.actualizado) + '. Gracias por elegirnos.</p></div>';
@@ -160,7 +164,7 @@ footer{text-align:center;font-size:13px;color:var(--tenue);margin-top:18px;line-
       if (!r.ok) throw new Error('No se pudo guardar el aviso. Probá de nuevo.');
       localStorage.setItem('ltAvisame', datos.cod);
       av.estado = 'activo';
-      try { navigator.serviceWorker.ready.then(function (r2) { r2.showNotification('Logística Total', { body: '¡Listo! Te vamos a avisar cuando tu pedido salga en reparto.', icon: '../icono.png', tag: 'lt-ok' }); }); } catch (e) { /* opcional */ }
+      try { navigator.serviceWorker.ready.then(function (r2) { r2.showNotification('Logística Total', { body: '¡Listo! Te vamos a avisar cuando tu pedido salga en reparto o si no pudo asignarse.', icon: '../icono.png', tag: 'lt-ok' }); }); } catch (e) { /* opcional */ }
     }).catch(function (e) {
       if (e.message === 'bloqueado') av.estado = 'bloqueado'; else av.error = e.message || 'No se pudo activar el aviso.';
     }).then(function () { av.ocupado = false; pintarAvisame(); });
@@ -178,11 +182,11 @@ footer{text-align:center;font-size:13px;color:var(--tenue);margin-top:18px;line-
     if (!el || !datos || !datos.cod) return;
     if (av.estado === null) { revisarAvisame(); return; }
     var h;
-    if (av.estado === 'activo') h = '<div class="card avisame ok"><h3>🔔 Aviso automático activado</h3><p>Te vamos a mandar una notificación a este celular cada vez que tu pedido salga en reparto, con el link para seguirlo en vivo.</p><button type="button" class="btn-link" id="av-off">Desactivar avisos</button></div>';
+    if (av.estado === 'activo') h = '<div class="card avisame ok"><h3>🔔 Aviso automático activado</h3><p>Te vamos a mandar una notificación a este celular cada vez que tu pedido salga en reparto (con el link para seguirlo en vivo) o si no pudo asignarse a reparto.</p><button type="button" class="btn-link" id="av-off">Desactivar avisos</button></div>';
     else if (av.estado === 'ios') h = '<div class="card avisame"><h3>🔔 ¿Querés que te avisemos cuando salga tu pedido?</h3><p>En iPhone hay que agregar esta página a tu pantalla de inicio:</p><ol><li>Tocá el botón <b>Compartir</b> (el cuadrado con la flecha) de Safari.</li><li>Elegí <b>Agregar a inicio</b>.</li><li>Abrí la página desde el ícono nuevo y tocá <b>AVISAME</b>.</li></ol></div>';
     else if (av.estado === 'nosoporta') h = '<div class="card avisame"><h3>🔔 Aviso automático</h3><p>Este navegador no permite notificaciones. Abrí este link con <b>Chrome</b> (en Android) para activar <b>AVISAME</b>.</p></div>';
     else if (av.estado === 'bloqueado') h = '<div class="card avisame"><h3>🔔 Las notificaciones están bloqueadas</h3><p>Para recibir el aviso, habilitalas: tocá el candado o los tres puntos junto a la dirección → <b>Permisos</b> / <b>Configuración del sitio</b> → <b>Notificaciones: Permitir</b>. Después volvé a abrir este link y tocá AVISAME.</p></div>';
-    else h = '<div class="card avisame"><h3>🔔 ¿Querés que te avisemos cuando salga tu pedido?</h3><p>Tocá <b>AVISAME</b> y después <b>Permitir</b>. Desde ahora te llega una notificación a este celular cada vez que tu pedido salga en reparto.</p>' +
+    else h = '<div class="card avisame"><h3>🔔 ¿Querés que te avisemos cuando salga tu pedido?</h3><p>Tocá <b>AVISAME</b> y después <b>Permitir</b>. Desde ahora te llega una notificación a este celular cada vez que tu pedido salga en reparto o si no pudo asignarse a reparto.</p>' +
       '<button type="button" class="btn-avisame" id="av-on"' + (av.ocupado ? ' disabled' : '') + '>' + (av.ocupado ? 'Activando…' : 'AVISAME') + '</button>' + (av.error ? '<p style="color:var(--rojo)">' + esc(av.error) + '</p>' : '') + '</div>';
     el.innerHTML = h;
     var on = document.getElementById('av-on'); if (on) on.onclick = activarAvisame;
