@@ -831,3 +831,4 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .cp-pago{margin-bottom:4px}.cp-pago.viejo{opacity:.55;text-decoration:line-through}
 .cp-est{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600;background:#EEF0F3;white-space:nowrap}
 .cp-est.entregado{background:#DCFCE7;color:#14532D}.cp-est.parcial{background:#FEF3C7;color:#92400E}.cp-est.modulado{background:#FDE7E7;color:#A12222}
+.cp-filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap}

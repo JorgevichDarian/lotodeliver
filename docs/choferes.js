@@ -1355,18 +1355,34 @@ window.LTUI = (function () {
 
   // ---------- control de pagos (lo que el chofer registró en la app: método, efectivo y comprobante) ----------
   var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto' };
-  var cp = { el: null, abiertos: {}, filtro: '' };
-  function pagosDeCli(pat, cod) {
-    var p = (st.pagos || {})[pat] || {};
+  var cp = { el: null, abiertos: {}, filtro: '', dia: '', otro: null, leyendo: false, error: '' };
+  // Datos del día elegido en la pestaña: el del Tablero llega en vivo; otro día se lee una vez.
+  function datosCP() {
+    if (!cp.dia || cp.dia === DIA) return { dia: DIA, rutas: st.rutas, visitas: st.visitas || {}, pagos: st.pagos || {}, sesiones: st.sesiones || {}, desc: st.desc || {} };
+    return cp.otro ? Object.assign({ dia: cp.dia }, cp.otro) : { dia: cp.dia, rutas: null, visitas: {}, pagos: {}, sesiones: {}, desc: {} };
+  }
+  function leerOtroCP() {
+    var d = cp.dia; cp.otro = null; cp.error = '';
+    if (!d || d === DIA) { pintarPagos(); return; }
+    cp.leyendo = true; pintarPagos();
+    var g = function (k) { return fb.get('dias/' + d + '/' + k).then(function (v) { return v || {}; }); };
+    var desc = fb.get('descuentos', '&orderBy=' + encodeURIComponent('"dia"') + '&equalTo=' + encodeURIComponent('"' + d + '"')).then(function (v) { return v || {}; }, function () { return {}; });
+    Promise.all([g('rutas'), g('visitas'), g('pagos'), g('sesiones'), desc]).then(function (r) {
+      if (cp.dia === d) cp.otro = { rutas: r[0], visitas: r[1], pagos: r[2], sesiones: r[3], desc: r[4] };
+    }, function (e) { cp.error = 'No se pudo leer el ' + d.split('-').reverse().join('/') + ': ' + e.message; })
+      .then(function () { cp.leyendo = false; pintarPagos(); });
+  }
+  function pagosDeCli(D, pat, cod) {
+    var p = (D.pagos || {})[pat] || {};
     return Object.keys(p).map(function (k) { return Object.assign({ id: k }, p[k]); }).filter(function (x) { return x && x.cliente === cod; })
       .sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
   }
-  function totalCli(c, cod) {
+  function totalCli(D, c, cod) {
     var fs = c.facturas || [], bruto = !fs.length ? Math.max(0, +c.importe || 0) : fs.reduce(function (a, f) {
       var m = Math.abs(+f.importe || 0), nc = /NOTA\s*(DE\s*)?CR[EÉ]D|N\.?\s*CR[EÉ]D|^N\.?C\.?[\s\-]|CREDITO/i.test(String(f.nro || '')) || +f.importe < 0;
       return a + (nc ? -m : m);
     }, 0);
-    var desc = Object.keys(st.desc || {}).map(function (k) { return st.desc[k]; }).filter(function (d) { return d && d.cliente === cod && d.estado === 'aprobado' && +d.monto > 0 && (!d.dia || d.dia === DIA); })
+    var desc = Object.keys(D.desc || {}).map(function (k) { return D.desc[k]; }).filter(function (d) { return d && d.cliente === cod && d.estado === 'aprobado' && +d.monto > 0 && (!d.dia || d.dia === D.dia); })
       .reduce(function (a, d) { return a + (+d.monto || 0); }, 0);
     return bruto - desc;
   }
@@ -1380,35 +1396,44 @@ window.LTUI = (function () {
       if (win) win.location = url; else { var l = document.createElement('a'); l.href = url; l.download = nombre || a.nombre || 'comprobante'; l.click(); }
     }).catch(function (e) { if (win) win.close(); alert('No se pudo abrir el comprobante: ' + e.message); });
   }
-  function resumenCam(pat) {
-    var r = st.rutas[pat] || {}, cl = r.clientes || {}, cods = Object.keys(cl).filter(function (k) { return !/^BROMA-/.test(k); });
+  function resumenCam(D, pat) {
+    var r = D.rutas[pat] || {}, cl = r.clientes || {}, cods = Object.keys(cl).filter(function (k) { return !/^BROMA-/.test(k); });
     var o = { n: cods.length, entregados: 0, conPago: 0, sinPago: 0, efectivo: 0, comp: 0, cobrar: 0 };
     cods.forEach(function (cod) {
-      var v = st.visitas && st.visitas[pat] && st.visitas[pat][cod], ent = v && (v.estado === 'entregado' || v.estado === 'parcial'), ps = pagosDeCli(pat, cod);
-      if (ent) { o.entregados++; o.cobrar += totalCli(cl[cod], cod); }
+      var v = D.visitas[pat] && D.visitas[pat][cod], ent = v && (v.estado === 'entregado' || v.estado === 'parcial'), ps = pagosDeCli(D, pat, cod);
+      if (ent) { o.entregados++; o.cobrar += totalCli(D, cl[cod], cod); }
       var ult = ps[ps.length - 1];
       if (ult) { o.conPago++; o.efectivo += +ult.efectivo || 0; if (ult.comprobante) o.comp++; } else if (ent) o.sinPago++;
     });
     return o;
+  }
+  function atarDiaCP(el, dia) {
+    var ir = function (d) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > LTFirebase.dia()) return; cp.dia = d; cp.abiertos = {}; leerOtroCP(); };
+    var inp = document.getElementById('cp-dia'); if (inp) inp.onchange = function () { ir(inp.value); };
+    Array.prototype.forEach.call(el.querySelectorAll('[data-cpd]'), function (b) { b.onclick = function () { ir(diaMas(dia, +b.getAttribute('data-cpd'))); }; });
+    var bh = el.querySelector('[data-cphoy]'); if (bh) bh.onclick = function () { ir(LTFirebase.dia()); };
   }
   function pintarPagos() {
     var el = cp.el;
     if (!el || el.hidden) return;
     if (!fb) { el.innerHTML = '<div class="ch-card"><p>Falta conectar la app con Firebase.</p></div>'; return; }
     if (!fb.sesion() || !st.perfil) { el.innerHTML = '<div class="ch-card"><h2>Control de pagos</h2><p>Para ver los pagos, entrá primero con tu usuario en la pestaña <a href="#choferes">App choferes</a>.</p></div>'; return; }
-    var pats = Object.keys(st.rutas || {}).sort(), tot = { n: 0, entregados: 0, conPago: 0, sinPago: 0, efectivo: 0, comp: 0, cobrar: 0 }, res = {};
-    pats.forEach(function (p) { var o = res[p] = resumenCam(p); Object.keys(tot).forEach(function (k) { tot[k] += o[k]; }); });
+    var D = datosCP(), pats = Object.keys(D.rutas || {}).sort(), tot = { n: 0, entregados: 0, conPago: 0, sinPago: 0, efectivo: 0, comp: 0, cobrar: 0 }, res = {};
+    pats.forEach(function (p) { var o = res[p] = resumenCam(D, p); Object.keys(tot).forEach(function (k) { tot[k] += o[k]; }); });
     var q = cp.filtro.trim().toLowerCase();
-    var h = '<div class="nr-cab"><div><h2 class="ch-tit">Control de pagos</h2><p class="ch-sub">Pagos que registran los choferes en la app (' + esc(DIA.split('-').reverse().join('/')) + ', el día elegido arriba): método, efectivo entregado y comprobante de transferencia. Los comprobantes se guardan ' + DIAS_COMP + ' días.</p></div>' +
-      '<input type="search" id="cp-buscar" class="cp-buscar" placeholder="Buscar camión, chofer o cliente" value="' + esc(cp.filtro) + '"></div>';
-    if (!st.rutas) { el.innerHTML = h + '<p class="ch-vacio">Cargando las rutas…</p>'; return; }
+    var h = '<div class="nr-cab"><div><h2 class="ch-tit">Control de pagos</h2><p class="ch-sub">Pagos que registran los choferes en la app: método, efectivo entregado y comprobante de transferencia. Los comprobantes se guardan ' + DIAS_COMP + ' días.</p></div>' +
+      '<div class="cp-filtros"><div class="nr-dia"><button type="button" class="ch-mini" data-cpd="-1" aria-label="Día anterior">‹</button><input type="date" id="cp-dia" value="' + esc(D.dia) + '" max="' + esc(LTFirebase.dia()) + '"><button type="button" class="ch-mini" data-cpd="1" aria-label="Día siguiente">›</button>' +
+      (D.dia !== LTFirebase.dia() ? '<button type="button" class="ch-mini" data-cphoy>Hoy</button>' : '') + '</div>' +
+      '<input type="search" id="cp-buscar" class="cp-buscar" placeholder="Buscar camión, chofer o cliente" value="' + esc(cp.filtro) + '"></div></div>';
+    if (cp.error) h += '<div class="err">' + esc(cp.error) + '</div>';
+    if (cp.leyendo || !D.rutas) { el.innerHTML = h + '<p class="ch-vacio">' + (cp.leyendo ? 'Leyendo los pagos del ' + esc(D.dia.split('-').reverse().join('/')) + '…' : 'Cargando las rutas…') + '</p>'; atarDiaCP(el, D.dia); return; }
     h += '<div class="kpis nr-kpis">' +
       '<div class="kpi ' + (tot.sinPago ? 'mal' : 'ok') + '"><span class="kpi-tit">Entregados con pago registrado</span><b class="kpi-val">' + (tot.entregados - tot.sinPago) + ' de ' + tot.entregados + '</b><span class="kpi-det">' + tot.sinPago + ' entregados sin registrar el pago</span></div>' +
       '<div class="kpi sd"><span class="kpi-tit">Efectivo declarado</span><b class="kpi-val">' + plata(tot.efectivo) + '</b><span class="kpi-det">Total a cobrar de lo entregado: ' + plata(tot.cobrar) + '</span></div>' +
       '<div class="kpi sd"><span class="kpi-tit">Comprobantes de transferencia</span><b class="kpi-val">' + tot.comp + '</b><span class="kpi-det">' + tot.conPago + ' clientes con pago registrado</span></div></div>';
     var hay = 0;
     h += pats.map(function (pat) {
-      var r = st.rutas[pat], o = res[pat], s = st.sesiones[pat] || {}, chofer = s.nombre || s.usuario || r.chofer || '';
+      var r = D.rutas[pat], o = res[pat], s = D.sesiones[pat] || {}, chofer = s.nombre || s.usuario || r.chofer || '';
       var cl = r.clientes || {}, cods = Object.keys(cl).filter(function (k) { return !/^BROMA-/.test(k); }).sort(function (a, b) { return (cl[a].n || 0) - (cl[b].n || 0); });
       var coinciCam = !q || pat.toLowerCase().indexOf(q) >= 0 || chofer.toLowerCase().indexOf(q) >= 0;
       var coinciCli = q && !coinciCam ? cods.filter(function (cod) { return cod.indexOf(q) >= 0 || String(cl[cod].nombre || '').toLowerCase().indexOf(q) >= 0; }) : null;
@@ -1416,7 +1441,7 @@ window.LTUI = (function () {
       hay++;
       var abierto = cp.abiertos[pat] || (coinciCli && coinciCli.length);
       var filas = (coinciCli || cods).map(function (cod) {
-        var c = cl[cod], v = st.visitas && st.visitas[pat] && st.visitas[pat][cod], ps = pagosDeCli(pat, cod), ent = v && (v.estado === 'entregado' || v.estado === 'parcial');
+        var c = cl[cod], v = D.visitas[pat] && D.visitas[pat][cod], ps = pagosDeCli(D, pat, cod), ent = v && (v.estado === 'entregado' || v.estado === 'parcial');
         var est = v ? EST_VIS[v.estado] || v.estado : 'Pendiente';
         var pagoTxt = ps.length ? ps.map(function (x, i) {
           return '<div class="cp-pago' + (i < ps.length - 1 ? ' viejo' : '') + '"><b>' + esc(MET_PAGO[x.metodo] || x.metodo) + '</b>' + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') +
@@ -1424,7 +1449,7 @@ window.LTUI = (function () {
             '<span class="ch-sub"> ' + hhmm(x.tLocal) + (x.nota ? ' · ' + esc(x.nota) : '') + (i < ps.length - 1 ? ' · reemplazado' : '') + '</span></div>';
         }).join('') : '<span class="ch-sub">' + (ent ? '⚠ Sin registrar' : 'Sin registrar') + '</span>';
         return '<tr class="' + (ent && !ps.length ? 'cp-falta' : '') + '"><td class="n">' + (c.n || '') + '</td><td><b>' + esc(cod) + '</b> ' + esc(c.nombre || '') + '<br><span class="ch-sub">' + esc(c.localidad || '') + '</span></td>' +
-          '<td><span class="cp-est ' + esc(v ? v.estado : 'pend') + '">' + esc(est) + '</span></td><td class="n">' + plata(totalCli(c, cod)) + '</td><td>' + pagoTxt + '</td></tr>';
+          '<td><span class="cp-est ' + esc(v ? v.estado : 'pend') + '">' + esc(est) + '</span></td><td class="n">' + plata(totalCli(D, c, cod)) + '</td><td>' + pagoTxt + '</td></tr>';
       }).join('');
       return '<details class="ch-card cp-cam" data-cam="' + esc(pat) + '"' + (abierto ? ' open' : '') + '><summary>' + chapa(pat) + '<span class="cp-chofer">' + esc(chofer) + '</span>' +
         '<span class="cp-res"><b>' + (o.entregados - o.sinPago) + '/' + o.entregados + '</b> entregados con pago · efectivo <b>' + plata(o.efectivo) + '</b> · ' + o.comp + (o.comp === 1 ? ' comprobante' : ' comprobantes') + (o.sinPago ? ' · <span class="cp-alerta">' + o.sinPago + ' sin registrar</span>' : '') + '</span></summary>' +
@@ -1436,6 +1461,7 @@ window.LTUI = (function () {
     if (ui) LTUI.poner(el, ui);
     Array.prototype.forEach.call(el.querySelectorAll('details[data-cam]'), function (d) { d.ontoggle = function () { cp.abiertos[d.getAttribute('data-cam')] = d.open; }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-comp]'), function (b) { b.onclick = function (e) { e.preventDefault(); verComprobante(b.getAttribute('data-comp'), b.getAttribute('data-nom')); }; });
+    atarDiaCP(el, D.dia);
     var bq = document.getElementById('cp-buscar'); if (bq) bq.oninput = function () { cp.filtro = bq.value; pintarPagos(); var b2 = document.getElementById('cp-buscar'); if (b2) { b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); } };
   }
   // ---------- pedidos no ruteados (foto del día de Chess, motivo, aviso por WhatsApp) ----------
