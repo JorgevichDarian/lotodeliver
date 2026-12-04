@@ -214,7 +214,11 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--naranja)
 /* descuento con varios SKU */
 .skus{border:0;padding:0;margin:0}
 .skus legend{padding:0;margin-bottom:6px}
-.fila-sku{display:grid;grid-template-columns:1fr 92px 44px;gap:8px;margin-bottom:8px;align-items:center}
+.fila-sku{display:flex;flex-direction:column;gap:6px;margin-bottom:10px;padding:8px;border:1px solid #e2e5ea;border-radius:10px;background:#fafbfc}
+.fila-sku .s-top{display:grid;grid-template-columns:1fr 44px;gap:8px;align-items:center}
+.fila-sku .s-cants{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fila-sku .s-cants label{display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:600;color:#374151}
+.fila-sku .s-cants small{font-weight:400;color:#6b7280}
 .fila-sku select,.fila-sku input{min-width:0}
 .fila-sku .s-quitar{width:44px;height:44px}
 .d-items{margin:4px 0 0;padding-left:18px;font-size:14px}
@@ -351,3 +355,4 @@ legend small{font-weight:400;color:#5b6470}
 .pp-cli small{color:#6b7280;font-weight:400;margin-left:6px}
 .ven.hab{margin-top:2px;font-size:14px;color:#4b5563}.ven.hab small{color:#6b7280}
 .aviso-version{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9999;background:#2563EB;color:#fff;border:0;border-radius:12px;padding:14px 16px;font:inherit;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+.fila-sku .s-fact{margin:0;font-size:13px;color:#4b5563}

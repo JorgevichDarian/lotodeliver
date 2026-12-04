@@ -743,9 +743,15 @@ window.LTUI = (function () {
   }
   // Cantidad cargada por el chofer: lo de antes de la coma son bultos y lo de después, unidades ("1,03" = 1 bulto y 3 unidades).
   function leerCantidad(x) {
+    if (x.bultos != null || x.unidades != null) return { bultos: +x.bultos || 0, unidades: +x.unidades || 0 }; // app nueva: dos campos
     var t = String(x.cantTxt != null ? x.cantTxt : x.cantidad == null ? '' : x.cantidad).trim().replace(',', '.');
     var m = /^(\d*)(?:\.(\d+))?$/.exec(t);
     return m ? { bultos: +(m[1] || 0), unidades: +(m[2] || 0) } : null;
+  }
+  function cantTexto(x) {
+    if (x.bultos == null && x.unidades == null) return x.cantidad + ' bultos';
+    var b = +x.bultos || 0, u = +x.unidades || 0;
+    return (b ? b + (b === 1 ? ' bulto' : ' bultos') : '') + (b && u ? ' y ' : '') + (u ? u + (u === 1 ? ' unidad' : ' unidades') : '') || '0';
   }
   function calcDescuento(d) {
     var r = st.rutas && st.rutas[d.pat], c = r && r.clientes && r.clientes[d.cliente];
@@ -792,7 +798,7 @@ window.LTUI = (function () {
       return '<li class="ch-d ' + d.estado + '"><div class="ch-d-cab">' + chapa(d.pat) + '<div><b>' + esc(d.cliente + ' · ' + (d.nombreCliente || '')) + '</b><span>' + esc(d.nombre || d.usuario) + ' · ' + (d.dia !== DIA ? d.dia.split('-').reverse().join('/') + ' ' : '') + hhmm(d.tLocal) + '</span></div>' +
         '<div class="ch-d-der">' + chipEspera(d, abierto) + (abierto ? '' : '<span class="ch-pill ' + d.estado + '">' + (d.estado === 'aprobado' ? 'Aprobado' : 'Rechazado') + '</span>') + '</div></div>' +
         '<dl><dt>Factura</dt><dd>' + esc(d.factura) + '</dd>' + (d.items && d.items.length
-          ? '<dt>' + (d.items.length > 1 ? 'SKUs' : 'SKU') + '</dt><dd><ul class="ch-items">' + d.items.map(function (x) { return '<li>' + esc(x.sku + (x.desc ? ' - ' + x.desc : '')) + ' — <b>' + esc(x.cantidad) + ' bultos</b></li>'; }).join('') + '</ul>' + (d.items.length > 1 ? '<span class="ch-sub">Total: ' + esc(d.cantidad) + ' bultos</span>' : '') + '</dd>'
+          ? '<dt>' + (d.items.length > 1 ? 'SKUs' : 'SKU') + '</dt><dd><ul class="ch-items">' + d.items.map(function (x) { return '<li>' + esc(x.sku + (x.desc ? ' - ' + x.desc : '')) + ' — <b>' + esc(cantTexto(x)) + '</b></li>'; }).join('') + '</ul>' + (d.items.length > 1 ? '<span class="ch-sub">Total: ' + esc(d.totBultos != null ? cantTexto({ bultos: d.totBultos, unidades: d.totUnidades }) : d.cantidad + ' bultos') + '</span>' : '') + '</dd>'
           : '<dt>SKU</dt><dd>' + esc(d.sku) + '</dd><dt>Cantidad</dt><dd>' + esc(d.cantidad) + '</dd>') + '<dt>Motivo</dt><dd>' + esc(d.motivo) + (d.detalle ? ': ' + esc(d.detalle) : '') + '</dd>' +
         (!abierto && d.monto != null ? '<dt>A descontar</dt><dd><b>' + plata(d.monto) + '</b>' + (d.estado === 'aprobado' ? chipCalc(d) : '') + '</dd>' : '') +
         (!abierto && d.adjunto ? '<dt>Adjunto</dt><dd><button type="button" class="ch-adj-ver" data-ver="' + esc(d.id) + '" data-nom="' + esc(d.adjunto.nombre || '') + '">📎 ' + esc(d.adjunto.nombre || 'PDF') + '</button></dd>' : '') + '</dl>' +
@@ -1287,7 +1293,7 @@ window.LTUI = (function () {
   }
   var EST_VIS = { entregado: 'Entregado', parcial: 'Parcial', modulado: 'No se entregó', no_concretada: 'No concretada' };
   function respNC(n) { return n.estado === 'gestion' ? 'En gestión' + (n.visitado ? ' (ya visitado)' : '') : n.estado === 'revisita' ? 'Re-visita confirmada' : n.estado === 'norevisitar' ? 'No re-visitar' : n.visitado ? 'Sin respuesta (ya visitado)' : 'Sin respuesta'; }
-  function itemsDesc(d) { return (d.items && d.items.length ? d.items : d.sku ? [{ sku: d.sku, cantidad: d.cantidad }] : []).map(function (i) { return (i.sku || '') + (i.desc ? ' - ' + i.desc : '') + (i.cantidad != null ? ' (' + i.cantidad + ' bultos)' : ''); }).join(' · '); }
+  function itemsDesc(d) { return (d.items && d.items.length ? d.items : d.sku ? [{ sku: d.sku, cantidad: d.cantidad }] : []).map(function (i) { return (i.sku || '') + (i.desc ? ' - ' + i.desc : '') + (i.cantidad != null || i.bultos != null ? ' (' + cantTexto(i) + ')' : ''); }).join(' · '); }
   function pintarModulacion() {
     var el = rm.el; if (!el || el.hidden) return;
     if (!fb) { el.innerHTML = '<div class="ch-card"><p>Falta conectar la app con Firebase.</p></div>'; return; }

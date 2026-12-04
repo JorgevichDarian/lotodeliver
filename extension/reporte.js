@@ -606,6 +606,11 @@
   }
 
   // Cantidad para el botón: la lista real de pendientes si ya hay detalle de clientes; si no, el contador de Nextbyn.
+  function cantTxtDesc(x) {
+    if (x.bultos == null && x.unidades == null) return x.cantidad + ' bultos';
+    var b = +x.bultos || 0, u = +x.unidades || 0;
+    return (b ? b + (b === 1 ? ' bulto' : ' bultos') : '') + (b && u ? ' y ' : '') + (u ? u + (u === 1 ? ' unidad' : ' unidades') : '') || '0';
+  }
   function cantidadPendientes(e) {
     var r = pendientesDe(String(e.patente).toUpperCase());
     return r.fuente ? r.lista.length : e.pendientes;
@@ -982,7 +987,7 @@
     if (d.descuentos.length) h += '<div class="app-desc"><b>Descuentos pedidos en la app</b><ul>' + d.descuentos.map(function (x) {
       var its = x.items && x.items.length ? x.items : x.sku ? [{ sku: x.sku, cantidad: x.cantidad }] : [];
       return '<li><span class="pill ' + (x.estado === 'aprobado' ? 'p-ok' : x.estado === 'rechazado' ? 'p-re' : 'p-pe') + '">' + ({ pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado' }[x.estado] || x.estado) + '</span> ' +
-        esc(x.motivo || '') + ' · ' + esc(x.factura || '') + (its.length ? ' · ' + esc(its.map(function (i) { return (i.sku || '') + (i.desc ? ' - ' + i.desc : '') + (i.cantidad != null ? ' (' + i.cantidad + ' bultos)' : ''); }).join(', ')) : '') +
+        esc(x.motivo || '') + ' · ' + esc(x.factura || '') + (its.length ? ' · ' + esc(its.map(function (i) { return (i.sku || '') + (i.desc ? ' - ' + i.desc : '') + (i.cantidad != null || i.bultos != null ? ' (' + cantTxtDesc(i) + ')' : ''); }).join(', ')) : '') +
         (x.monto != null ? ' · <b>' + plata(x.monto) + '</b>' : '') + '</li>';
     }).join('') + '</ul></div>';
     return h;
@@ -1713,7 +1718,7 @@
       h += '<section class="cs-blq cs-desc"><h4>Descuentos' + (ap ? ' <span class="cs-sub">aprobado: $ ' + nf(ap) + '</span>' : '') + '</h4><ul class="cs-lista">' + d.descuentos.map(function (x) {
         var its = x.items && x.items.length ? x.items : x.sku ? [{ sku: x.sku, cantidad: x.cantidad }] : [];
         return '<li><div><b>' + esc(x.motivo || '') + '</b> <span class="cs-sub">' + esc(x.factura || '') + ' · ' + hhmm(x.tLocal) + '</span>' +
-          (its.length ? '<span class="cs-sub">' + its.map(function (i) { return esc((i.sku || '') + (i.desc ? ' - ' + i.desc : '')) + (i.cantidad != null ? ' (' + nf(i.cantidad) + ' bultos)' : ''); }).join(' · ') + '</span>' : '') + '</div>' +
+          (its.length ? '<span class="cs-sub">' + its.map(function (i) { return esc((i.sku || '') + (i.desc ? ' - ' + i.desc : '')) + (i.cantidad != null || i.bultos != null ? ' (' + esc(cantTxtDesc(i)) + ')' : ''); }).join(' · ') + '</span>' : '') + '</div>' +
           '<div class="cs-der"><span class="cs-pill-d ' + esc(x.estado) + '">' + ({ pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado' }[x.estado] || x.estado) + '</span>' + (x.monto != null ? '<b>$ ' + nf(x.monto) + '</b>' : '') + '</div></li>';
       }).join('') + '</ul></section>';
     }
