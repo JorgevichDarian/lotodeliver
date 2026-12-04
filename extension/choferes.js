@@ -354,8 +354,10 @@ window.LTUI = (function () {
           var f = facts[nro] || (facts[nro] = { nro: nro, importe: 0, items: [] });
           f.importe += +it.importe || 0;
           var ya = f.items.filter(function (y) { return y.sku === String(it.articulo); })[0];
-          if (ya) { ya.bultos += +it.bultos || 0; ya.importe += +it.importe || 0; }
-          else f.items.push({ sku: String(it.articulo), desc: it.desc || '', bultos: +it.bultos || 0, importe: Math.round(+it.importe || 0) });
+          // Precio por bulto de la línea; si el SKU está en dos líneas se guarda el más caro (el de menos descuento).
+          var ppb = +it.bultos > 0 ? Math.round((+it.importe || 0) / +it.bultos * 100) / 100 : 0;
+          if (ya) { ya.bultos += +it.bultos || 0; ya.importe += +it.importe || 0; if (ppb > (ya.ppb || 0)) ya.ppb = ppb; ya.lineas = (ya.lineas || 1) + 1; }
+          else f.items.push({ sku: String(it.articulo), desc: it.desc || '', bultos: +it.bultos || 0, importe: Math.round(+it.importe || 0), ppb: ppb || null, upb: unidadesPorBulto(String(it.articulo) + ' ' + (it.desc || '')) });
         });
         var fl = Object.keys(facts).map(function (k) { facts[k].importe = Math.round(facts[k].importe); return facts[k]; });
         clientes[x.cod] = {
@@ -730,6 +732,42 @@ window.LTUI = (function () {
     });
   }
   setInterval(tickEspera, 1000);
+  // ---------- monto de descuento calculado (prueba; no genera la NC) ----------
+  // Unidades por bulto según el nombre del artículo: "4X6"/"6X4" = 24, "X8" = 8, "X24" = 24.
+  function unidadesPorBulto(t) {
+    t = String(t || '').toUpperCase();
+    var m = /(\d+)\s*X\s*(\d+)(?!\s*(?:CC|ML|L|GR|G|KG)\b)/.exec(t);
+    if (m && +m[1] <= 12 && +m[2] <= 48) return +m[1] * +m[2];
+    m = /X\s*(\d+)(?!\s*(?:CC|ML|L|GR|G|KG|\.\d))/.exec(t);
+    return m && +m[1] > 0 && +m[1] <= 60 ? +m[1] : null;
+  }
+  // Cantidad cargada por el chofer: lo de antes de la coma son bultos y lo de después, unidades ("1,03" = 1 bulto y 3 unidades).
+  function leerCantidad(x) {
+    var t = String(x.cantTxt != null ? x.cantTxt : x.cantidad == null ? '' : x.cantidad).trim().replace(',', '.');
+    var m = /^(\d*)(?:\.(\d+))?$/.exec(t);
+    return m ? { bultos: +(m[1] || 0), unidades: +(m[2] || 0) } : null;
+  }
+  function calcDescuento(d) {
+    var r = st.rutas && st.rutas[d.pat], c = r && r.clientes && r.clientes[d.cliente];
+    var fa = c && (c.facturas || []).filter(function (f) { return f.nro === d.factura; })[0];
+    var items = d.items && d.items.length ? d.items : d.sku ? [{ sku: String(d.sku).split(' - ')[0], cantidad: d.cantidad }] : [];
+    if (!fa) return { error: d.dia !== DIA ? 'Solo se calcula con la hoja de ruta del día.' : 'No encontré la factura ' + (d.factura || '') + ' en la hoja de ruta.' };
+    var codDe = function (s) { return String(s || '').split(' - ')[0].trim(); }, det = [], total = 0, error = '';
+    items.forEach(function (x) {
+      var lin = (fa.items || []).filter(function (y) { return codDe(y.sku) === codDe(x.sku); })[0], q = leerCantidad(x);
+      if (!lin) { error = error || 'El SKU ' + codDe(x.sku) + ' no está en la factura.'; return; }
+      if (!q) { error = error || 'No entendí la cantidad "' + (x.cantTxt || x.cantidad) + '".'; return; }
+      var ppb = lin.ppb || (lin.bultos > 0 ? lin.importe / lin.bultos : 0), upb = lin.upb || unidadesPorBulto(lin.sku + ' ' + (lin.desc || ''));
+      if (!ppb) { error = error || 'La factura no trae el precio de ' + codDe(x.sku) + '.'; return; }
+      if (q.unidades && !upb) { error = error || 'No sé cuántas unidades trae el bulto de ' + codDe(x.sku) + '.'; return; }
+      if (q.unidades && q.unidades >= upb) { error = error || 'En ' + codDe(x.sku) + ' cargó ' + q.unidades + ' unidades y el bulto trae ' + upb + '.'; return; }
+      var b = q.bultos + (q.unidades ? q.unidades / upb : 0), m = Math.round(b * ppb * 100) / 100;
+      total += m;
+      det.push(codDe(x.sku) + ': ' + (q.bultos ? q.bultos + ' bulto' + (q.bultos > 1 ? 's' : '') : '') + (q.bultos && q.unidades ? ' y ' : '') + (q.unidades ? q.unidades + ' de ' + upb + ' unidades' : '') + ' × ' + plata(ppb) + ' el bulto' + (lin.lineas > 1 ? ' (el precio más caro de ' + lin.lineas + ' líneas)' : '') + ' = ' + plata(m));
+    });
+    if (error) return { error: error };
+    return { monto: Math.round(total * 100) / 100, detalle: det };
+  }
   function pintarDescuentos() {
     var el = document.getElementById('ch-desc');
     if (!el) return;
@@ -741,8 +779,14 @@ window.LTUI = (function () {
         '<dl><dt>Factura</dt><dd>' + esc(d.factura) + '</dd>' + (d.items && d.items.length
           ? '<dt>' + (d.items.length > 1 ? 'SKUs' : 'SKU') + '</dt><dd><ul class="ch-items">' + d.items.map(function (x) { return '<li>' + esc(x.sku + (x.desc ? ' - ' + x.desc : '')) + ' — <b>' + esc(x.cantidad) + ' bultos</b></li>'; }).join('') + '</ul>' + (d.items.length > 1 ? '<span class="ch-sub">Total: ' + esc(d.cantidad) + ' bultos</span>' : '') + '</dd>'
           : '<dt>SKU</dt><dd>' + esc(d.sku) + '</dd><dt>Cantidad</dt><dd>' + esc(d.cantidad) + '</dd>') + '<dt>Motivo</dt><dd>' + esc(d.motivo) + (d.detalle ? ': ' + esc(d.detalle) : '') + '</dd>' +
-        (!abierto && d.monto != null ? '<dt>A descontar</dt><dd><b>' + plata(d.monto) + '</b></dd>' : '') +
+        (!abierto && d.monto != null ? '<dt>A descontar</dt><dd><b>' + plata(d.monto) + '</b>' + (d.estado === 'aprobado' && d.calc ? (d.calc.monto == null ? ' <span class="ch-cmp nd" title="' + esc(d.calc.error || '') + '">Sin cálculo automático</span>'
+          : d.calc.coincide ? ' <span class="ch-cmp ok">✓ Igual al calculado</span>' : ' <span class="ch-cmp mal">✗ Calculado ' + plata(d.calc.monto) + ' (dif. ' + plata(d.monto - d.calc.monto) + ')</span>') : '') + '</dd>' : '') +
         (!abierto && d.adjunto ? '<dt>Adjunto</dt><dd><button type="button" class="ch-adj-ver" data-ver="' + esc(d.id) + '" data-nom="' + esc(d.adjunto.nombre || '') + '">📎 ' + esc(d.adjunto.nombre || 'PDF') + '</button></dd>' : '') + '</dl>' +
+        (abierto ? (function () {
+          var k = calcDescuento(d);
+          return '<div class="ch-calc' + (k.error ? ' err' : '') + '">' + (k.error ? 'Monto calculado automáticamente: <b>no se pudo calcular</b> <span>' + esc(k.error) + '</span>'
+            : 'Monto calculado automáticamente: <b>' + plata(k.monto) + '</b> <button type="button" class="ch-mini" data-usar="' + esc(d.id) + '" data-v="' + k.monto + '">Usar este monto</button><span>' + k.detalle.map(esc).join('<br>') + '</span>') + '</div>';
+        })() : '') +
         (abierto ? '<div class="ch-resp"><div class="ch-monto"><label><em>Monto a descontar <b>*</b></em><span><i>$</i><input inputmode="decimal" autocomplete="off" placeholder="0" data-m="' + esc(d.id) + '" value="' + esc(montoSel[d.id] || '') + '"></span></label>' +
           '<label class="ch-adj">Adjuntar PDF (opcional)<input type="file" accept="application/pdf,.pdf" data-f="' + esc(d.id) + '"><span class="ch-adj-nom" data-fn="' + esc(d.id) + '">' + (adjSel[d.id] ? '📎 ' + esc(adjSel[d.id].nombre) + ' <button type="button" class="ch-adj-quitar" data-fq="' + esc(d.id) + '">Quitar</button>' : 'Ningún archivo') + '</span></label></div>' +
           '<textarea rows="2" placeholder="Respuesta para el chofer (opcional)" data-r="' + esc(d.id) + '"></textarea>' +
@@ -757,6 +801,12 @@ window.LTUI = (function () {
     tickEspera();
     Array.prototype.forEach.call(el.querySelectorAll('[data-ver]'), function (b) { b.onclick = function () { verAdjunto(b.getAttribute('data-ver'), b.getAttribute('data-nom')); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-m]'), function (i) { i.oninput = function () { montoSel[i.getAttribute('data-m')] = i.value; i.classList.remove('falta'); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-usar]'), function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-usar'), i = el.querySelector('[data-m="' + id + '"]'), v = String(b.getAttribute('data-v')).replace('.', ',');
+        if (i) { i.value = v; i.classList.remove('falta'); } montoSel[id] = v;
+      };
+    });
     Array.prototype.forEach.call(el.querySelectorAll('[data-fq]'), function (b) { b.onclick = function (ev) { ev.preventDefault(); delete adjSel[b.getAttribute('data-fq')]; pintarDescuentos(); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-f]'), function (inp) {
       inp.onchange = function () {
@@ -788,7 +838,10 @@ window.LTUI = (function () {
         var adj = adjSel[id];
         var subir = adj ? fb.put('adjuntos/' + id, { nombre: adj.nombre, tam: adj.tam, tipo: 'application/pdf', datos: adj.datos, por: st.perfil.nombre || fb.sesion().usuario, t: fb.AHORA }) : Promise.resolve();
         subir.then(function () {
-          return fb.patch('descuentos/' + id, { estado: ok ? 'aprobado' : 'rechazado', monto: monto, adjunto: adj ? { nombre: adj.nombre, tam: adj.tam } : null,
+          var dd = st.desc[id] || {}, k = calcDescuento(dd);
+          // Control (prueba): lo calculado por el sistema contra lo que se mandó.
+          var calc = ok ? (k.error ? { monto: null, error: k.error } : { monto: k.monto, coincide: Math.abs(k.monto - monto) <= 1 }) : null;
+          return fb.patch('descuentos/' + id, { estado: ok ? 'aprobado' : 'rechazado', monto: monto, calc: calc, adjunto: adj ? { nombre: adj.nombre, tam: adj.tam } : null,
             respuesta: txt.trim() || null, respondio: st.perfil.nombre || fb.sesion().usuario, tResp: fb.AHORA, uidResp: fb.sesion().uid });
         }).then(function () { delete adjSel[id]; delete montoSel[id]; delete st.descViejos[id]; leerViejos(); }, function (e) { alert('No se pudo guardar la respuesta: ' + e.message); b.disabled = false; });
       };
@@ -1279,12 +1332,12 @@ window.LTUI = (function () {
             '<td>' + (n.origen === 'manual' ? '<button type="button" class="rm-borrar" data-nc-borrar="' + esc(n.dia + '/' + n.id) + '" title="Borrar esta línea manual" aria-label="Borrar la línea manual de ' + esc(n.cod) + '">✕</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<p class="ch-vacio">No hubo visitas no concretadas en estas fechas.</p>') + '</section>';
       // Descuentos
-      if (rm.conDesc) h += '<section class="ch-card rm-sec rm-desc"><h3>Descuentos <small>(' + R.descs.length + ')</small></h3>' + (R.descs.length ? '<div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th>Hora</th><th>Camión</th><th>Cliente</th><th>Factura</th><th>Motivo</th><th>SKU</th><th>Estado</th><th class="n">Monto</th><th class="n">Resolución</th><th>Respondió</th></tr></thead><tbody>' +
+      if (rm.conDesc) h += '<section class="ch-card rm-sec rm-desc"><h3>Descuentos <small>(' + R.descs.length + ')</small></h3>' + (R.descs.length ? '<div class="rm-tabla-w"><table class="rm-tabla"><thead><tr><th>Día</th><th>Hora</th><th>Camión</th><th>Cliente</th><th>Factura</th><th>Motivo</th><th>SKU</th><th>Estado</th><th class="n">Monto</th><th class="n">Calculado</th><th class="n">Resolución</th><th>Respondió</th></tr></thead><tbody>' +
         R.descs.map(function (d) {
           var tr = tResolucion(d);
           return '<tr><td>' + fechaCorta(d.dia) + '</td><td>' + hhmm(d.tLocal) + '</td><td>' + esc(d.pat || '') + '</td><td><b>' + esc(d.cliente || '') + '</b> ' + esc(nombreCli(d.cliente, d.nombreCliente)) + '</td><td>' + esc(d.factura || '') + '</td><td>' + esc(d.motivo || '') + '</td><td><small>' + esc(itemsDesc(d)) + '</small></td>' +
             '<td><span class="rm-est ' + (d.estado === 'aprobado' ? 'ok' : d.estado === 'rechazado' ? 'mal' : 'sd') + '">' + (d.estado === 'aprobado' ? 'Aprobado' : d.estado === 'rechazado' ? 'Rechazado' : 'Pendiente') + '</span></td>' +
-            '<td class="n">' + (d.monto != null ? plata(d.monto) : '—') + '</td><td class="n' + (tr == null ? '' : tr < OBJ.desc ? ' ok' : ' mal') + '">' + dur(tr) + '</td><td>' + esc(d.respondio || '') + '</td></tr>';
+            '<td class="n">' + (d.monto != null ? plata(d.monto) : '—') + '</td><td class="n">' + (d.calc && d.calc.monto != null ? (d.calc.coincide ? '<span class="ch-cmp ok">✓ ' : '<span class="ch-cmp mal">✗ ') + plata(d.calc.monto) + '</span>' : d.calc ? '<span class="ch-cmp nd">—</span>' : '') + '</td><td class="n' + (tr == null ? '' : tr < OBJ.desc ? ' ok' : ' mal') + '">' + dur(tr) + '</td><td>' + esc(d.respondio || '') + '</td></tr>';
         }).join('') + '</tbody></table></div><p class="ch-sub">Total aprobado: <b>' + plata(R.descs.filter(function (d) { return d.estado === 'aprobado'; }).reduce(function (a, d) { return a + (+d.monto || 0); }, 0)) + '</b></p>' : '<p class="ch-vacio">No hubo pedidos de descuento en estas fechas.</p>') + '</section>';
       // Clientes con mayor demora por día
       var conDem = D.dias.filter(function (d) { return R.dem[d] && R.dem[d].length; }).reverse();
@@ -1375,8 +1428,8 @@ window.LTUI = (function () {
     fila(['VISITAS NO CONCRETADAS']); fila(['Origen', 'Día', 'Hora', 'Ventana', 'Camión', 'Código', 'Cliente', 'Chofer', 'Motivo', 'Comentario', 'Respuesta', 'Comentario respuesta', 'Respondió', 'Hora respuesta', 'Chat', 'Demora visita (min)', 'Demora prom. cliente (min)', 'Visitas medidas', 'Demora manual cliente (min)', 'Estado de entrega', 'Fuera de ventana']);
     R.nc.forEach(function (n) { fila([n.origen === 'manual' ? 'Manual' : 'App', n.dia, hc(n.tLocal), ventanaCli(n.cod).replace('—', ''), n.pat, n.cod, nombreCli(n.cod, n.cliente), n.chofer || n.usuario || '', n.motivo, n.nota, respNC(n), n.respuesta, n.respondio, n.tResp ? hc(n.tResp) : '', msjsNC(n).map(function (m) { return hc(m.tLocal) + ' ' + (m.nombre || m.de) + ': ' + m.texto; }).join(' | '), +n.demora > 0 ? String(n.demora).replace('.', ',') : '', num(demProm(n.cod).hist), demProm(n.cod).n || '', num(demProm(n.cod).man), entregaNC(n)[0], fueraVentana(n) ? 'Sí' : '']); });
     if (rm.conDesc) {
-      fila([]); fila(['DESCUENTOS']); fila(['Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Factura', 'Motivo', 'SKU', 'Estado', 'Monto', 'Resolución (min)', 'Respondió', 'Respuesta']);
-      R.descs.forEach(function (d) { var tr = tResolucion(d); fila([d.dia, hc(d.tLocal), d.pat, d.cliente, nombreCli(d.cliente, d.nombreCliente), d.factura, d.motivo, itemsDesc(d), d.estado === 'aprobado' ? 'Aprobado' : d.estado === 'rechazado' ? 'Rechazado' : 'Pendiente', d.monto != null ? String(d.monto).replace('.', ',') : '', tr == null ? '' : (tr / 6e4).toFixed(1).replace('.', ','), d.respondio, d.respuesta]); });
+      fila([]); fila(['DESCUENTOS']); fila(['Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Factura', 'Motivo', 'SKU', 'Estado', 'Monto', 'Calculado por el sistema', 'Coincide', 'Resolución (min)', 'Respondió', 'Respuesta']);
+      R.descs.forEach(function (d) { var tr = tResolucion(d); fila([d.dia, hc(d.tLocal), d.pat, d.cliente, nombreCli(d.cliente, d.nombreCliente), d.factura, d.motivo, itemsDesc(d), d.estado === 'aprobado' ? 'Aprobado' : d.estado === 'rechazado' ? 'Rechazado' : 'Pendiente', d.monto != null ? String(d.monto).replace('.', ',') : '', d.calc && d.calc.monto != null ? String(d.calc.monto).replace('.', ',') : '', d.calc && d.calc.monto != null ? (d.calc.coincide ? 'Sí' : 'No') : '', tr == null ? '' : (tr / 6e4).toFixed(1).replace('.', ','), d.respondio, d.respuesta]); });
       fila(['', '', '', '', '', '', '', '', 'Total aprobado', String(R.descs.filter(function (d) { return d.estado === 'aprobado'; }).reduce(function (a, d) { return a + (+d.monto || 0); }, 0)).replace('.', ',')]);
     }
     fila([]); fila(['RECHAZOS POR CHOFER' + (rm.chofer ? ' (' + rm.chofer + ')' : '')]); fila(['Chofer', 'Clientes visitados', 'Rechazos', '% rechazo']);

@@ -1477,7 +1477,7 @@
         if (vistos[sku]) { malo = 'El SKU ' + sku + ' está repetido.'; return; }
         vistos[sku] = 1;
         var x = it.filter(function (y) { return y.sku === sku; })[0];
-        items.push({ sku: sku, desc: x && x.desc ? x.desc : null, cantidad: +cant });
+        items.push({ sku: sku, desc: x && x.desc ? x.desc : null, cantidad: +cant, cantTxt: String(cant) }); // cantTxt: lo escrito (después de la coma = unidades)
       });
       if (!malo && !items.length) malo = 'Agregá al menos un SKU con su cantidad.';
       if (malo) { avisar(malo, true); return; }

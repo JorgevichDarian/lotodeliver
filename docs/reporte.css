@@ -837,3 +837,10 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .cp-imp{margin-left:auto;padding:6px 12px;font-size:13px}
 .cp-cobro{display:inline-block;padding:1px 7px;border-radius:8px;background:#DCFCE7;color:#14532D;font-size:12px;font-weight:700}
 .ch-vieja{color:#B91C1C;font-weight:700}
+/* Descuento calculado automáticamente (prueba) */
+.ch-calc{margin:10px 0 4px;padding:8px 10px;border-radius:8px;background:#EEF2FF;color:#1E1B4B;font-size:13.5px}
+.ch-calc b{font-size:15px}.ch-calc .ch-mini{margin-left:8px}
+.ch-calc span{display:block;margin-top:4px;color:#4338CA;font-size:12px}
+.ch-calc.err{background:#F3F4F6;color:#374151}.ch-calc.err span{color:#6B7280;display:inline;margin-left:4px}
+.ch-cmp{display:inline-block;padding:1px 7px;border-radius:8px;font-size:12px;font-weight:700;white-space:nowrap}
+.ch-cmp.ok{background:#DCFCE7;color:#14532D}.ch-cmp.mal{background:#FDE7E7;color:#A12222}.ch-cmp.nd{background:#F3F4F6;color:#6B7280}
