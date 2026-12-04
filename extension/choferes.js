@@ -758,6 +758,8 @@ window.LTUI = (function () {
       if (!lin) { error = error || 'El SKU ' + codDe(x.sku) + ' no está en la factura.'; return; }
       if (!q) { error = error || 'No entendí la cantidad "' + (x.cantTxt || x.cantidad) + '".'; return; }
       var ppb = lin.ppb || (lin.bultos > 0 ? lin.importe / lin.bultos : 0), upb = lin.upb || unidadesPorBulto(lin.sku + ' ' + (lin.desc || ''));
+      // Línea sin cargo (bonificada al 100 %, importe 0): no hay nada que descontar.
+      if (!ppb && lin.bultos > 0 && !(+lin.importe)) { det.push(codDe(x.sku) + ': sin cargo en la factura (bonificado 100 %) = ' + plata(0)); return; }
       if (!ppb) { error = error || 'La factura no trae el precio de ' + codDe(x.sku) + '.'; return; }
       if (q.unidades && !upb) { error = error || 'No sé cuántas unidades trae el bulto de ' + codDe(x.sku) + '.'; return; }
       if (q.unidades && q.unidades >= upb) { error = error || 'En ' + codDe(x.sku) + ' cargó ' + q.unidades + ' unidades y el bulto trae ' + upb + '.'; return; }

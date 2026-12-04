@@ -203,3 +203,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.32.1 — App: el día de entrega vuelve solo a hoy (al cambiar de día con la app abierta, al volver a primer plano y al dejar el camión/cerrar jornada). Un día elegido a mano se respeta solo durante ese mismo día.
 
 - v1.33.0 — Descuentos (prueba): "Monto calculado automáticamente" en cada pedido pendiente. Precio por bulto de la factura (dImporte/dBultos de Chess; si el SKU está en 2 líneas, el más caro → ppb publicado en rutas…facturas.items), unidades por bulto del nombre (X8, 4X6=24; upb). Cantidad: antes de la coma bultos, después unidades (cantTxt guardado por la app). Botón "Usar este monto". Al aprobar se guarda calc {monto, coincide (±$1)} o {monto:null, error}; se ve como ✓/✗ en Respondidos, Reporte de modulación y CSV. No genera NC.
+
+- Descuento calculado: una línea sin cargo (importe 0, bonificada 100 %) cuenta $0 para ese SKU en vez de dar error.
