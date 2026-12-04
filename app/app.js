@@ -197,12 +197,24 @@
     $app.innerHTML = h + '</main>';
     document.getElementById('b-salir').onclick = salir;
     if (document.getElementById('b-resumen')) document.getElementById('b-resumen').onclick = function () { verResumen(leer('ldAppUltimoResumen', null)); };
-    document.getElementById('f-dia').onchange = function (e) { cambiarDia(e.target.value || LTFirebase.dia()); };
-    if (document.getElementById('b-hoy')) document.getElementById('b-hoy').onclick = function () { cambiarDia(LTFirebase.dia()); };
+    document.getElementById('f-dia').onchange = function (e) { diaElegido = LTFirebase.dia(); cambiarDia(e.target.value || LTFirebase.dia()); };
+    if (document.getElementById('b-hoy')) document.getElementById('b-hoy').onclick = function () { diaElegido = ''; cambiarDia(LTFirebase.dia()); };
     Array.prototype.forEach.call($app.querySelectorAll('.camion'), function (b) {
       b.onclick = function () { elegirCamion(b.getAttribute('data-pat')); };
     });
   }
+  // Al elegir camión, el día es siempre hoy: si la app quedó abierta desde ayer, o se cerró la jornada
+  // de otro día, vuelve sola a hoy. Si el chofer eligió otro día a mano, se respeta solo durante ese día.
+  var diaElegido = '';
+  function volverAHoy() {
+    var h = LTFirebase.dia();
+    if (st.pat || !fb || !fb.sesion() || !st.perfil) return;
+    if (diaElegido === h) return;
+    diaElegido = '';
+    if (DIA !== h) cambiarDia(h); else if (HOY !== h) { HOY = h; pantallaCamion(); }
+  }
+  setInterval(volverAHoy, 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) volverAHoy(); });
   function cambiarDia(d) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
     HOY = LTFirebase.dia();
@@ -1650,6 +1662,8 @@
     if (mapa) { mapa.remove(); mapa = null; yo = null; }
     st.pat = null; st.visitas = {}; st.local = {}; st.vista = 'clientes'; st.rutas = null;
     guardar('ldAppCamion', null);
+    HOY = LTFirebase.dia(); diaElegido = '';
+    if (DIA !== HOY) { DIA = HOY; st.sesiones = {}; st.descuentos = {}; pantallaCamion(); escucharDia(); return; }
     pantallaCamion();
     consultarDia();
   }
