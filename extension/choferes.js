@@ -132,6 +132,13 @@ window.LTUI = (function () {
   // Los comprobantes de pago (fotos y PDF) se guardan 14 días: ocupan casi todo el espacio de la base.
   // Una vez por día, el Tablero de un modulador borra los más viejos (el registro del pago queda).
   var DIAS_COMP = 14;
+  // Versión publicada de la app de choferes (para avisar qué camiones tienen una vieja).
+  var verAppActual = '';
+  function leerVerApp() {
+    fetch('https://jorgevichdarian.github.io/lotodeliver/app/version.json?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.v && j.v !== verAppActual) { verAppActual = j.v; pintarCamiones(); } }, function () {});
+  }
+  setTimeout(leerVerApp, 3000); setInterval(leerVerApp, 10 * 6e4);
   function limpiarComprobantes() {
     if (!fb || !fb.sesion() || !esModulador() || !window.LTFirebase) return;
     var hoy = LTFirebase.dia(), lim = diaMas(hoy, -DIAS_COMP);
@@ -799,7 +806,8 @@ window.LTUI = (function () {
         var nVis = Object.keys(vis).filter(function (k) { return rutas[p].clientes && rutas[p].clientes[k]; }).length;
         var pars = api.paradasDe(p).map(function (x) { return '<span class="chip-par' + (x.hecha ? ' ok' : '') + '">' + (x.hecha ? '✓ ' : '') + 'Bromatología ' + esc(x.localidad || x.ciudad) + (x.hecha ? ' ' + hhmm(x.tHecha) : '') + '</span>'; }).join('');
         var viejo = g && Date.now() - (g.tLocal || g.t) > 10 * 6e4;
-        var gpsTxt = g ? ' · <span class="ch-gps' + (viejo ? ' viejo' : '') + '" title="Última posición GPS recibida">GPS ' + hace(g.tLocal || g.t) + '</span>' : '';
+        var vieja = s && !s.fin && verAppActual && s.ver !== verAppActual;
+        var gpsTxt = (vieja ? ' · <span class="ch-vieja" title="El celular del chofer tiene una versión vieja de la app: que la cierre y la vuelva a abrir">⚠ App sin actualizar</span>' : '') + (g ? ' · <span class="ch-gps' + (viejo ? ' viejo' : '') + '" title="Última posición GPS recibida">GPS ' + hace(g.tLocal || g.t) + '</span>' : '');
         return '<tr><td>' + chapa(p) + '</td><td>' + (s ? esc(s.nombre || s.usuario) + '<span class="ch-sub">' + (s.fin ? 'Cerró ' + hhmm(s.fin) : 'Desde ' + hhmm(s.inicio)) + gpsTxt + '</span>' : '<span class="ch-sub">Sin iniciar' + gpsTxt + '</span>') + pars + '</td>' +
           '<td class="n">' + nVis + '/' + tot + '</td><td class="n">' + (s && s.avisos ? Object.keys(s.avisos).length : 0) + '</td>' + celdaAuto(p) + celdaCheck(p) + '</tr>';
       }).join('') + '</tbody></table></div>';

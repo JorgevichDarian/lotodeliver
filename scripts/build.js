@@ -43,6 +43,7 @@ for (const f of fs.readdirSync(appSrc)) fs.copyFileSync(path.join(appSrc, f), pa
 const appVer = version + '.' + require('crypto').createHash('sha1').update(['app.js', 'optimo.js', 'app.css'].map((f) => fs.readFileSync(path.join(appSrc, f), 'utf8')).join('|')).digest('hex').slice(0, 6);
 fs.writeFileSync(path.join(appDst, 'index.html'), fs.readFileSync(path.join(appDst, 'index.html'), 'utf8')
   .replace(/(src|href)="((?:\.\.\/)?(?:vendor\/leaflet\/)?[\w-]+\.(?:js|css))"/g, '$1="$2?v=' + appVer + '"'));
+fs.writeFileSync(path.join(appDst, 'version.json'), JSON.stringify({ v: appVer }) + '\n');
 fs.writeFileSync(path.join(appDst, 'sw.js'), fs.readFileSync(path.join(appDst, 'sw.js'), 'utf8').replace("'choferes-lt-v1'", "'choferes-lt-" + appVer + "'"));
 
 // Zip de la extensión para descargar desde la guía.

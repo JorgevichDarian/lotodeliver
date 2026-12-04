@@ -350,3 +350,4 @@ legend small{font-weight:400;color:#5b6470}
 .pp-cli{text-align:left;background:#fff;border:1px solid #FCD34D;border-radius:10px;padding:9px 12px;font:inherit;font-weight:600}
 .pp-cli small{color:#6b7280;font-weight:400;margin-left:6px}
 .ven.hab{margin-top:2px;font-size:14px;color:#4b5563}.ven.hab small{color:#6b7280}
+.aviso-version{position:fixed;left:12px;right:12px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:9999;background:#2563EB;color:#fff;border:0;border-radius:12px;padding:14px 16px;font:inherit;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.3)}

@@ -24,6 +24,35 @@
     opt: null, verOpt: true, calculando: false,
   };
   var oyentes = [], oyentesRuta = [];
+
+  // ---------- actualización automática ----------
+  // Si el celular quedó con la app abierta desde antes de una actualización, sigue corriendo la versión
+  // vieja. Cada 5 minutos (y al volver a la app) se fija si hay una nueva y recarga sola cuando no hay
+  // nada a medio cargar; si hay una ficha abierta, muestra un aviso para actualizar.
+  var VER_APP = ((document.currentScript && /[?&]v=([^&]+)/.exec(document.currentScript.src)) || [])[1] || '';
+  var verAvisada = false, verSesion = '';
+  function revisarVersion() {
+    if (!VER_APP || !window.fetch || navigator.onLine === false) return;
+    fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (j && j.v && j.v !== VER_APP) {
+        // Para no recargar en bucle si GitHub todavía sirve archivos viejos: una vez cada 10 min por versión.
+        var ult = null; try { ult = JSON.parse(sessionStorage.getItem('ldAppRecarga') || 'null'); } catch (e) { /* nada */ }
+        if (ult && ult.v === j.v && Date.now() - ult.t < 10 * 6e4) return;
+        if ($hoja.hidden) { try { sessionStorage.setItem('ldAppRecarga', JSON.stringify({ v: j.v, t: Date.now() })); } catch (e) { /* nada */ } location.reload(); return; }
+        if (!verAvisada) {
+          verAvisada = true;
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'aviso-version'; b.textContent = 'Hay una versión nueva de la app. Tocá acá para actualizar.';
+          b.onclick = function () { location.reload(); };
+          document.body.appendChild(b);
+        }
+      }
+    }, function () { /* sin señal: se prueba después */ });
+    // La versión que usa cada camión queda en su sesión (el Tablero avisa si alguno tiene una vieja).
+    if (st.pat && fb && fb.sesion() && verSesion !== DIA + st.pat) { verSesion = DIA + st.pat; fb.encolar('patch', 'dias/' + DIA + '/sesiones/' + st.pat, { ver: VER_APP }); }
+  }
+  setTimeout(revisarVersion, 4000);
+  setInterval(revisarVersion, 5 * 6e4);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) revisarVersion(); });
   var mapa = null, capaCli = null, yo = null, encuadrado = false;
   var watchId = null, ultGps = null, ultTraza = null, wake = null;
 
