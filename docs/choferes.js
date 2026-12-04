@@ -770,6 +770,19 @@ window.LTUI = (function () {
     if (error) return { error: error };
     return { monto: Math.round(total * 100) / 100, detalle: det };
   }
+  // Control del monto aprobado contra el calculado. Si se aprobó antes de esta función (sin cálculo
+  // guardado), se calcula en el momento con la hoja de ruta del día.
+  function calcGuardadoO(d) {
+    if (d.calc) return { k: d.calc, ahora: false };
+    var k = calcDescuento(d);
+    return { k: k.error ? { monto: null, error: k.error } : { monto: k.monto, coincide: Math.abs(k.monto - (+d.monto || 0)) <= 1 }, ahora: true };
+  }
+  function chipCalc(d) {
+    var c = calcGuardadoO(d), k = c.k, nota = c.ahora ? ' title="Calculado ahora: este descuento se aprobó antes de que existiera el cálculo automático"' : '';
+    if (k.monto == null) return ' <span class="ch-cmp nd" title="' + esc(k.error || '') + '">Sin cálculo automático</span>';
+    return k.coincide ? ' <span class="ch-cmp ok"' + nota + '>✓ Igual al calculado' + (c.ahora ? '*' : '') + '</span>'
+      : ' <span class="ch-cmp mal"' + nota + '>✗ Calculado ' + plata(k.monto) + ' (dif. ' + plata((+d.monto || 0) - k.monto) + ')' + (c.ahora ? '*' : '') + '</span>';
+  }
   function pintarDescuentos() {
     var el = document.getElementById('ch-desc');
     if (!el) return;
@@ -781,8 +794,7 @@ window.LTUI = (function () {
         '<dl><dt>Factura</dt><dd>' + esc(d.factura) + '</dd>' + (d.items && d.items.length
           ? '<dt>' + (d.items.length > 1 ? 'SKUs' : 'SKU') + '</dt><dd><ul class="ch-items">' + d.items.map(function (x) { return '<li>' + esc(x.sku + (x.desc ? ' - ' + x.desc : '')) + ' — <b>' + esc(x.cantidad) + ' bultos</b></li>'; }).join('') + '</ul>' + (d.items.length > 1 ? '<span class="ch-sub">Total: ' + esc(d.cantidad) + ' bultos</span>' : '') + '</dd>'
           : '<dt>SKU</dt><dd>' + esc(d.sku) + '</dd><dt>Cantidad</dt><dd>' + esc(d.cantidad) + '</dd>') + '<dt>Motivo</dt><dd>' + esc(d.motivo) + (d.detalle ? ': ' + esc(d.detalle) : '') + '</dd>' +
-        (!abierto && d.monto != null ? '<dt>A descontar</dt><dd><b>' + plata(d.monto) + '</b>' + (d.estado === 'aprobado' && d.calc ? (d.calc.monto == null ? ' <span class="ch-cmp nd" title="' + esc(d.calc.error || '') + '">Sin cálculo automático</span>'
-          : d.calc.coincide ? ' <span class="ch-cmp ok">✓ Igual al calculado</span>' : ' <span class="ch-cmp mal">✗ Calculado ' + plata(d.calc.monto) + ' (dif. ' + plata(d.monto - d.calc.monto) + ')</span>') : '') + '</dd>' : '') +
+        (!abierto && d.monto != null ? '<dt>A descontar</dt><dd><b>' + plata(d.monto) + '</b>' + (d.estado === 'aprobado' ? chipCalc(d) : '') + '</dd>' : '') +
         (!abierto && d.adjunto ? '<dt>Adjunto</dt><dd><button type="button" class="ch-adj-ver" data-ver="' + esc(d.id) + '" data-nom="' + esc(d.adjunto.nombre || '') + '">📎 ' + esc(d.adjunto.nombre || 'PDF') + '</button></dd>' : '') + '</dl>' +
         (abierto ? (function () {
           var k = calcDescuento(d);
@@ -1339,7 +1351,7 @@ window.LTUI = (function () {
           var tr = tResolucion(d);
           return '<tr><td>' + fechaCorta(d.dia) + '</td><td>' + hhmm(d.tLocal) + '</td><td>' + esc(d.pat || '') + '</td><td><b>' + esc(d.cliente || '') + '</b> ' + esc(nombreCli(d.cliente, d.nombreCliente)) + '</td><td>' + esc(d.factura || '') + '</td><td>' + esc(d.motivo || '') + '</td><td><small>' + esc(itemsDesc(d)) + '</small></td>' +
             '<td><span class="rm-est ' + (d.estado === 'aprobado' ? 'ok' : d.estado === 'rechazado' ? 'mal' : 'sd') + '">' + (d.estado === 'aprobado' ? 'Aprobado' : d.estado === 'rechazado' ? 'Rechazado' : 'Pendiente') + '</span></td>' +
-            '<td class="n">' + (d.monto != null ? plata(d.monto) : '—') + '</td><td class="n">' + (d.calc && d.calc.monto != null ? (d.calc.coincide ? '<span class="ch-cmp ok">✓ ' : '<span class="ch-cmp mal">✗ ') + plata(d.calc.monto) + '</span>' : d.calc ? '<span class="ch-cmp nd">—</span>' : '') + '</td><td class="n' + (tr == null ? '' : tr < OBJ.desc ? ' ok' : ' mal') + '">' + dur(tr) + '</td><td>' + esc(d.respondio || '') + '</td></tr>';
+            '<td class="n">' + (d.monto != null ? plata(d.monto) : '—') + '</td><td class="n">' + (d.estado === 'aprobado' ? (function (k) { return k.monto != null ? (k.coincide ? '<span class="ch-cmp ok">✓ ' : '<span class="ch-cmp mal">✗ ') + plata(k.monto) + '</span>' : '<span class="ch-cmp nd" title="' + esc(k.error || '') + '">—</span>'; })(calcGuardadoO(d).k) : '') + '</td><td class="n' + (tr == null ? '' : tr < OBJ.desc ? ' ok' : ' mal') + '">' + dur(tr) + '</td><td>' + esc(d.respondio || '') + '</td></tr>';
         }).join('') + '</tbody></table></div><p class="ch-sub">Total aprobado: <b>' + plata(R.descs.filter(function (d) { return d.estado === 'aprobado'; }).reduce(function (a, d) { return a + (+d.monto || 0); }, 0)) + '</b></p>' : '<p class="ch-vacio">No hubo pedidos de descuento en estas fechas.</p>') + '</section>';
       // Clientes con mayor demora por día
       var conDem = D.dias.filter(function (d) { return R.dem[d] && R.dem[d].length; }).reverse();
@@ -1431,7 +1443,7 @@ window.LTUI = (function () {
     R.nc.forEach(function (n) { fila([n.origen === 'manual' ? 'Manual' : 'App', n.dia, hc(n.tLocal), ventanaCli(n.cod).replace('—', ''), n.pat, n.cod, nombreCli(n.cod, n.cliente), n.chofer || n.usuario || '', n.motivo, n.nota, respNC(n), n.respuesta, n.respondio, n.tResp ? hc(n.tResp) : '', msjsNC(n).map(function (m) { return hc(m.tLocal) + ' ' + (m.nombre || m.de) + ': ' + m.texto; }).join(' | '), +n.demora > 0 ? String(n.demora).replace('.', ',') : '', num(demProm(n.cod).hist), demProm(n.cod).n || '', num(demProm(n.cod).man), entregaNC(n)[0], fueraVentana(n) ? 'Sí' : '']); });
     if (rm.conDesc) {
       fila([]); fila(['DESCUENTOS']); fila(['Día', 'Hora', 'Camión', 'Código', 'Cliente', 'Factura', 'Motivo', 'SKU', 'Estado', 'Monto', 'Calculado por el sistema', 'Coincide', 'Resolución (min)', 'Respondió', 'Respuesta']);
-      R.descs.forEach(function (d) { var tr = tResolucion(d); fila([d.dia, hc(d.tLocal), d.pat, d.cliente, nombreCli(d.cliente, d.nombreCliente), d.factura, d.motivo, itemsDesc(d), d.estado === 'aprobado' ? 'Aprobado' : d.estado === 'rechazado' ? 'Rechazado' : 'Pendiente', d.monto != null ? String(d.monto).replace('.', ',') : '', d.calc && d.calc.monto != null ? String(d.calc.monto).replace('.', ',') : '', d.calc && d.calc.monto != null ? (d.calc.coincide ? 'Sí' : 'No') : '', tr == null ? '' : (tr / 6e4).toFixed(1).replace('.', ','), d.respondio, d.respuesta]); });
+      R.descs.forEach(function (d) { var tr = tResolucion(d); fila([d.dia, hc(d.tLocal), d.pat, d.cliente, nombreCli(d.cliente, d.nombreCliente), d.factura, d.motivo, itemsDesc(d), d.estado === 'aprobado' ? 'Aprobado' : d.estado === 'rechazado' ? 'Rechazado' : 'Pendiente', d.monto != null ? String(d.monto).replace('.', ',') : '', (function () { var k = d.estado === 'aprobado' ? calcGuardadoO(d).k : {}; return k.monto != null ? String(k.monto).replace('.', ',') : ''; })(), (function () { var k = d.estado === 'aprobado' ? calcGuardadoO(d).k : {}; return k.monto != null ? (k.coincide ? 'Sí' : 'No') : ''; })(), tr == null ? '' : (tr / 6e4).toFixed(1).replace('.', ','), d.respondio, d.respuesta]); });
       fila(['', '', '', '', '', '', '', '', 'Total aprobado', String(R.descs.filter(function (d) { return d.estado === 'aprobado'; }).reduce(function (a, d) { return a + (+d.monto || 0); }, 0)).replace('.', ',')]);
     }
     fila([]); fila(['RECHAZOS POR CHOFER' + (rm.chofer ? ' (' + rm.chofer + ')' : '')]); fila(['Chofer', 'Clientes visitados', 'Rechazos', '% rechazo']);
