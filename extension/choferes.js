@@ -81,7 +81,14 @@ window.LTUI = (function () {
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function hhmm(t) { if (!t) return '—'; var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   function hace(t) { if (!t) return '—'; var m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : 'hace ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
-  function chapa(p) { return '<span class="chapa"><span>' + esc(p) + '</span></span>'; }
+  function chapa(p) {
+    var h = '<span class="chapa"><span>' + esc(patBase(p)) + '</span></span>';
+    return esPend(p) ? '<span class="chapa-pend">' + h + '<b class="cartel-pend">Pendientes</b></span>' : h;
+  }
+  // Planillas pendientes: la ruta {PAT}-PEND de hoy junta los clientes que quedaron sin visita en días anteriores.
+  var SUF_PEND = '-PEND';
+  function esPend(p) { p = String(p || ''); return p.length > SUF_PEND.length && p.slice(-SUF_PEND.length) === SUF_PEND; }
+  function patBase(p) { return esPend(p) ? String(p).slice(0, -SUF_PEND.length) : String(p == null ? '' : p); }
   function avisarCambio() { st.at = Date.now(); if (api.alCambiar) api.alCambiar(); pintar(); pintarPagos(); }
   function esModulador() { return !!(st.perfil && st.perfil.rol === 'modulador'); }
 
@@ -181,6 +188,7 @@ window.LTUI = (function () {
         if (cnr) { pintarNR(); if (api.alCambiar) api.alCambiar(); }
         if (cpg || cv || cr) pintarPagos();
         setTimeout(capturarNR, 0);
+        setTimeout(traerPendientes, 0);
         if (cv || cs || co || cn || cr || ca || ck) avisarCambio();
         if (ck) { pintarCamiones(); pintarBadge(); }
       }, err),
@@ -385,7 +393,7 @@ window.LTUI = (function () {
     var firmas = {}; pats.forEach(function (p) { firmas[p] = JSON.stringify(rutas[p]); });
     var previas = st.pub.dia === DIA && st.pub.firmas ? st.pub.firmas : {};
     var cambian = pats.filter(function (p) { return previas[p] !== firmas[p] || !(st.rutas && st.rutas[p]); });
-    var sobran = Object.keys(st.rutas || {}).filter(function (p) { return !rutas[p]; });
+    var sobran = Object.keys(st.rutas || {}).filter(function (p) { return !rutas[p] && !esPend(p); }); // las planillas pendientes no salen de Chess
     if (!cambian.length && !sobran.length) return;
     publicando = true; st.pubProg = { hechos: 0, total: cambian.length + sobran.length }; pintarCamiones();
     var ok = Object.assign({}, previas), fallas = [];
@@ -916,11 +924,91 @@ window.LTUI = (function () {
         var viejo = g && Date.now() - (g.tLocal || g.t) > 10 * 6e4;
         var vieja = s && !s.fin && verAppActual && s.ver !== verAppActual;
         var gpsTxt = (vieja ? ' · <span class="ch-vieja" title="El celular del chofer tiene una versión vieja de la app: que la cierre y la vuelva a abrir">⚠ App sin actualizar</span>' : '') + (g ? ' · <span class="ch-gps' + (viejo ? ' viejo' : '') + '" title="Última posición GPS recibida">GPS ' + hace(g.tLocal || g.t) + '</span>' : '');
-        return '<tr><td>' + chapa(p) + '</td><td>' + (s ? esc(s.nombre || s.usuario) + '<span class="ch-sub">' + (s.fin ? 'Cerró ' + hhmm(s.fin) : 'Desde ' + hhmm(s.inicio)) + gpsTxt + '</span>' : '<span class="ch-sub">Sin iniciar' + gpsTxt + '</span>') + pars + '</td>' +
+        var pend = esPend(p) ? rutas[p].pendientes || {} : null;
+        var pendTxt = pend ? '<span class="ch-sub">De ' + (pend.dias || []).map(function (d) { return d.split('-').reverse().slice(0, 2).join('/'); }).join(', ') + '</span><button type="button" class="ch-btn chico malo" data-descartar-pend="' + esc(p) + '" title="Borra esta planilla de hoy y no se vuelve a traer (por ejemplo, si fue un error por falta de información)">Descartar</button>' : '';
+        return '<tr' + (pend ? ' class="ch-fila-pend"' : '') + '><td>' + chapa(p) + pendTxt + '</td><td>' + (s ? esc(s.nombre || s.usuario) + '<span class="ch-sub">' + (s.fin ? 'Cerró ' + hhmm(s.fin) : 'Desde ' + hhmm(s.inicio)) + gpsTxt + '</span>' : '<span class="ch-sub">Sin iniciar' + gpsTxt + '</span>') + pars + '</td>' +
           '<td class="n">' + nVis + '/' + tot + '</td><td class="n">' + (s && s.avisos ? Object.keys(s.avisos).length : 0) + '</td>' + celdaAuto(p) + celdaCheck(p) + '</tr>';
       }).join('') + '</tbody></table></div>';
     }
     el.innerHTML = h;
+    Array.prototype.forEach.call(el.querySelectorAll('[data-descartar-pend]'), function (b) { b.onclick = function () { descartarPend(b.getAttribute('data-descartar-pend'), b); }; });
+  }
+
+  // ---------- planillas pendientes ----------
+  // Un reparto de días anteriores que quedó con clientes sin visita registrada (ni entrega ni rechazo)
+  // vuelve hoy como otro reparto: dias/HOY/rutas/{PAT}-PEND, con el cartel "Pendientes". Lo arma el
+  // Tablero (modulador) una vez por día, cuando ya está publicada la hoja de ruta de hoy. No se traen:
+  // los clientes con "no volver" del modulador, ni los que tienen todas sus facturas en una ruta de hoy.
+  // La ruta de origen queda marcada (arrastrada) para no traerla dos veces; si la planilla de hoy vuelve
+  // a quedar con pendientes, mañana se trae de nuevo. "Descartar" la borra de hoy y lo anota en el origen.
+  var DIAS_PEND = 7, pendScan = { dia: '', corriendo: false, t: 0 };
+  function diaMenos(d, n) { var x = d.split('-'), t = new Date(+x[0], +x[1] - 1, +x[2] - n); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }
+  function traerPendientes() {
+    var hoy = LTFirebase.dia();
+    if (!fb || !fb.sesion() || !esModulador() || !st.diaOk || DIA !== hoy || pendScan.corriendo || pendScan.dia === hoy || Date.now() - pendScan.t < 5 * 6e4) return;
+    var normales = Object.keys(st.rutas || {}).filter(function (p) { return !esPend(p); });
+    if (!normales.length) return; // se espera a que esté publicada la hoja de ruta de hoy
+    pendScan.corriendo = true; pendScan.t = Date.now();
+    var factHoy = {};
+    normales.forEach(function (p) { var cl = st.rutas[p].clientes || {}; Object.keys(cl).forEach(function (c) { (cl[c].facturas || []).forEach(function (f) { if (f.nro && f.nro !== 'Sin número') factHoy[f.nro] = 1; }); }); });
+    var dias = []; for (var i = DIAS_PEND; i >= 1; i--) dias.push(diaMenos(hoy, i));
+    Promise.all(dias.map(function (d) { var b = 'dias/' + d + '/'; return Promise.all([fb.get(b + 'rutas'), fb.get(b + 'visitas'), fb.get(b + 'noconcretadas')]); })).then(function (res) {
+      var nuevas = {}, marcas = [];
+      res.forEach(function (r, i) {
+        var d = dias[i], rutas = r[0] || {}, vis = r[1] || {}, nc = r[2] || {};
+        Object.keys(rutas).sort().forEach(function (k) {
+          var ru = rutas[k];
+          if (!ru || ru.arrastrada) return;
+          var cl = ru.clientes || {}, v = vis[k] || {}, n = nc[k] || {};
+          var pend = Object.keys(cl).filter(function (c) {
+            if (/^BROMA-/.test(c) || v[c]) return false;
+            if (n[c] && n[c].estado === 'norevisitar') return false;
+            var fs = (cl[c].facturas || []).map(function (f) { return f.nro; }).filter(function (f) { return f && f !== 'Sin número'; });
+            return !(fs.length && fs.every(function (f) { return factHoy[f]; })); // ya volvió a rutearse hoy
+          });
+          if (!pend.length) return;
+          var pat = patBase(ru.pat || k), key = pat + SUF_PEND;
+          var x = nuevas[key] || (nuevas[key] = { pat: pat, chofer: '', clientes: {}, cargas: [], origenes: [] });
+          if (ru.chofer) x.chofer = ru.chofer;
+          (ru.cargas || []).forEach(function (c) { if (x.cargas.indexOf(c) < 0) x.cargas.push(c); });
+          pend.forEach(function (c) { var o = Object.assign({}, cl[c]); o.origen = (x.clientes[c] && x.clientes[c].origen) || cl[c].origen || d; x.clientes[c] = o; });
+          x.origenes.push({ dia: d, ruta: k, n: pend.length });
+          marcas.push({ dia: d, ruta: k, key: key });
+        });
+      });
+      var keys = Object.keys(nuevas);
+      return keys.reduce(function (cad, key) {
+        return cad.then(function () {
+          var x = nuevas[key], prev = (st.rutas && st.rutas[key]) || {}, cl = Object.assign({}, prev.clientes || {}, x.clientes);
+          var orden = Object.keys(cl).sort(function (a, b) { return String(cl[a].origen || '').localeCompare(String(cl[b].origen || '')) || (cl[a].n || 0) - (cl[b].n || 0); });
+          orden.forEach(function (c, i) { cl[c].n = i + 1; });
+          var po = (prev.pendientes && prev.pendientes.origenes) || [], origenes = po.concat(x.origenes);
+          var diasO = []; orden.forEach(function (c) { if (diasO.indexOf(cl[c].origen) < 0) diasO.push(cl[c].origen); }); diasO.sort();
+          var cargas = (prev.cargas || []).concat(x.cargas.filter(function (c) { return (prev.cargas || []).indexOf(c) < 0; }));
+          var ruta = { pat: x.pat, chofer: x.chofer || prev.chofer || '', clientes: cl, paradas: null, cargas: cargas, pendientes: { dias: diasO, origenes: origenes, t: fb.AHORA }, at: fb.AHORA };
+          return fb.put('dias/' + hoy + '/rutas/' + key, ruta).then(function () {
+            return Promise.all(marcas.filter(function (m) { return m.key === key; }).map(function (m) {
+              return fb.put('dias/' + m.dia + '/rutas/' + m.ruta + '/arrastrada', { a: hoy, ruta: key, t: fb.AHORA });
+            }));
+          });
+        });
+      }, Promise.resolve()).then(function () { pendScan.dia = hoy; });
+    }).then(null, function (e) { st.error = 'No se pudieron traer las planillas pendientes: ' + e.message + '. Se reintenta en unos minutos.'; pintar(); })
+      .then(function () { pendScan.corriendo = false; });
+  }
+  function descartarPend(key, b) {
+    var r = st.rutas && st.rutas[key];
+    if (!r || !esModulador()) return;
+    var n = Object.keys(r.clientes || {}).length, nVis = Object.keys(st.visitas[key] || {}).length;
+    if (!confirm('¿Descartás la planilla de pendientes de ' + patBase(key) + ' (' + n + ' cliente' + (n === 1 ? '' : 's') + ')?\n' +
+      (nVis ? 'Ojo: ya tiene ' + nVis + ' visita' + (nVis === 1 ? '' : 's') + ' cargada' + (nVis === 1 ? '' : 's') + ' hoy.\n' : '') + 'Se borra del día de hoy y no se vuelve a traer.')) return;
+    if (b) b.disabled = true;
+    var por = (st.perfil && st.perfil.nombre) || fb.sesion().usuario;
+    var origenes = (r.pendientes && r.pendientes.origenes) || [];
+    Promise.all(origenes.map(function (o) {
+      return fb.patch('dias/' + o.dia + '/rutas/' + o.ruta + '/arrastrada', { descartada: { por: por, t: fb.AHORA, n: n } }).then(null, function () { /* el origen pudo haberse borrado */ });
+    })).then(function () { return fb.del('dias/' + DIA + '/rutas/' + key); })
+      .then(null, function (e) { alert('No se pudo descartar: ' + e.message); if (b) b.disabled = false; });
   }
   var filtroUs = '';
   function nz(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
@@ -1097,7 +1185,7 @@ window.LTUI = (function () {
     return '<span class="chip-check ' + (c.ok ? 'ok' : c.criticos && c.criticos.length ? 'crit' : 'obs') + '" title="' + esc((cierre ? 'Checklist de cierre. ' : 'Checklist de salida. ') + detalleCheck(c)) + '">' + esc(t) + '</span>';
   }
   function celdaCheck(pat) {
-    var c = checkDe(pat), cc = (st.checkC || {})[pat];
+    var c = checkDe(pat) || (esPend(pat) ? checkDe(patBase(pat)) : null), cc = (st.checkC || {})[pat];
     if (!c && !cc) return '<td><span class="ch-sub">—</span></td>';
     return '<td>' + (c ? chipCheckHtml(c, false, true) : '') + (cc ? chipCheckHtml(cc, true) : '') + '</td>';
   }
@@ -1604,7 +1692,7 @@ window.LTUI = (function () {
       '.firma{margin-top:44px;border-top:1px solid #111;text-align:center;font-size:9pt;padding-top:3px}.liq{border:1.5px solid #111;margin-top:12px;padding:7px 10px;font-weight:bold}' +
       '.nota{font-size:7.5pt;color:#555;margin-top:6px}@media screen{html{background:#e5e7eb}body{background:#fff;margin:16px auto;padding:12mm;width:210mm;max-width:none;min-height:297mm;box-shadow:0 2px 12px rgba(0,0,0,.2)}}</style></head><body>' +
       '<div class="cab"><img src="' + logo + '" alt=""><div class="t"><h1>DISTRIBUIDORA LOGÍSTICA TOTAL SRL</h1><h2>Patagonia Argentina</h2></div><div class="caja">CAJA</div></div>' +
-      '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(pat) + '</div></div>' +
+      '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(patBase(pat)) + (esPend(pat) ? ' (Pendientes)' : '') + '</div></div>' +
       '<h3>Detalle de pago por cliente</h3><table class="det"><colgroup><col class="cod"><col><col class="ent"><col class="imp"><col class="pag"><col class="ef"><col class="tr"><col class="fav"></colgroup><thead><tr><th>N° cliente</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago</th><th class="n">Efectivo</th><th class="n">Transf. declarada</th><th class="n">A favor</th></tr></thead><tbody>' +
       (filas.join('') || '<tr><td colspan="8">Sin entregas registradas.</td></tr>') + '</tbody></table>' +
       lista('Transferencias', trans, 'Importe') +

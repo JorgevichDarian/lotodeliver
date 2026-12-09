@@ -369,3 +369,7 @@ legend small{font-weight:400;color:#5b6470}
 .pago-tr-vacio{padding:30px 0;text-align:center;color:#6b7280}
 .pago-tr-monto{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
 .pago-tot-tr{margin:6px 0 0;font-weight:700;color:#14532D}
+/* planillas pendientes (clientes sin visita de días anteriores) */
+.chapa-pend{display:inline-flex;flex-direction:column;align-items:stretch;gap:3px;flex:none}
+.cartel-pend{display:block;background:#B54708;color:#fff;font:700 11px/1 var(--cond, inherit);letter-spacing:.08em;text-transform:uppercase;text-align:center;padding:4px 5px;border-radius:4px}
+.cam-pend{color:#B54708;font-weight:600}

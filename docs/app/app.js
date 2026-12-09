@@ -64,7 +64,14 @@
     $aviso.textContent = txt; $aviso.className = 'aviso' + (malo ? ' malo' : ''); $aviso.hidden = false;
     clearTimeout(avisar.t); avisar.t = setTimeout(function () { $aviso.hidden = true; }, malo ? 6000 : 3000);
   }
-  function chapa(p) { return '<span class="chapa"><span>' + esc(p) + '</span></span>'; }
+  function chapa(p) {
+    var h = '<span class="chapa"><span>' + esc(patBase(p)) + '</span></span>';
+    return esPend(p) ? '<span class="chapa-pend">' + h + '<b class="cartel-pend">Pendientes</b></span>' : h;
+  }
+  // Planillas pendientes: {PAT}-PEND es un reparto de hoy con los clientes que quedaron sin visita en días anteriores.
+  var SUF_PEND = '-PEND';
+  function esPend(p) { p = String(p || ''); return p.length > SUF_PEND.length && p.slice(-SUF_PEND.length) === SUF_PEND; }
+  function patBase(p) { return esPend(p) ? String(p).slice(0, -SUF_PEND.length) : String(p == null ? '' : p); }
   function metros(a, b) {
     var R = 6371000, x = (b[1] - a[1]) * Math.PI / 180 * Math.cos((a[0] + b[0]) / 2 * Math.PI / 180), y = (b[0] - a[0]) * Math.PI / 180;
     return Math.sqrt(x * x + y * y) * R;
@@ -187,7 +194,7 @@
         var r = rutas[pat], s = st.sesiones[pat], n = Object.keys(r.clientes || {}).length;
         var otro = s && !s.fin && s.uid !== fb.sesion().uid;
         h += '<button type="button" class="camion' + (motivoNoLevantar() && !(s && !s.fin && s.uid === fb.sesion().uid && DIA === HOY) ? ' bloq' : '') + '" data-pat="' + esc(pat) + '">' + chapa(pat) +
-          '<span class="cam-dato">' + (r.chofer ? '<span>Chess: ' + esc(r.chofer) + '</span>' : '') +
+          '<span class="cam-dato">' + (esPend(pat) ? '<span class="cam-pend">' + n + ' cliente' + (n === 1 ? '' : 's') + ' sin visita' + (r.pendientes && r.pendientes.dias && r.pendientes.dias.length ? ' del ' + r.pendientes.dias.map(fechaCorta).join(', ') : '') + '</span>' : '') + (r.chofer ? '<span>Chess: ' + esc(r.chofer) + '</span>' : '') +
           (otro ? '<span class="en-uso">En uso por ' + esc(s.nombre || s.usuario) + ' desde las ' + hhmm(s.inicio) + '</span>' : s && s.fin ? '<span class="en-uso">Jornada cerrada a las ' + hhmm(s.fin) + '</span>' : '') +
           '</span></button>';
       });
@@ -255,7 +262,9 @@
     if (no && !(s && !s.fin && s.uid === fb.sesion().uid && DIA === HOY)) { avisar(no, true); pantallaCamion(); return; }
     // Checklist de liberación: cada vez que se levanta la ruta de hoy (al volver a abrir la app con el camión
     // ya abierto no se pide, porque eso no es levantar la ruta).
-    if (!checkOk && DIA === HOY) { formChecklist(pat); return; }
+    // La planilla de pendientes va en un camión que ya hizo el checklist hoy: no se pide de nuevo.
+    var checkHoy = esPend(pat) && leer('ldAppChecklist', []).some(function (x) { return x.dia === DIA && x.uid === fb.sesion().uid; });
+    if (!checkOk && DIA === HOY && !checkHoy) { formChecklist(pat); return; }
     if (s && !s.fin && s.uid !== fb.sesion().uid && !confirm('El camión ' + pat + ' figura en uso por ' + (s.nombre || s.usuario) + '. ¿Lo tomás igual?')) return;
     if (s && s.fin && s.uid === fb.sesion().uid && !confirm('Ya cerraste la jornada de ' + pat + '. ¿La abrís de nuevo?')) return;
     var ses = { uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: st.perfil.nombre || fb.sesion().usuario, inicio: s && s.uid === fb.sesion().uid && s.inicio ? s.inicio : fb.AHORA, abierta: fb.AHORA, fin: null, cierreAuto: null };
@@ -392,6 +401,7 @@
     p.append('entry.1681176521_year', ahora.getFullYear()); p.append('entry.1681176521_month', ahora.getMonth() + 1); p.append('entry.1681176521_day', ahora.getDate());
     p.append('entry.1766046049_hour', ('0' + ahora.getHours()).slice(-2)); p.append('entry.1766046049_minute', ('0' + ahora.getMinutes()).slice(-2));
     if (CHOFERES_FORM.indexOf(chofer) >= 0) p.append('entry.1553202180', chofer);
+    pat = patBase(pat);
     p.append('entry.827173598', EQUIPOS_FORM.indexOf(pat) >= 0 ? pat : '__other_option__');
     if (EQUIPOS_FORM.indexOf(pat) < 0) p.append('entry.827173598.other_option_response', pat);
     Object.keys(resp).forEach(function (id) { p.append('entry.' + id, resp[id]); });

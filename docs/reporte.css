@@ -844,3 +844,8 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .ch-calc.err{background:#F3F4F6;color:#374151}.ch-calc.err span{color:#6B7280;display:inline;margin-left:4px}
 .ch-cmp{display:inline-block;padding:1px 7px;border-radius:8px;font-size:12px;font-weight:700;white-space:nowrap}
 .ch-cmp.ok{background:#DCFCE7;color:#14532D}.ch-cmp.mal{background:#FDE7E7;color:#A12222}.ch-cmp.nd{background:#F3F4F6;color:#6B7280}
+/* planillas pendientes (clientes sin visita de días anteriores) */
+.chapa-pend{display:inline-flex;flex-direction:column;align-items:stretch;gap:2px;vertical-align:middle}
+.cartel-pend{display:block;background:#B54708;color:#fff;font:700 10px/1 var(--cond, inherit);letter-spacing:.08em;text-transform:uppercase;text-align:center;padding:3px 4px;border-radius:3px}
+.ch-fila-pend td:first-child .ch-sub{display:block;margin-top:3px}
+.ch-btn.chico{padding:3px 8px;font-size:11px;margin-top:4px}
