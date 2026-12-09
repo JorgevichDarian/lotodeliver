@@ -82,13 +82,16 @@ window.LTUI = (function () {
   function hhmm(t) { if (!t) return '—'; var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   function hace(t) { if (!t) return '—'; var m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'recién' : m < 60 ? 'hace ' + m + ' min' : 'hace ' + Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
   function chapa(p) {
-    var h = '<span class="chapa"><span>' + esc(patBase(p)) + '</span></span>';
-    return esPend(p) ? '<span class="chapa-pend">' + h + '<b class="cartel-pend">Pendientes</b></span>' : h;
+    var h = '<span class="chapa"><span>' + esc(patBase(p)) + '</span></span>', t = tipoDer(p);
+    return t ? '<span class="chapa-pend">' + h + '<b class="cartel-pend' + (t === 'rec' ? ' rec' : '') + '">' + (t === 'rec' ? 'Recarga' : 'Pendientes') + '</b></span>' : h;
   }
-  // Planillas pendientes: la ruta {PAT}-PEND de hoy junta los clientes que quedaron sin visita en días anteriores.
-  var SUF_PEND = '-PEND';
-  function esPend(p) { p = String(p || ''); return p.length > SUF_PEND.length && p.slice(-SUF_PEND.length) === SUF_PEND; }
-  function patBase(p) { return esPend(p) ? String(p).slice(0, -SUF_PEND.length) : String(p == null ? '' : p); }
+  // Repartos derivados de un camión (otra ruta del mismo día, con su cartel):
+  // {PAT}-PEND = clientes que quedaron sin visita en días anteriores; {PAT}-REC = clientes que el modulador pasó a recarga.
+  var SUF_DER = { pend: '-PEND', rec: '-REC' }, SUF_PEND = SUF_DER.pend, SUF_REC = SUF_DER.rec;
+  function tipoDer(p) { p = String(p || ''); for (var k in SUF_DER) { var s = SUF_DER[k]; if (p.length > s.length && p.slice(-s.length) === s) return k; } return ''; }
+  function esPend(p) { return tipoDer(p) === 'pend'; }
+  function esRec(p) { return tipoDer(p) === 'rec'; }
+  function patBase(p) { var t = tipoDer(p); return t ? String(p).slice(0, -SUF_DER[t].length) : String(p == null ? '' : p); }
   function avisarCambio() { st.at = Date.now(); if (api.alCambiar) api.alCambiar(); pintar(); pintarPagos(); }
   function esModulador() { return !!(st.perfil && st.perfil.rol === 'modulador'); }
 
@@ -354,6 +357,8 @@ window.LTUI = (function () {
         var orden = seqNb[cod] && seqNb[cod].seq != null ? seqNb[cod].seq : prev[cod] && prev[cod].n ? prev[cod].n + 0.5 : 1000 + i;
         return { cod: cod, c: c, orden: orden };
       }).filter(Boolean).sort(function (a, b) { return a.orden - b.orden; });
+      var enRec = (st.rutas && st.rutas[pat + SUF_REC] && st.rutas[pat + SUF_REC].clientes) || {};
+      lista = lista.filter(function (x) { return !enRec[x.cod]; }); // pasados a recarga desde el Tablero
       var clientes = {};
       lista.forEach(function (x, i) {
         var c = x.c, v = vt && vt.mapa ? vt.mapa[x.cod] : null, facts = {};
@@ -393,7 +398,7 @@ window.LTUI = (function () {
     var firmas = {}; pats.forEach(function (p) { firmas[p] = JSON.stringify(rutas[p]); });
     var previas = st.pub.dia === DIA && st.pub.firmas ? st.pub.firmas : {};
     var cambian = pats.filter(function (p) { return previas[p] !== firmas[p] || !(st.rutas && st.rutas[p]); });
-    var sobran = Object.keys(st.rutas || {}).filter(function (p) { return !rutas[p] && !esPend(p); }); // las planillas pendientes no salen de Chess
+    var sobran = Object.keys(st.rutas || {}).filter(function (p) { return !rutas[p] && !tipoDer(p); }); // pendientes y recargas no salen de Chess
     if (!cambian.length && !sobran.length) return;
     publicando = true; st.pubProg = { hechos: 0, total: cambian.length + sobran.length }; pintarCamiones();
     var ok = Object.assign({}, previas), fallas = [];
@@ -926,12 +931,121 @@ window.LTUI = (function () {
         var gpsTxt = (vieja ? ' · <span class="ch-vieja" title="El celular del chofer tiene una versión vieja de la app: que la cierre y la vuelva a abrir">⚠ App sin actualizar</span>' : '') + (g ? ' · <span class="ch-gps' + (viejo ? ' viejo' : '') + '" title="Última posición GPS recibida">GPS ' + hace(g.tLocal || g.t) + '</span>' : '');
         var pend = esPend(p) ? rutas[p].pendientes || {} : null;
         var pendTxt = pend ? '<span class="ch-sub">De ' + (pend.dias || []).map(function (d) { return d.split('-').reverse().slice(0, 2).join('/'); }).join(', ') + '</span><button type="button" class="ch-btn chico malo" data-descartar-pend="' + esc(p) + '" title="Borra esta planilla de hoy y no se vuelve a traer (por ejemplo, si fue un error por falta de información)">Descartar</button>' : '';
-        return '<tr' + (pend ? ' class="ch-fila-pend"' : '') + '><td>' + chapa(p) + pendTxt + '</td><td>' + (s ? esc(s.nombre || s.usuario) + '<span class="ch-sub">' + (s.fin ? 'Cerró ' + hhmm(s.fin) : 'Desde ' + hhmm(s.inicio)) + gpsTxt + '</span>' : '<span class="ch-sub">Sin iniciar' + gpsTxt + '</span>') + pars + '</td>' +
-          '<td class="n">' + nVis + '/' + tot + '</td><td class="n">' + (s && s.avisos ? Object.keys(s.avisos).length : 0) + '</td>' + celdaAuto(p) + celdaCheck(p) + '</tr>';
+        var rec = esRec(p) ? rutas[p].recarga || {} : null, mod = esModulador();
+        var recTxt = rec ? '<span class="ch-sub">Desde las ' + hhmm(rec.t) + (rec.por ? ' · ' + esc(rec.por) : '') + '</span>' : '';
+        var recBtn = mod && rec ? '<button type="button" class="ch-btn chico' + (recAbierto === p ? ' ok' : '') + '" data-rec-abrir="' + esc(p) + '" aria-expanded="' + (recAbierto === p) + '">' + 'Clientes de la recarga</button>' : '';
+        return '<tr' + (pend ? ' class="ch-fila-pend"' : rec ? ' class="ch-fila-pend rec"' : '') + '><td>' + chapa(p) + pendTxt + recTxt + recBtn + '</td><td>' + (s ? esc(s.nombre || s.usuario) + '<span class="ch-sub">' + (s.fin ? 'Cerró ' + hhmm(s.fin) : 'Desde ' + hhmm(s.inicio)) + gpsTxt + '</span>' : '<span class="ch-sub">Sin iniciar' + gpsTxt + '</span>') + pars + '</td>' +
+          '<td class="n">' + nVis + '/' + tot + '</td><td class="n">' + (s && s.avisos ? Object.keys(s.avisos).length : 0) + '</td>' + celdaAuto(p) + celdaCheck(p) + '</tr>' +
+          (recAbierto === p && mod ? '<tr class="ch-rec-fila"><td colspan="6">' + panelRecarga(p) + '</td></tr>' : '');
       }).join('') + '</tbody></table></div>';
     }
+    var ui = LTUI.leer(el);
     el.innerHTML = h;
+    LTUI.poner(el, ui);
     Array.prototype.forEach.call(el.querySelectorAll('[data-descartar-pend]'), function (b) { b.onclick = function () { descartarPend(b.getAttribute('data-descartar-pend'), b); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-rec-abrir]'), function (b) { b.onclick = function () { var p = b.getAttribute('data-rec-abrir'); recAbierto = recAbierto === p ? '' : p; pintarCamiones(); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-rec-pasar]'), function (b) {
+      b.onclick = function () {
+        var p = b.getAttribute('data-rec-pasar'), cods = Array.prototype.map.call(el.querySelectorAll('[data-keep="rec-' + p + '"]:checked'), function (x) { return x.value; });
+        if (!cods.length) { alert('Marcá los clientes que van en la recarga.'); return; }
+        pasarARecarga(p, cods, b);
+      };
+    });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-rec-devolver]'), function (b) { b.onclick = function () { devolverDeRecarga(b.getAttribute('data-rec-devolver'), b.getAttribute('data-cod'), b); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-rec-todos]'), function (b) {
+      b.onchange = function () { Array.prototype.forEach.call(el.querySelectorAll('[data-keep="rec-' + b.getAttribute('data-rec-todos') + '"]'), function (x) { x.checked = b.checked; }); };
+    });
+  }
+
+  // ---------- recarga ----------
+  // El modulador elige clientes pendientes de un camión y los pasa a {PAT}-REC: otro reparto del mismo
+  // camión para hoy (con el cartel "Recarga"), con su propia jornada, pagos y planilla de caja. Esos
+  // clientes salen de la ruta del camión y no vuelven aunque se republique Chess. "Devolver" los regresa.
+  var recAbierto = '';
+  function quienSoy() { return (st.perfil && st.perfil.nombre) || fb.sesion().usuario; }
+  function panelRecarga(p) {
+    var r = st.rutas[p] || {}, cl = r.clientes || {}, vis = st.visitas[p] || {};
+    var ord = Object.keys(cl).filter(function (c) { return !/^BROMA-/.test(c); }).sort(function (a, b) { return (cl[a].n || 0) - (cl[b].n || 0); });
+    if (esRec(p)) {
+      return '<div class="ch-rec"><b>Clientes de la recarga de ' + esc(patBase(p)) + '</b><ul>' + ord.map(function (c) {
+        var v = vis[c];
+        return '<li><span><b>' + esc(c) + '</b> ' + esc(cl[c].nombre || '') + ' <span class="ch-sub">' + esc(cl[c].domicilio || '') + '</span></span>' +
+          (v ? '<span class="ch-sub">Visitado ' + hhmm(v.tLocal || v.t) + '</span>' : '<button type="button" class="ch-btn chico" data-rec-devolver="' + esc(p) + '" data-cod="' + esc(c) + '" title="Vuelve a la ruta de ' + esc(patBase(p)) + '">Devolver al reparto</button>') + '</li>';
+      }).join('') + '</ul></div>';
+    }
+    var pend = ord.filter(function (c) { return !vis[c]; });
+    if (!pend.length) return '<div class="ch-rec"><p class="ch-vacio">' + esc(p) + ' no tiene clientes pendientes para pasar a recarga.</p></div>';
+    return '<div class="ch-rec"><b>Pasar a recarga · ' + esc(p) + '</b><span class="ch-sub"> Elegí los clientes pendientes que van en la recarga: salen de esta ruta y quedan como otro reparto del mismo camión.</span>' +
+      '<label class="ch-rec-todos"><input type="checkbox" data-rec-todos="' + esc(p) + '"> Todos (' + pend.length + ')</label><ul>' + pend.map(function (c) {
+        return '<li><label><input type="checkbox" data-keep="rec-' + esc(p) + '" value="' + esc(c) + '"><span><b>' + esc(c) + '</b> ' + esc(cl[c].nombre || '') + ' <span class="ch-sub">' + esc([cl[c].domicilio, cl[c].localidad].filter(Boolean).join(', ')) + (st.nc[p] && st.nc[p][c] ? ' · no concretada' : '') + '</span></span></label></li>';
+      }).join('') + '</ul><button type="button" class="ch-btn" data-rec-pasar="' + esc(p) + '">Pasar a recarga</button></div>';
+  }
+  // "Nueva recarga" (pestaña Tablero): elegir el camión y después los clientes que ya tiene asignados.
+  function nuevaRecarga() {
+    if (!esModulador() || !st.rutas) return;
+    var dlg = document.getElementById('dlg-recarga');
+    if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlg-recarga'; dlg.className = 'dlg-rec'; document.body.appendChild(dlg); }
+    var cams = Object.keys(st.rutas).filter(function (p) { return !tipoDer(p); }).sort();
+    function pendDe(p) { var cl = (st.rutas[p] || {}).clientes || {}, v = st.visitas[p] || {}; return Object.keys(cl).filter(function (c) { return !/^BROMA-/.test(c) && !v[c]; }); }
+    function paso1() {
+      dlg.innerHTML = '<form method="dialog" class="dlg-cab"><h3>Nueva recarga</h3><button class="dlg-x" aria-label="Cerrar">✕</button></form>' +
+        '<p class="ch-sub">Elegí el camión. Después elegís los clientes de su ruta que van en la recarga.</p>' +
+        '<div class="dlg-cams">' + (cams.length ? cams.map(function (p) {
+          var s = st.sesiones[p], n = pendDe(p).length, yaRec = st.rutas[p + SUF_REC];
+          return '<button type="button" class="dlg-cam" data-cam="' + esc(p) + '"' + (n ? '' : ' disabled') + '>' + chapa(p) + '<span><b>' + esc((s && (s.nombre || s.usuario)) || st.rutas[p].chofer || 'Sin chofer') + '</b><small>' + n + ' pendiente' + (n === 1 ? '' : 's') + (yaRec ? ' · ya tiene recarga (' + Object.keys(yaRec.clientes || {}).length + ')' : '') + '</small></span></button>';
+        }).join('') : '<p class="ch-vacio">No hay rutas publicadas hoy.</p>') + '</div>';
+      Array.prototype.forEach.call(dlg.querySelectorAll('[data-cam]'), function (b) { b.onclick = function () { paso2(b.getAttribute('data-cam')); }; });
+    }
+    function paso2(p) {
+      var r = st.rutas[p] || {}, cl = r.clientes || {}, v = st.visitas[p] || {};
+      var ord = Object.keys(cl).filter(function (c) { return !/^BROMA-/.test(c); }).sort(function (a, b) { return (!!v[a]) - (!!v[b]) || (cl[a].n || 0) - (cl[b].n || 0); });
+      var yaRec = st.rutas[p + SUF_REC], nPend = pendDe(p).length;
+      dlg.innerHTML = '<form method="dialog" class="dlg-cab"><button type="button" class="dlg-volver">← Camiones</button><h3>Nueva recarga · ' + chapa(p) + '</h3><button class="dlg-x" aria-label="Cerrar">✕</button></form>' +
+        '<p class="ch-sub">Clientes asignados a ' + esc(p) + '. Los que marques salen de su ruta y quedan en la recarga del mismo camión.' + (yaRec ? ' Ya tiene una recarga con ' + Object.keys(yaRec.clientes || {}).length + ' clientes: los que marques se suman.' : '') + '</p>' +
+        '<label class="ch-rec-todos"><input type="checkbox" id="dlg-todos"> Todos los pendientes (' + nPend + ')</label>' +
+        '<ul class="dlg-cli">' + ord.map(function (c) {
+          var x = cl[c], vis = v[c];
+          return '<li' + (vis ? ' class="hecho"' : '') + '><label><input type="checkbox" value="' + esc(c) + '"' + (vis ? ' disabled' : '') + '><span><b>' + esc(c) + '</b> ' + esc(x.nombre || '') + '<small>' + esc([x.domicilio, x.localidad].filter(Boolean).join(', ')) + (vis ? ' · ' + (vis.estado === 'entregado' ? 'entregado' : vis.estado === 'parcial' ? 'entrega parcial' : 'rechazado') + ' ' + hhmm(vis.tLocal || vis.t) : st.nc[p] && st.nc[p][c] ? ' · no concretada' : '') + '</small></span></label></li>';
+        }).join('') + '</ul>' +
+        '<div class="dlg-pie"><span class="ch-sub" id="dlg-cuenta">0 clientes elegidos</span><button type="button" class="ch-btn" id="dlg-crear" disabled>Crear recarga</button></div>';
+      var cuenta = function () { var n = dlg.querySelectorAll('.dlg-cli input:checked').length; document.getElementById('dlg-cuenta').textContent = n + (n === 1 ? ' cliente elegido' : ' clientes elegidos'); document.getElementById('dlg-crear').disabled = !n; };
+      dlg.querySelector('.dlg-cli').onchange = cuenta;
+      document.getElementById('dlg-todos').onchange = function (e) { Array.prototype.forEach.call(dlg.querySelectorAll('.dlg-cli input:not(:disabled)'), function (x) { x.checked = e.target.checked; }); cuenta(); };
+      dlg.querySelector('.dlg-volver').onclick = paso1;
+      document.getElementById('dlg-crear').onclick = function () {
+        var cods = Array.prototype.map.call(dlg.querySelectorAll('.dlg-cli input:checked'), function (x) { return x.value; });
+        pasarARecarga(p, cods, this, function () { dlg.close(); });
+      };
+    }
+    paso1();
+    if (!dlg.open) dlg.showModal();
+  }
+  function pasarARecarga(p, cods, b, listo) {
+    var base = st.rutas[p], key = patBase(p) + SUF_REC, prev = st.rutas[key] || {};
+    if (!base) return;
+    cods = cods.filter(function (c) { return base.clientes && base.clientes[c] && !(st.visitas[p] || {})[c]; });
+    if (!cods.length) return;
+    if (b) b.disabled = true;
+    var cl = Object.assign({}, prev.clientes || {}), maxN = Object.keys(cl).reduce(function (a, c) { return Math.max(a, cl[c].n || 0); }, 0);
+    cods.sort(function (a, c) { return (base.clientes[a].n || 0) - (base.clientes[c].n || 0); }).forEach(function (c, i) { var o = Object.assign({}, base.clientes[c]); o.desde = p; o.n = maxN + i + 1; cl[c] = o; });
+    var ruta = { pat: patBase(p), chofer: base.chofer || prev.chofer || '', cargas: prev.cargas || base.cargas || [], clientes: cl, paradas: null,
+      recarga: prev.recarga || { desde: p, por: quienSoy(), t: fb.AHORA }, at: fb.AHORA };
+    var quitar = {}; cods.forEach(function (c) { quitar[c] = null; });
+    fb.put('dias/' + DIA + '/rutas/' + key, ruta).then(function () { return fb.patch('dias/' + DIA + '/rutas/' + p + '/clientes', quitar); })
+      .then(function () { recAbierto = key; pintarCamiones(); if (listo) listo(); if (api.alCambiar) api.alCambiar(); }, function (e) { alert('No se pudo pasar a recarga: ' + e.message); if (b) b.disabled = false; });
+  }
+  function devolverDeRecarga(key, c, b) {
+    var r = st.rutas[key], cli = r && r.clientes && r.clientes[c];
+    if (!cli) return;
+    var dest = cli.desde && st.rutas[cli.desde] && !tipoDer(cli.desde) ? cli.desde : patBase(key), destR = st.rutas[dest] || {};
+    if (b) b.disabled = true;
+    var o = Object.assign({}, cli); delete o.desde;
+    o.n = Object.keys(destR.clientes || {}).reduce(function (a, k) { return Math.max(a, destR.clientes[k].n || 0); }, 0) + 1;
+    var queda = Object.keys(r.clientes).filter(function (k) { return k !== c; }).length;
+    // Primero sale de la recarga (si no, al republicar Chess no volvería a la ruta del camión).
+    (queda ? fb.patch('dias/' + DIA + '/rutas/' + key + '/clientes', (function () { var x = {}; x[c] = null; return x; })()) : fb.del('dias/' + DIA + '/rutas/' + key))
+      .then(function () { return fb.put('dias/' + DIA + '/rutas/' + dest + '/clientes/' + c, o); })
+      .then(function () { if (!queda) recAbierto = ''; pintarCamiones(); }, function (e) { alert('No se pudo devolver: ' + e.message); if (b) b.disabled = false; });
   }
 
   // ---------- planillas pendientes ----------
@@ -946,7 +1060,7 @@ window.LTUI = (function () {
   function traerPendientes() {
     var hoy = LTFirebase.dia();
     if (!fb || !fb.sesion() || !esModulador() || !st.diaOk || DIA !== hoy || pendScan.corriendo || pendScan.dia === hoy || Date.now() - pendScan.t < 5 * 6e4) return;
-    var normales = Object.keys(st.rutas || {}).filter(function (p) { return !esPend(p); });
+    var normales = Object.keys(st.rutas || {}).filter(function (p) { return !tipoDer(p); });
     if (!normales.length) return; // se espera a que esté publicada la hoja de ruta de hoy
     pendScan.corriendo = true; pendScan.t = Date.now();
     var factHoy = {};
@@ -1185,7 +1299,7 @@ window.LTUI = (function () {
     return '<span class="chip-check ' + (c.ok ? 'ok' : c.criticos && c.criticos.length ? 'crit' : 'obs') + '" title="' + esc((cierre ? 'Checklist de cierre. ' : 'Checklist de salida. ') + detalleCheck(c)) + '">' + esc(t) + '</span>';
   }
   function celdaCheck(pat) {
-    var c = checkDe(pat) || (esPend(pat) ? checkDe(patBase(pat)) : null), cc = (st.checkC || {})[pat];
+    var c = checkDe(pat) || (tipoDer(pat) ? checkDe(patBase(pat)) : null), cc = (st.checkC || {})[pat];
     if (!c && !cc) return '<td><span class="ch-sub">—</span></td>';
     return '<td>' + (c ? chipCheckHtml(c, false, true) : '') + (cc ? chipCheckHtml(cc, true) : '') + '</td>';
   }
@@ -1692,7 +1806,7 @@ window.LTUI = (function () {
       '.firma{margin-top:44px;border-top:1px solid #111;text-align:center;font-size:9pt;padding-top:3px}.liq{border:1.5px solid #111;margin-top:12px;padding:7px 10px;font-weight:bold}' +
       '.nota{font-size:7.5pt;color:#555;margin-top:6px}@media screen{html{background:#e5e7eb}body{background:#fff;margin:16px auto;padding:12mm;width:210mm;max-width:none;min-height:297mm;box-shadow:0 2px 12px rgba(0,0,0,.2)}}</style></head><body>' +
       '<div class="cab"><img src="' + logo + '" alt=""><div class="t"><h1>DISTRIBUIDORA LOGÍSTICA TOTAL SRL</h1><h2>Patagonia Argentina</h2></div><div class="caja">CAJA</div></div>' +
-      '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(patBase(pat)) + (esPend(pat) ? ' (Pendientes)' : '') + '</div></div>' +
+      '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(patBase(pat)) + (esPend(pat) ? ' (Pendientes)' : esRec(pat) ? ' (Recarga)' : '') + '</div></div>' +
       '<h3>Detalle de pago por cliente</h3><table class="det"><colgroup><col class="cod"><col><col class="ent"><col class="imp"><col class="pag"><col class="ef"><col class="tr"><col class="fav"></colgroup><thead><tr><th>N° cliente</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago</th><th class="n">Efectivo</th><th class="n">Transf. declarada</th><th class="n">A favor</th></tr></thead><tbody>' +
       (filas.join('') || '<tr><td colspan="8">Sin entregas registradas.</td></tr>') + '</tbody></table>' +
       lista('Transferencias', trans, 'Importe') +
@@ -1981,6 +2095,9 @@ window.LTUI = (function () {
   }
   var api = {
     configurado: !!fb,
+    chapa: chapa,
+    puedeRecarga: function () { return !!(fb && fb.sesion() && esModulador() && st.rutas && DIA === LTFirebase.dia() && Object.keys(st.rutas).some(function (p) { return !tipoDer(p); })); },
+    nuevaRecarga: nuevaRecarga,
     activo: function () { return !!(fb && fb.sesion() && st.perfil && cfg.fuente === 'app'); },
     // Con sesión guardada y la app como fuente: el Tablero no lee Nextbyn (aunque el perfil todavía esté cargando).
     modoApp: function () { return !!(fb && cfg.fuente === 'app'); },

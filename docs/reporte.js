@@ -25,7 +25,7 @@
   function aHora(base, s) { var m = /^(\d{1,2}):(\d{2})$/.exec(s || '') || [0, 18, 0]; var d = new Date(base); d.setHours(+m[1], +m[2], 0, 0); return d; }
   function sabado(d) { return (d || new Date()).getDay() === 6; }
   function nz(s) { return String(s || '').toUpperCase().normalize('NFD').replace(/[^A-Z0-9]/g, ''); }
-  function chapa(p) { return '<span class="chapa"><span>' + esc(p) + '</span></span>'; }
+  function chapa(p) { return window.LTChoferes && LTChoferes.chapa ? LTChoferes.chapa(p) : '<span class="chapa"><span>' + esc(p) + '</span></span>'; }
 
   // ---------- configuración ----------
   var CLAVE_AL = 'ldReporteAlertas', alAbierto = !!leerLS(CLAVE_AL, false); // panel de alertas: minimizado por defecto
@@ -1131,6 +1131,7 @@
     $('sub').textContent = t.trim();
   }
 
+  document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('#b-nueva-recarga'); if (b && window.LTChoferes) LTChoferes.nuevaRecarga(); });
   function pintar() {
     if ($('consultas') && !$('consultas').hidden) setTimeout(function () { if (csSel) csMostrar(csSel); else csBuscar(); }, 0); // Consultas al día con cada cambio
     pintarBotones();
@@ -1222,6 +1223,7 @@
       '</section>';
 
     // Rutas con su línea del día
+    if (modoApp() && LTChoferes.puedeRecarga && LTChoferes.puedeRecarga()) h += '<div class="barra-rec"><button type="button" class="btn-rec" id="b-nueva-recarga">+ Nueva recarga</button></div>';
     h += '<div class="layout' + (alAbierto ? '' : ' al-min') + '"><section class="rutas" aria-label="Rutas de hoy"><div class="eje"><span>Camión</span><span>Estado</span>' + eje(E, ahora) +
       '<span class="n">Clientes</span><span class="n">Ritmo</span><span class="n">Fin est.</span></div>';
     cams.forEach(function (e) {

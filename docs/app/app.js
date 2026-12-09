@@ -65,13 +65,16 @@
     clearTimeout(avisar.t); avisar.t = setTimeout(function () { $aviso.hidden = true; }, malo ? 6000 : 3000);
   }
   function chapa(p) {
-    var h = '<span class="chapa"><span>' + esc(patBase(p)) + '</span></span>';
-    return esPend(p) ? '<span class="chapa-pend">' + h + '<b class="cartel-pend">Pendientes</b></span>' : h;
+    var h = '<span class="chapa"><span>' + esc(patBase(p)) + '</span></span>', t = tipoDer(p);
+    return t ? '<span class="chapa-pend">' + h + '<b class="cartel-pend' + (t === 'rec' ? ' rec' : '') + '">' + (t === 'rec' ? 'Recarga' : 'Pendientes') + '</b></span>' : h;
   }
-  // Planillas pendientes: {PAT}-PEND es un reparto de hoy con los clientes que quedaron sin visita en días anteriores.
-  var SUF_PEND = '-PEND';
-  function esPend(p) { p = String(p || ''); return p.length > SUF_PEND.length && p.slice(-SUF_PEND.length) === SUF_PEND; }
-  function patBase(p) { return esPend(p) ? String(p).slice(0, -SUF_PEND.length) : String(p == null ? '' : p); }
+  // Repartos derivados de un camión (otra ruta del mismo día, con su cartel):
+  // {PAT}-PEND = clientes que quedaron sin visita en días anteriores; {PAT}-REC = clientes que el modulador pasó a recarga.
+  var SUF_DER = { pend: '-PEND', rec: '-REC' }, SUF_PEND = SUF_DER.pend, SUF_REC = SUF_DER.rec;
+  function tipoDer(p) { p = String(p || ''); for (var k in SUF_DER) { var s = SUF_DER[k]; if (p.length > s.length && p.slice(-s.length) === s) return k; } return ''; }
+  function esPend(p) { return tipoDer(p) === 'pend'; }
+  function esRec(p) { return tipoDer(p) === 'rec'; }
+  function patBase(p) { var t = tipoDer(p); return t ? String(p).slice(0, -SUF_DER[t].length) : String(p == null ? '' : p); }
   function metros(a, b) {
     var R = 6371000, x = (b[1] - a[1]) * Math.PI / 180 * Math.cos((a[0] + b[0]) / 2 * Math.PI / 180), y = (b[0] - a[0]) * Math.PI / 180;
     return Math.sqrt(x * x + y * y) * R;
@@ -194,7 +197,7 @@
         var r = rutas[pat], s = st.sesiones[pat], n = Object.keys(r.clientes || {}).length;
         var otro = s && !s.fin && s.uid !== fb.sesion().uid;
         h += '<button type="button" class="camion' + (motivoNoLevantar() && !(s && !s.fin && s.uid === fb.sesion().uid && DIA === HOY) ? ' bloq' : '') + '" data-pat="' + esc(pat) + '">' + chapa(pat) +
-          '<span class="cam-dato">' + (esPend(pat) ? '<span class="cam-pend">' + n + ' cliente' + (n === 1 ? '' : 's') + ' sin visita' + (r.pendientes && r.pendientes.dias && r.pendientes.dias.length ? ' del ' + r.pendientes.dias.map(fechaCorta).join(', ') : '') + '</span>' : '') + (r.chofer ? '<span>Chess: ' + esc(r.chofer) + '</span>' : '') +
+          '<span class="cam-dato">' + (esRec(pat) ? '<span class="cam-rec">' + n + ' cliente' + (n === 1 ? '' : 's') + ' de recarga</span>' : '') + (esPend(pat) ? '<span class="cam-pend">' + n + ' cliente' + (n === 1 ? '' : 's') + ' sin visita' + (r.pendientes && r.pendientes.dias && r.pendientes.dias.length ? ' del ' + r.pendientes.dias.map(fechaCorta).join(', ') : '') + '</span>' : '') + (r.chofer ? '<span>Chess: ' + esc(r.chofer) + '</span>' : '') +
           (otro ? '<span class="en-uso">En uso por ' + esc(s.nombre || s.usuario) + ' desde las ' + hhmm(s.inicio) + '</span>' : s && s.fin ? '<span class="en-uso">Jornada cerrada a las ' + hhmm(s.fin) + '</span>' : '') +
           '</span></button>';
       });
@@ -262,8 +265,8 @@
     if (no && !(s && !s.fin && s.uid === fb.sesion().uid && DIA === HOY)) { avisar(no, true); pantallaCamion(); return; }
     // Checklist de liberación: cada vez que se levanta la ruta de hoy (al volver a abrir la app con el camión
     // ya abierto no se pide, porque eso no es levantar la ruta).
-    // La planilla de pendientes va en un camión que ya hizo el checklist hoy: no se pide de nuevo.
-    var checkHoy = esPend(pat) && leer('ldAppChecklist', []).some(function (x) { return x.dia === DIA && x.uid === fb.sesion().uid; });
+    // Pendientes y recarga van en un camión que ya hizo el checklist hoy: no se pide de nuevo.
+    var checkHoy = !!tipoDer(pat) && leer('ldAppChecklist', []).some(function (x) { return x.dia === DIA && x.uid === fb.sesion().uid; });
     if (!checkOk && DIA === HOY && !checkHoy) { formChecklist(pat); return; }
     if (s && !s.fin && s.uid !== fb.sesion().uid && !confirm('El camión ' + pat + ' figura en uso por ' + (s.nombre || s.usuario) + '. ¿Lo tomás igual?')) return;
     if (s && s.fin && s.uid === fb.sesion().uid && !confirm('Ya cerraste la jornada de ' + pat + '. ¿La abrís de nuevo?')) return;

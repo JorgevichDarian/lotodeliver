@@ -373,3 +373,5 @@ legend small{font-weight:400;color:#5b6470}
 .chapa-pend{display:inline-flex;flex-direction:column;align-items:stretch;gap:3px;flex:none}
 .cartel-pend{display:block;background:#B54708;color:#fff;font:700 11px/1 var(--cond, inherit);letter-spacing:.08em;text-transform:uppercase;text-align:center;padding:4px 5px;border-radius:4px}
 .cam-pend{color:#B54708;font-weight:600}
+.cartel-pend.rec{background:#5B3FA8}
+.cam-rec{color:#5B3FA8;font-weight:600}

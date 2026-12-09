@@ -849,3 +849,31 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .cartel-pend{display:block;background:#B54708;color:#fff;font:700 10px/1 var(--cond, inherit);letter-spacing:.08em;text-transform:uppercase;text-align:center;padding:3px 4px;border-radius:3px}
 .ch-fila-pend td:first-child .ch-sub{display:block;margin-top:3px}
 .ch-btn.chico{padding:3px 8px;font-size:11px;margin-top:4px}
+.cartel-pend.rec{background:#5B3FA8}
+.ch-fila-pend td:first-child .ch-btn{display:block}
+.ch-rec-fila>td{background:#F6F4FB;padding:10px 12px!important}
+.ch-rec ul{list-style:none;margin:8px 0;padding:0;max-height:320px;overflow:auto}
+.ch-rec li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid #E6E2F0}
+.ch-rec li label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.ch-rec-todos{display:block;margin-top:8px;font-weight:600;cursor:pointer}
+/* nueva recarga */
+.barra-rec{display:flex;justify-content:flex-end;margin:0 0 8px}
+.btn-rec{background:#5B3FA8;color:#fff;border:0;border-radius:8px;padding:8px 16px;font:inherit;font-weight:700;cursor:pointer}
+.btn-rec:hover{filter:brightness(1.1)}
+.dlg-rec{width:min(640px,94vw);max-height:86vh;border:0;border-radius:12px;padding:18px 20px;box-shadow:0 12px 40px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px}
+.dlg-rec:not([open]){display:none}
+.dlg-rec::backdrop{background:rgba(15,20,30,.55)}
+.dlg-cab{display:flex;align-items:center;gap:10px;margin:0}
+.dlg-cab h3{margin:0;flex:1;display:flex;align-items:center;gap:10px;font-size:19px}
+.dlg-x,.dlg-volver{background:none;border:0;font:inherit;cursor:pointer;color:#555;font-size:15px}
+.dlg-cams{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px;overflow:auto}
+.dlg-cam{display:flex;gap:12px;align-items:center;text-align:left;background:#fff;border:1.5px solid #D9DDE3;border-radius:10px;padding:10px;cursor:pointer;font:inherit}
+.dlg-cam:hover:not(:disabled){border-color:#5B3FA8;background:#F6F4FB}
+.dlg-cam:disabled{opacity:.45;cursor:default}
+.dlg-cam span b{display:block}.dlg-cam small{color:#666}
+.dlg-cli{list-style:none;margin:0;padding:0;overflow:auto;flex:1;border-top:1px solid #E6E2F0}
+.dlg-cli li{border-bottom:1px solid #EEE;padding:6px 2px}
+.dlg-cli li.hecho{opacity:.5}
+.dlg-cli label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.dlg-cli small{display:block;color:#666}
+.dlg-pie{display:flex;justify-content:space-between;align-items:center;padding-top:8px}
