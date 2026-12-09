@@ -1814,7 +1814,7 @@ window.LTUI = (function () {
       (sinPago.length ? '<div class="bloque"><h3>Entregados sin pago registrado</h3><p>' + sinPago.map(esc).join(' · ') + '</p></div>' : '') +
       '<div class="pie"><div class="obs"><b>Observaciones:</b>' + notas.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + '</div>' +
       '<div><div class="tot"><div>TOTAL EFECTIVO<br><small>declarado en la app</small></div><div>' + plata(ef) + '</div>' +
-      (trans.length ? '<div>TOTAL TRANSFERENCIAS</div><div>' + plata(trans.reduce(function (a, y) { return a + (+y.imp || 0); }, 0)) + '</div>' : '') + '<div>EFECTIVO RECIBIDO EN CAJA</div><div>&nbsp;</div>' + (favor ? '<div>DINERO A FAVOR DE CLIENTES</div><div>' + plata(favor) + '</div>' : '') + '</div>' +
+      (trans.length ? '<div>TOTAL TRANSFERENCIAS</div><div>' + plata(trans.reduce(function (a, y) { return a + (+y.imp || 0); }, 0)) + '</div>' : '') + '<div>EFECTIVO RECIBIDO EN CAJA</div><div>&nbsp;</div><div>DIFERENCIA DE MERCADERÍA</div><div>&nbsp;</div><div>DIFERENCIA DE DINERO</div><div>&nbsp;</div>' + (favor ? '<div>DINERO A FAVOR DE CLIENTES</div><div>' + plata(favor) + '</div>' : '') + '</div>' +
       '<div class="firma">FIRMA Y ACLARACIÓN</div><div class="liq">Liquidación:</div></div></div>' +
       '<p class="nota">Importe de cada transferencia: el que cargó el chofer con su comprobante.' + (trans.some(function (y) { return y.est; }) ? ' * Estimado (pago cargado con una versión anterior de la app): a cobrar menos efectivo y dinero a favor.' : '') + ' Impreso desde el Tablero de ruta el ' + new Date().toLocaleString('es-AR') + '.</p>' +
       '<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>';
