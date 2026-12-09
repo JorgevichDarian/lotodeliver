@@ -1260,11 +1260,11 @@
   }
   // ---------- registrar pago (efectivo, transferencia con comprobante o mixto) ----------
   // El comprobante (foto achicada o PDF) va a comprobantes/{id}; el registro a dias/D/pagos/{patente}.
-  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto', cc: 'Cuenta corriente', pendiente: 'Pago pendiente' }, MAX_COMP = 4 * 1024 * 1024, MAX_ARCH = 4;
+  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto', cc: 'Cuenta corriente', pendiente: 'Pago pendiente' }, MAX_COMP = 4 * 1024 * 1024, MAX_ARCH = 6;
   function clavePago() { return 'ldAppPago_' + DIA + '_' + st.pat; }
   function pagosDe(cod) { return leer(clavePago(), []).filter(function (x) { return x.cliente === cod; }); }
   function textoPago(x) {
-    return MET_PAGO[x.metodo] + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') + (x.comp ? ' · ' + (x.comp > 1 ? x.comp + ' comprobantes adjuntos' : 'comprobante adjunto') : '') + (x.aFavor ? ' · a favor del cliente ' + plata(x.aFavor) : '') + (x.cobro ? ' (cobro del pago pendiente)' : '');
+    return MET_PAGO[x.metodo] + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') + (x.transferido ? ' · transferido ' + plata(x.transferido) : '') + (x.comp ? ' · ' + (x.comp > 1 ? x.comp + ' comprobantes adjuntos' : 'comprobante adjunto') : '') + (x.aFavor ? ' · a favor del cliente ' + plata(x.aFavor) : '') + (x.cobro ? ' (cobro del pago pendiente)' : '');
   }
   function idComp() {
     var a = new Uint8Array(10), abc = 'abcdefghijkmnopqrstuvwxyz23456789', t = '';
@@ -1336,43 +1336,53 @@
       $hoja.querySelector('[data-volver]').onclick = function () { fichaCliente(cod); };
       return;
     }
-    var conComp = metodo === 'transferencia' || metodo === 'mixto', conEf = metodo === 'efectivo' || metodo === 'mixto', comps = [];
+    var conComp = metodo === 'transferencia' || metodo === 'mixto', conEf = metodo === 'efectivo' || metodo === 'mixto';
+    // Transferencias: una línea por comprobante (foto o archivo) con su monto; hasta MAX_ARCH.
+    var trs = [{ comp: null, prep: false, monto: '' }];
     abrirHoja(cab + '<form id="f-pago" class="form"><p class="pago-met">' + esc(MET_PAGO[metodo]) + ' <button type="button" class="btn-link" data-cambiar>Cambiar</button></p>' +
       (aFavor ? '<p class="pago-favor-info">Dinero a favor del cliente: <b>' + plata(aFavor) + '</b></p>' : '') +
-      (conComp ? '<fieldset class="campo"><legend>Comprobante de la transferencia <b>*</b> <small>(hasta ' + MAX_ARCH + ')</small></legend><div class="pago-adj">' +
-        '<label class="btn azul">📷 Sacar foto<input type="file" accept="image/*" capture="environment" data-arch hidden></label>' +
-        '<label class="btn sec">📎 Cargar archivo<input type="file" accept="image/*,application/pdf,.pdf" multiple data-arch hidden></label></div>' +
-        '<div id="pago-prev" class="pago-prev"></div></fieldset>' : '') +
+      (conComp ? '<fieldset class="campo"><legend>Transferencias <b>*</b> <small>(una línea por comprobante, hasta ' + MAX_ARCH + ')</small></legend><div id="pago-trs"></div>' +
+        '<button type="button" class="btn sec ancho" id="pago-mas-tr">+ Agregar otra transferencia</button><p id="pago-tot-tr" class="pago-tot-tr"></p></fieldset>' : '') +
       (conEf ? '<label class="campo">Monto entregado en efectivo <b>*</b><input name="ef" inputmode="decimal" autocomplete="off" placeholder="$ 0"></label>' : '') +
       '<label class="campo">Comentario<textarea name="nota" rows="2" placeholder="' + (metodo === 'pendiente' ? 'Opcional. Ej.: paga el viernes, autorizó el vendedor' : 'Opcional') + '"></textarea></label>' +
       '<button class="btn prim grande ancho" type="submit">' + (antes ? 'Registrar pago y seguir' : 'Registrar pago') + '</button></form>');
-    var f = document.getElementById('f-pago'), prev = document.getElementById('pago-prev');
+    var f = document.getElementById('f-pago'), cont = document.getElementById('pago-trs');
     f.querySelector('[data-cambiar]').onclick = function () { formPago(cod, null, antes, aFavor, cobro); };
-    var preparando = 0;
-    function pintarComps() {
-      if (!prev) return;
-      prev.innerHTML = (comps.length ? '<div class="pago-minis">' + comps.map(function (x, i) {
-        return '<div class="pago-mini">' + (x.vista ? '<img src="' + x.vista + '" alt="Comprobante ' + (i + 1) + '">' : '<span class="pdf">📄 ' + esc(x.nombre) + '</span>') +
-          '<button type="button" class="pago-quitar" data-quitar="' + i + '" aria-label="Quitar comprobante ' + (i + 1) + '">✕</button></div>';
-      }).join('') + '</div>' : '') +
-        '<small>' + (preparando ? 'Preparando…' : comps.length ? comps.length + ' de ' + MAX_ARCH + ' · ' + Math.round(comps.reduce(function (a, x) { return a + x.datos.length * 0.75; }, 0) / 1024) + ' KB · listo para enviar' : 'Todavía no adjuntaste el comprobante.') + '</small>';
-      Array.prototype.forEach.call(prev.querySelectorAll('[data-quitar]'), function (b) { b.onclick = function () { comps.splice(+b.getAttribute('data-quitar'), 1); pintarComps(); }; });
-      Array.prototype.forEach.call(f.querySelectorAll('[data-arch]'), function (inp) { inp.disabled = comps.length + preparando >= MAX_ARCH; inp.parentNode.classList.toggle('apagado', inp.disabled); });
+    function totalTrs() { return trs.reduce(function (a, t) { var m = leerPesos(t.monto); return a + (m > 0 ? m : 0); }, 0); }
+    function pintarTotTr() { var e = document.getElementById('pago-tot-tr'); if (e) e.textContent = trs.length > 1 || totalTrs() ? 'Total transferido: ' + plata(totalTrs()) : ''; }
+    function pintarTrs() {
+      if (!cont) return;
+      cont.innerHTML = trs.map(function (t, i) {
+        var x = t.comp;
+        return '<div class="pago-tr" data-i="' + i + '"><div class="pago-tr-cab"><b>Transferencia ' + (i + 1) + '</b>' + (trs.length > 1 ? '<button type="button" class="pago-tr-quitar" data-quitar="' + i + '" aria-label="Quitar la transferencia ' + (i + 1) + '">✕ Quitar</button>' : '') + '</div>' +
+          '<div class="pago-tr-cuerpo"><div class="pago-tr-comp">' +
+          (t.prep ? '<span class="pago-tr-vacio">Preparando…</span>' : x ? (x.vista ? '<img src="' + x.vista + '" alt="Comprobante ' + (i + 1) + '">' : '<span class="pdf">📄 ' + esc(x.nombre) + '</span>') +
+            '<label class="btn-link">Cambiar<input type="file" accept="image/*,application/pdf,.pdf" data-arch="' + i + '" hidden></label>'
+            : '<label class="btn azul">📷 Foto<input type="file" accept="image/*" capture="environment" data-arch="' + i + '" hidden></label><label class="btn sec">📎 Archivo<input type="file" accept="image/*,application/pdf,.pdf" data-arch="' + i + '" hidden></label>') +
+          '</div><label class="pago-tr-monto"><span>Monto <b>*</b></span><input inputmode="decimal" autocomplete="off" placeholder="$ 0" data-monto="' + i + '" value="' + esc(t.monto) + '"></label></div></div>';
+      }).join('');
+      Array.prototype.forEach.call(cont.querySelectorAll('[data-quitar]'), function (b) { b.onclick = function () { trs.splice(+b.getAttribute('data-quitar'), 1); pintarTrs(); }; });
+      Array.prototype.forEach.call(cont.querySelectorAll('[data-monto]'), function (inp) { inp.oninput = function () { trs[+inp.getAttribute('data-monto')].monto = inp.value; pintarTotTr(); }; });
+      Array.prototype.forEach.call(cont.querySelectorAll('[data-arch]'), function (inp) {
+        inp.onchange = function () {
+          var a0 = inp.files && inp.files[0], t = trs[+inp.getAttribute('data-arch')]; inp.value = '';
+          if (!a0 || !t) return;
+          t.prep = true; pintarTrs();
+          leerComprobante(a0).then(function (x) { t.comp = x; }, function (e) { avisar(e.message, true); }).then(function () { t.prep = false; pintarTrs(); });
+        };
+      });
+      var mas = document.getElementById('pago-mas-tr');
+      if (mas) mas.hidden = trs.length >= MAX_ARCH;
+      pintarTotTr();
     }
-    pintarComps();
-    Array.prototype.forEach.call(f.querySelectorAll('[data-arch]'), function (inp) {
-      inp.onchange = function () {
-        var lista = Array.prototype.slice.call(inp.files || []); inp.value = '';
-        if (!lista.length) return;
-        var lugar = MAX_ARCH - comps.length - preparando;
-        if (lista.length > lugar) { avisar('Se pueden adjuntar hasta ' + MAX_ARCH + ' comprobantes. Se agregan los primeros ' + Math.max(lugar, 0) + '.', true); lista = lista.slice(0, Math.max(lugar, 0)); }
-        lista.forEach(function (a) {
-          preparando++; pintarComps();
-          leerComprobante(a).then(function (x) { if (comps.length < MAX_ARCH) comps.push(x); }, function (e) { avisar(e.message, true); })
-            .then(function () { preparando--; pintarComps(); });
-        });
+    if (conComp) {
+      pintarTrs();
+      document.getElementById('pago-mas-tr').onclick = function () {
+        if (trs.length >= MAX_ARCH) return;
+        trs.push({ comp: null, prep: false, monto: '' }); pintarTrs();
+        var u = cont.querySelector('.pago-tr:last-child'); if (u) u.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       };
-    });
+    }
     f.onsubmit = function (ev) {
       ev.preventDefault();
       var ef = null;
@@ -1382,12 +1392,19 @@
         ef = t === '' ? NaN : Number(t);
         if (!(ef >= 0)) { avisar('Poné el monto que entregó en efectivo.', true); f.ef.focus(); return; }
       }
-      if (conComp && preparando) { avisar('Esperá a que terminen de prepararse los comprobantes.', true); return; }
-      if (conComp && !comps.length) { avisar('Adjuntá la foto o el archivo del comprobante.', true); return; }
+      if (conComp) {
+        if (trs.some(function (t) { return t.prep; })) { avisar('Esperá a que terminen de prepararse los comprobantes.', true); return; }
+        for (var i = 0; i < trs.length; i++) {
+          var mt = leerPesos(trs[i].monto);
+          if (!trs[i].comp) { avisar('Falta la foto o el archivo de la transferencia ' + (i + 1) + (trs.length > 1 ? ' (si no la necesitás, tocá Quitar).' : '.'), true); return; }
+          if (!(mt > 0)) { avisar('Poné el monto de la transferencia ' + (i + 1) + '.', true); var im = cont.querySelector('[data-monto="' + i + '"]'); if (im) im.focus(); return; }
+        }
+      }
       var btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Enviando…';
-      var lista = conComp ? comps.map(function (x) { return { id: idComp(), x: x }; }) : [], quien = st.perfil.nombre || fb.sesion().usuario;
-      var meta = lista.map(function (y) { return { id: y.id, nombre: y.x.nombre, tipo: y.x.tipo, kb: Math.round(y.x.datos.length * 0.75 / 1024) }; });
-      var reg = { cliente: cod, nombreCliente: c.nombre || '', metodo: metodo, efectivo: ef, aFavor: aFavor || null, cobroPendiente: cobro ? true : null, total: Math.round(total * 100) / 100, nota: f.nota.value.trim() || null,
+      var lista = conComp ? trs.map(function (t) { return { id: idComp(), x: t.comp, monto: leerPesos(t.monto) }; }) : [], quien = st.perfil.nombre || fb.sesion().usuario;
+      var meta = lista.map(function (y) { return { id: y.id, nombre: y.x.nombre, tipo: y.x.tipo, kb: Math.round(y.x.datos.length * 0.75 / 1024), monto: y.monto }; });
+      var transferido = conComp ? Math.round(lista.reduce(function (a, y) { return a + y.monto; }, 0) * 100) / 100 : null;
+      var reg = { cliente: cod, nombreCliente: c.nombre || '', metodo: metodo, efectivo: ef, transferido: transferido, aFavor: aFavor || null, cobroPendiente: cobro ? true : null, total: Math.round(total * 100) / 100, nota: f.nota.value.trim() || null,
         comprobante: meta[0] || null, comprobantes: meta.length ? meta : null,
         uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: quien, t: fb.AHORA, tLocal: Date.now() };
       // De a uno: si uno no sube (sin señal), ese y los siguientes quedan en la cola en orden.
@@ -1400,7 +1417,7 @@
       }, Promise.resolve(true));
       subir.then(function (enLinea) {
         fb.encolar('post', 'dias/' + DIA + '/pagos/' + st.pat, reg);
-        var loc = leer(clavePago(), []); loc.push({ cliente: cod, metodo: metodo, efectivo: ef, aFavor: aFavor || null, comp: lista.length, cobro: !!cobro, nota: reg.nota, tLocal: reg.tLocal }); guardar(clavePago(), loc.slice(-200));
+        var loc = leer(clavePago(), []); loc.push({ cliente: cod, metodo: metodo, efectivo: ef, transferido: transferido, aFavor: aFavor || null, comp: lista.length, cobro: !!cobro, nota: reg.nota, tLocal: reg.tLocal }); guardar(clavePago(), loc.slice(-200));
         avisar(cobro ? 'Cobro registrado.' : enLinea ? 'Pago registrado.' : 'Pago registrado. El comprobante se manda cuando vuelva la señal.');
         // Si venía de "Entregado" o "Entrega parcial", sigue con eso.
         if (antes === 'parcial') fichaParcial(cod); else if (antes === 'entregado') cargarVisita(cod, { estado: 'entregado' }); else fichaCliente(cod);

@@ -1569,20 +1569,26 @@ window.LTUI = (function () {
       if (!x) { sinPago.push(cod + ' ' + (c.nombre || '')); }
       else {
         ef += +x.efectivo || 0; favor += +x.aFavor || 0;
-        if (x.metodo === 'transferencia' || x.metodo === 'mixto') trans.push({ cod: cod, nombre: c.nombre || '', imp: Math.max(0, cobrar - (+x.efectivo || 0) - (+x.aFavor || 0)), n: compsDe(x).length });
+        if (x.metodo === 'transferencia' || x.metodo === 'mixto') {
+          // Una fila por transferencia con su monto (si el chofer lo cargó); si no, una fila estimada.
+          var cs = compsDe(x).filter(function (cc) { return cc.monto != null; });
+          if (cs.length) cs.forEach(function (cc, j) { trans.push({ cod: cod, nombre: c.nombre || '', imp: +cc.monto, det: cs.length > 1 ? 'transferencia ' + (j + 1) + ' de ' + cs.length : '' }); });
+          else trans.push({ cod: cod, nombre: c.nombre || '', imp: Math.max(0, cobrar - (+x.efectivo || 0) - (+x.aFavor || 0)), est: true, n: compsDe(x).length });
+        }
         if (x.metodo === 'cc') cc.push({ cod: cod, nombre: c.nombre || '', imp: cobrar });
         if (x.metodo === 'pendiente') pend.push({ cod: cod, nombre: c.nombre || '', imp: cobrar });
         if (x.nota) notas.push(cod + ': ' + x.nota);
         if (x.cobroPendiente) notas.push(cod + ': quedó como pago pendiente y se cobró a las ' + hhmm(x.tLocal) + ' (' + (MET_PAGO[x.metodo] || x.metodo).toLowerCase() + ').');
       }
       filas.push('<tr' + (!x ? ' class="falta"' : '') + '><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : '') + '</td><td class="n">' + p0(cobrar) + '</td>' +
-        '<td>' + (x ? esc(MET_PAGO[x.metodo] || x.metodo) : '<b>SIN REGISTRAR</b>') + '</td><td class="n">' + (x && x.efectivo != null ? p0(x.efectivo) : '') + '</td>' +
+        '<td>' + (x ? esc(MET_PAGO[x.metodo] || x.metodo) + (x.transferido ? '<br><small>transf. ' + p0(x.transferido) + '</small>' : '') : '<b>SIN REGISTRAR</b>') + '</td><td class="n">' + (x && x.efectivo != null ? p0(x.efectivo) : '') + '</td>' +
         '<td class="c">' + (x && compsDe(x).length ? compsDe(x).length : '') + '</td><td class="n">' + (x && x.aFavor ? p0(x.aFavor) : '') + '</td></tr>');
     });
     var fecha = D.dia.split('-').reverse().join('/');
     var lista = function (tit, l, imp) {
       return '<div class="bloque"><h3>' + tit + '</h3>' + (l.length ? '<table class="lis"><colgroup><col class="cod"><col>' + (imp ? '<col class="imp">' : '') + '</colgroup><thead><tr><th>N° cliente</th><th>Cliente</th>' + (imp ? '<th class="n">' + imp + '</th>' : '') + '</tr></thead>' +
-        l.map(function (y) { return '<tr><td>' + esc(y.cod) + '</td><td>' + esc(y.nombre) + (y.n ? ' <small>(' + y.n + (y.n > 1 ? ' comprobantes' : ' comprobante') + ')</small>' : '') + '</td>' + (imp ? '<td class="n">' + p0(y.imp) + '</td>' : '') + '</tr>'; }).join('') + '</table>' : '<p class="nada">—</p>') + '</div>';
+        l.map(function (y) { return '<tr><td>' + esc(y.cod) + '</td><td>' + esc(y.nombre) + (y.det ? ' <small>(' + esc(y.det) + ')</small>' : y.n ? ' <small>(' + y.n + (y.n > 1 ? ' comprobantes' : ' comprobante') + ')</small>' : '') + '</td>' + (imp ? '<td class="n">' + p0(y.imp) + (y.est ? ' *' : '') + '</td>' : '') + '</tr>'; }).join('') +
+          (imp && l.length > 1 ? '<tr class="tot-lis"><td colspan="2"><b>Total</b></td><td class="n"><b>' + p0(l.reduce(function (a, y) { return a + (+y.imp || 0); }, 0)) + '</b></td></tr>' : '') + '</table>' : '<p class="nada">—</p>') + '</div>';
     };
     var logo = new URL('logo-lt.png', location.href).href;
     var html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Caja ' + esc(pat) + ' ' + fecha + '</title><style>' +
@@ -1600,13 +1606,14 @@ window.LTUI = (function () {
       '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(pat) + '</div></div>' +
       '<h3>Detalle de pago por cliente</h3><table class="det"><colgroup><col class="cod"><col><col class="ent"><col class="imp"><col class="pag"><col class="ef"><col class="cmp"><col class="fav"></colgroup><thead><tr><th>N° cliente</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago</th><th class="n">Efectivo</th><th class="c">Comp.</th><th class="n">A favor</th></tr></thead><tbody>' +
       (filas.join('') || '<tr><td colspan="8">Sin entregas registradas.</td></tr>') + '</tbody></table>' +
-      lista('Transferencias', trans, 'Importe *') +
+      lista('Transferencias', trans, 'Importe') +
       '<div class="cols">' + lista('Cuenta corriente', cc, 'A cobrar') + lista('Pago pendiente', pend, 'A cobrar') + '</div>' +
       (sinPago.length ? '<div class="bloque"><h3>Entregados sin pago registrado</h3><p>' + sinPago.map(esc).join(' · ') + '</p></div>' : '') +
       '<div class="pie"><div class="obs"><b>Observaciones:</b>' + notas.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + '</div>' +
-      '<div><div class="tot"><div>TOTAL EFECTIVO<br><small>declarado en la app</small></div><div>' + plata(ef) + '</div><div>EFECTIVO RECIBIDO EN CAJA</div><div>&nbsp;</div>' + (favor ? '<div>DINERO A FAVOR DE CLIENTES</div><div>' + plata(favor) + '</div>' : '') + '</div>' +
+      '<div><div class="tot"><div>TOTAL EFECTIVO<br><small>declarado en la app</small></div><div>' + plata(ef) + '</div>' +
+      (trans.length ? '<div>TOTAL TRANSFERENCIAS</div><div>' + plata(trans.reduce(function (a, y) { return a + (+y.imp || 0); }, 0)) + '</div>' : '') + '<div>EFECTIVO RECIBIDO EN CAJA</div><div>&nbsp;</div>' + (favor ? '<div>DINERO A FAVOR DE CLIENTES</div><div>' + plata(favor) + '</div>' : '') + '</div>' +
       '<div class="firma">FIRMA Y ACLARACIÓN</div><div class="liq">Liquidación:</div></div></div>' +
-      '<p class="nota">* Importe de transferencia estimado: a cobrar menos efectivo y dinero a favor. Impreso desde el Tablero de ruta el ' + new Date().toLocaleString('es-AR') + '.</p>' +
+      '<p class="nota">Importe de cada transferencia: el que cargó el chofer con su comprobante.' + (trans.some(function (y) { return y.est; }) ? ' * Estimado (pago cargado con una versión anterior de la app): a cobrar menos efectivo y dinero a favor.' : '') + ' Impreso desde el Tablero de ruta el ' + new Date().toLocaleString('es-AR') + '.</p>' +
       '<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>';
     var w = window.open('', '_blank');
     if (!w) { alert('El navegador bloqueó la ventana para imprimir. Permití las ventanas emergentes para este sitio.'); return; }
@@ -1650,7 +1657,8 @@ window.LTUI = (function () {
         var est = v ? EST_VIS[v.estado] || v.estado : 'Pendiente';
         var pagoTxt = ps.length ? ps.map(function (x, i) {
           return '<div class="cp-pago' + (i < ps.length - 1 ? ' viejo' : '') + '"><b>' + esc(MET_PAGO[x.metodo] || x.metodo) + '</b>' + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') + (x.aFavor ? ' · <span class="cp-favor">a favor del cliente ' + plata(x.aFavor) + '</span>' : '') +
-            compsDe(x).map(function (c, j, l) { return ' <button type="button" class="ch-mini" data-comp="' + esc(c.id) + '" data-nom="' + esc(c.nombre || '') + '">' + (/pdf/.test(c.tipo || '') ? '📄' : '🖼') + ' Ver comprobante' + (l.length > 1 ? ' ' + (j + 1) : '') + '</button>'; }).join('') +
+            (x.transferido ? ' · transferido ' + plata(x.transferido) : '') +
+            compsDe(x).map(function (c, j, l) { return ' <button type="button" class="ch-mini" data-comp="' + esc(c.id) + '" data-nom="' + esc(c.nombre || '') + '">' + (/pdf/.test(c.tipo || '') ? '📄' : '🖼') + ' Ver comprobante' + (l.length > 1 ? ' ' + (j + 1) : '') + (c.monto ? ' · ' + plata(c.monto) : '') + '</button>'; }).join('') +
             '<span class="ch-sub"> ' + hhmm(x.tLocal) + (x.nota ? ' · ' + esc(x.nota) : '') + (i < ps.length - 1 ? (x.metodo === 'pendiente' && ps[i + 1].cobroPendiente ? ' · cobrado después' : ' · reemplazado') : '') + '</span>' +
             (x.cobroPendiente ? ' <span class="cp-cobro">✓ cobro del pago pendiente</span>' : '') + '</div>';
         }).join('') : '<span class="ch-sub">' + (ent ? '⚠ Sin registrar' : 'Sin registrar') + '</span>';

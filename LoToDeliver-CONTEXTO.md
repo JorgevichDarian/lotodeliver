@@ -213,3 +213,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.35.1 — Efectuar rechazos: timer en cada tarjeta (desde que el chofer marcó el rechazo hasta que se efectuó/ignoró; verde < 7 min, amarillo 7–10, rojo > 10), en App choferes y App supermercados.
 
 - v1.35.2 — Efectuar comodatos: timer igual que rechazos (verde < 7 min, amarillo 7–10, rojo > 10), en ambas pestañas.
+
+- v1.36.0 — Registrar pago: transferencias en líneas (hasta 6), cada una con su comprobante (foto o archivo) y monto; registro guarda comprobantes[].monto y transferido. Tablero: "Ver comprobante N · $monto" y total transferido. Planilla de caja: Transferencias con una fila por transferencia y su total, "transf. $X" bajo el método y TOTAL TRANSFERENCIAS; los pagos viejos sin monto siguen estimados con *.
