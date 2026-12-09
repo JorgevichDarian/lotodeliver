@@ -215,3 +215,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.35.2 — Efectuar comodatos: timer igual que rechazos (verde < 7 min, amarillo 7–10, rojo > 10), en ambas pestañas.
 
 - v1.36.0 — Registrar pago: transferencias en líneas (hasta 6), cada una con su comprobante (foto o archivo) y monto; registro guarda comprobantes[].monto y transferido. Tablero: "Ver comprobante N · $monto" y total transferido. Planilla de caja: Transferencias con una fila por transferencia y su total, "transf. $X" bajo el método y TOTAL TRANSFERENCIAS; los pagos viejos sin monto siguen estimados con *.
+
+- 1.36.1: Planilla de caja: en el detalle por cliente la columna "Comp." pasa a "Transf. declarada" (suma de los montos de los comprobantes que cargó el chofer; "N transferencias" si hay más de uno, "sin monto" en pagos de versiones viejas). La tabla Transferencias sigue con una línea por comprobante.
