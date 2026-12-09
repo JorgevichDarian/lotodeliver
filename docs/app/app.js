@@ -173,7 +173,7 @@
       if (conPat !== st.pat) return;
       if (conPat) { st.rutas = st.rutas || {}; if (x[0]) st.rutas[conPat] = x[0]; else delete st.rutas[conPat]; } else st.rutas = x[0] || {};
       st.sesiones = x[1] || {};
-      if (!st.pat) pantallaCamion(); else pintarTodo();
+      if (!st.pat) pantallaCamion(); else { pintarTodo(); revisarBorr(); }
     }, function (e) { if (navigator.onLine) errorOyente(e); }).then(function () {
       timerDia = setTimeout(consultarDia, st.pat ? 120000 : 20000);
     });
@@ -1323,7 +1323,33 @@
   // Último pago registrado del cliente y si quedó como "Pago pendiente" (se puede cobrar más tarde en el día).
   function ultimoPago(cod) { var l = pagosDe(cod); return l[l.length - 1] || null; }
   function conPagoPendiente(cod) { var u = ultimoPago(cod); return !!(u && u.metodo === 'pendiente'); }
-  function formPago(cod, metodo, antes, aFavor, cobro) {
+  // ---------- borrador del pago ----------
+  // Al abrir la cámara, Android a veces cierra la app (poca memoria) o manda un "atrás": se perdía la
+  // foto y el formulario. Se guarda un borrador (método, montos y comprobantes ya adjuntos) y, si la app
+  // se reinicia, se vuelve a abrir el pago donde estaba.
+  var CLAVE_BORR = 'ldAppBorrPago', borrRevisado = false;
+  function guardarBorr(b) {
+    if (!b) { guardar(CLAVE_BORR, null); return; }
+    b.dia = DIA; b.pat = st.pat; b.t = Date.now();
+    try { localStorage.setItem(CLAVE_BORR, JSON.stringify(b)); }
+    catch (e) { var sin = Object.assign({}, b, { trs: (b.trs || []).map(function (t) { return { monto: t.monto, comp: null }; }) }); guardar(CLAVE_BORR, sin); } // sin lugar para las fotos
+  }
+  function revisarBorr() {
+    if (borrRevisado || !st.pat || !ruta() || !$hoja.hidden) return;
+    borrRevisado = true;
+    var b = leer(CLAVE_BORR, null);
+    if (!b || b.dia !== DIA || b.pat !== st.pat || Date.now() - b.t > 30 * 6e4 || !ruta().clientes[b.cod]) { guardar(CLAVE_BORR, null); return; }
+    formPago(b.cod, b.metodo, b.antes, b.aFavor, b.cobro, b);
+    var faltan = (b.trs || []).filter(function (t) { return !t.comp; }).length;
+    avisar(faltan ? 'Se volvió a abrir el pago: el celular cerró la app al sacar la foto. Adjuntala de nuevo; si vuelve a pasar, sacala con la cámara y cargala con 📎 Archivo.' : 'Se volvió a abrir el pago que estabas cargando.', !!faltan);
+  }
+  // Mientras el chofer está en la cámara o eligiendo un archivo, un "atrás" que llegue al volver no cierra el formulario.
+  var eligiendoArch = 0;
+  document.addEventListener('click', function (e) { if (e.target && e.target.type === 'file') eligiendoArch = Date.now(); }, true);
+  document.addEventListener('change', function (e) { if (e.target && e.target.type === 'file') setTimeout(function () { eligiendoArch = 0; }, 1500); }, true);
+  window.addEventListener('focus', function () { if (eligiendoArch) setTimeout(function () { eligiendoArch = 0; }, 3000); });
+
+  function formPago(cod, metodo, antes, aFavor, cobro, borr) {
     var c = Object.assign({ codigo: cod }, ruta().clientes[cod] || {}), total = totalCobrar(c);
     if (cobro == null && !antes && conPagoPendiente(cod)) cobro = true;
     var cab = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>' + (cobro ? 'Cobro del pago pendiente' : 'Registrar pago') + '</h2><p>' + esc(c.nombre || '') + ' · Total a cobrar <b>' + plata(total) + '</b></p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
@@ -1346,12 +1372,13 @@
           formPago(cod, b.getAttribute('data-met'), antes, fav || null, cobro);
         };
       });
-      $hoja.querySelector('[data-volver]').onclick = function () { fichaCliente(cod); };
+      $hoja.querySelector('[data-volver]').onclick = function () { guardarBorr(null); fichaCliente(cod); };
       return;
     }
     var conComp = metodo === 'transferencia' || metodo === 'mixto', conEf = metodo === 'efectivo' || metodo === 'mixto';
     // Transferencias: una línea por comprobante (foto o archivo) con su monto; hasta MAX_ARCH.
-    var trs = [{ comp: null, prep: false, monto: '' }];
+    var trs = borr && borr.trs && borr.trs.length ? borr.trs.map(function (t) { return { comp: t.comp || null, prep: false, monto: t.monto || '' }; }) : [{ comp: null, prep: false, monto: '' }];
+    function borrador() { guardarBorr({ cod: cod, metodo: metodo, antes: antes || null, aFavor: aFavor || null, cobro: cobro || null, trs: trs.map(function (t) { return { monto: t.monto, comp: t.comp }; }), ef: f && f.ef ? f.ef.value : '', nota: f ? f.nota.value : '' }); }
     abrirHoja(cab + '<form id="f-pago" class="form"><p class="pago-met">' + esc(MET_PAGO[metodo]) + ' <button type="button" class="btn-link" data-cambiar>Cambiar</button></p>' +
       (aFavor ? '<p class="pago-favor-info">Dinero a favor del cliente: <b>' + plata(aFavor) + '</b></p>' : '') +
       (conComp ? '<fieldset class="campo"><legend>Transferencias <b>*</b> <small>(una línea por comprobante, hasta ' + MAX_ARCH + ')</small></legend><div id="pago-trs"></div>' +
@@ -1360,6 +1387,9 @@
       '<label class="campo">Comentario<textarea name="nota" rows="2" placeholder="' + (metodo === 'pendiente' ? 'Opcional. Ej.: paga el viernes, autorizó el vendedor' : 'Opcional') + '"></textarea></label>' +
       '<button class="btn prim grande ancho" type="submit">' + (antes ? 'Registrar pago y seguir' : 'Registrar pago') + '</button></form>');
     var f = document.getElementById('f-pago'), cont = document.getElementById('pago-trs');
+    if (borr) { if (f.ef && borr.ef) f.ef.value = borr.ef; if (borr.nota) f.nota.value = borr.nota; }
+    borrador();
+    f.oninput = borrador;
     f.querySelector('[data-cambiar]').onclick = function () { formPago(cod, null, antes, aFavor, cobro); };
     function totalTrs() { return trs.reduce(function (a, t) { var m = leerPesos(t.monto); return a + (m > 0 ? m : 0); }, 0); }
     function pintarTotTr() { var e = document.getElementById('pago-tot-tr'); if (e) e.textContent = trs.length > 1 || totalTrs() ? 'Total transferido: ' + plata(totalTrs()) : ''; }
@@ -1374,14 +1404,14 @@
             : '<label class="btn azul">📷 Foto<input type="file" accept="image/*" capture="environment" data-arch="' + i + '" hidden></label><label class="btn sec">📎 Archivo<input type="file" accept="image/*,application/pdf,.pdf" data-arch="' + i + '" hidden></label>') +
           '</div><label class="pago-tr-monto"><span>Monto <b>*</b></span><input inputmode="decimal" autocomplete="off" placeholder="$ 0" data-monto="' + i + '" value="' + esc(t.monto) + '"></label></div></div>';
       }).join('');
-      Array.prototype.forEach.call(cont.querySelectorAll('[data-quitar]'), function (b) { b.onclick = function () { trs.splice(+b.getAttribute('data-quitar'), 1); pintarTrs(); }; });
+      Array.prototype.forEach.call(cont.querySelectorAll('[data-quitar]'), function (b) { b.onclick = function () { trs.splice(+b.getAttribute('data-quitar'), 1); pintarTrs(); borrador(); }; });
       Array.prototype.forEach.call(cont.querySelectorAll('[data-monto]'), function (inp) { inp.oninput = function () { trs[+inp.getAttribute('data-monto')].monto = inp.value; pintarTotTr(); }; });
       Array.prototype.forEach.call(cont.querySelectorAll('[data-arch]'), function (inp) {
         inp.onchange = function () {
           var a0 = inp.files && inp.files[0], t = trs[+inp.getAttribute('data-arch')]; inp.value = '';
           if (!a0 || !t) return;
           t.prep = true; pintarTrs();
-          leerComprobante(a0).then(function (x) { t.comp = x; }, function (e) { avisar(e.message, true); }).then(function () { t.prep = false; pintarTrs(); });
+          leerComprobante(a0).then(function (x) { t.comp = x; }, function (e) { avisar(e.message, true); }).then(function () { t.prep = false; pintarTrs(); borrador(); });
         };
       });
       var mas = document.getElementById('pago-mas-tr');
@@ -1431,6 +1461,7 @@
       subir.then(function (enLinea) {
         fb.encolar('post', 'dias/' + DIA + '/pagos/' + st.pat, reg);
         var loc = leer(clavePago(), []); loc.push({ cliente: cod, metodo: metodo, efectivo: ef, transferido: transferido, aFavor: aFavor || null, comp: lista.length, cobro: !!cobro, nota: reg.nota, tLocal: reg.tLocal }); guardar(clavePago(), loc.slice(-200));
+        guardarBorr(null);
         avisar(cobro ? 'Cobro registrado.' : enLinea ? 'Pago registrado.' : 'Pago registrado. El comprobante se manda cuando vuelva la señal.');
         // Si venía de "Entregado" o "Entrega parcial", sigue con eso.
         if (antes === 'parcial') fichaParcial(cod); else if (antes === 'entregado') cargarVisita(cod, { estado: 'entregado' }); else fichaCliente(cod);
@@ -1763,7 +1794,8 @@
   window.addEventListener('popstate', function (e) {
     var est = e.state && e.state.lt;
     if (ignorarPop) { ignorarPop = false; return; } // lo disparó cerrarHoja() al sacar su paso del historial
-    if (!$hoja.hidden) { hojaEnHistorial = false; cerrarHojaUI(); if (est === 'hoja') history.back(); return; }
+    if (!$hoja.hidden && eligiendoArch && Date.now() - eligiendoArch < 10 * 6e4) { history.pushState({ lt: 'hoja' }, ''); hojaEnHistorial = true; return; } // volvió de la cámara
+    if (!$hoja.hidden) { hojaEnHistorial = false; guardarBorr(null); cerrarHojaUI(); if (est === 'hoja') history.back(); return; }
     if (st.pat && st.vista !== 'clientes') { verVista('clientes', true); return; }
     if (est === 'base') { enBase = true; avisar('Tocá atrás de nuevo para salir de la app.'); }
   });
@@ -1781,6 +1813,7 @@
   }
   function cerrarHojaUI() { $hoja.hidden = true; $hoja.innerHTML = ''; document.body.classList.remove('con-hoja'); }
   function cerrarHoja() {
+    guardarBorr(null);
     cerrarHojaUI();
     if (hojaEnHistorial) { hojaEnHistorial = false; if (history.state && history.state.lt === 'hoja') { ignorarPop = true; history.back(); } }
   }
