@@ -184,7 +184,7 @@ window.LTUI = (function () {
         if (cv || cs || co || cn || cr || ca || ck) avisarCambio();
         if (ck) { pintarCamiones(); pintarBadge(); }
       }, err),
-      fb.escuchar('descuentos', function (v) { st.desc = v || {}; st.descOk = true; pintarBadge(); pintarDescuentos(); }, err, '&orderBy=' + encodeURIComponent('"dia"') + '&equalTo=' + encodeURIComponent('"' + DIA + '"')),
+      fb.escuchar('descuentos', function (v) { st.desc = v || {}; st.descOk = true; pintarBadge(); pintarDescuentos(); if (api.alCambiar) api.alCambiar(); }, err, '&orderBy=' + encodeURIComponent('"dia"') + '&equalTo=' + encodeURIComponent('"' + DIA + '"')),
     ];
     // La hoja de ruta llega por la misma conexión en vivo del día (no hace falta pedirla aparte).
     leerViejos();
@@ -437,10 +437,14 @@ window.LTUI = (function () {
       o.start(t0 + n[1]); o.stop(t0 + n[1] + 0.6);
     });
   }
+  // El sonido es para el equipo que usa este navegador: el de la última pestaña de app que se abrió
+  // (App choferes o App supermercados). Si nunca se abrió ninguna, suena por todo.
+  function segSonido() { try { return localStorage.getItem('ldSegSonido') || 'todos'; } catch (e) { return 'todos'; } }
   // Suena solo por pedidos nuevos (no al abrir el Tablero ni por los que ya estaban).
   function revisarNuevos() {
     if (!esModulador() || !st.descOk || !st.diaOk) return;
-    var ids = pendientesRech().map(function (r) { return 'r:' + r.pat + '/' + r.cod + '/' + (r.tLocal || ''); }).concat(Object.keys(st.desc || {}).filter(function (k) { return st.desc[k] && st.desc[k].estado === 'pendiente'; }).map(function (k) { return 'd:' + k; }).concat(pendientesNC().map(function (n) { return 'n:' + n.pat + '/' + n.cod + '/' + (n.tLocal || ''); }))).concat(pendientesCom().map(function (x) { return 'c:' + x.pat + '/' + x.id; })).concat(Object.keys(st.check || {}).filter(function (p) { return st.check[p] && st.check[p].criticos && st.check[p].criticos.length; }).map(function (p) { return 'k:' + p + '/' + st.check[p].tLocal; })).concat([].concat.apply([], pendientesNC().map(function (n) { return msjsNC(n).filter(function (m) { return m.de === 'chofer'; }).map(function (m) { return 'm:' + n.pat + '/' + n.cod + '/' + m.id; }); })));
+    var sg = segSonido();
+    var ids = pendientesRech(sg).map(function (r) { return 'r:' + r.pat + '/' + r.cod + '/' + (r.tLocal || ''); }).concat(Object.keys(st.desc || {}).filter(function (k) { var d = st.desc[k]; return d && d.estado === 'pendiente' && enSeg(d.pat, d.cliente, d.nombreCliente, sg); }).map(function (k) { return 'd:' + k; }).concat(pendientesNC(sg).map(function (n) { return 'n:' + n.pat + '/' + n.cod + '/' + (n.tLocal || ''); }))).concat(pendientesCom(sg).map(function (x) { return 'c:' + x.pat + '/' + x.id; })).concat(Object.keys(st.check || {}).filter(function (p) { return st.check[p] && st.check[p].criticos && st.check[p].criticos.length; }).map(function (p) { return 'k:' + p + '/' + st.check[p].tLocal; })).concat([].concat.apply([], pendientesNC(sg).map(function (n) { return msjsNC(n).filter(function (m) { return m.de === 'chofer'; }).map(function (m) { return 'm:' + n.pat + '/' + n.cod + '/' + m.id; }); })));
     if (conocidos === null) { conocidos = {}; ids.forEach(function (i) { conocidos[i] = 1; }); return; }
     var hay = ids.some(function (i) { return !conocidos[i]; });
     ids.forEach(function (i) { conocidos[i] = 1; });
@@ -453,23 +457,47 @@ window.LTUI = (function () {
   function pintarBadge() {
     revisarNuevos();
     pintarKpis();
-    var t = document.getElementById('tab-choferes');
+    [['tab-choferes', 'dist', 'App choferes'], ['tab-supers', 'super', 'App supermercados']].forEach(function (x) { badgeSeg(x[0], x[1], x[2]); });
+  }
+  function badgeSeg(id, seg, txt) {
+    var t = document.getElementById(id);
     if (!t) return;
-    var n = pendientes().length, m = pendientesNC().length, rq = pendientesRech().length, cq = pendientesCom().length;
-    t.innerHTML = 'App choferes' + (m ? ' <i class="ch-badge nc" title="' + m + ' visitas no concretadas esperando respuesta">' + m + '</i>' : '') +
+    var n = pendientes(seg).length, m = pendientesNC(seg).length, rq = pendientesRech(seg).length, cq = pendientesCom(seg).length;
+    t.innerHTML = txt + (m ? ' <i class="ch-badge nc" title="' + m + ' visitas no concretadas esperando respuesta">' + m + '</i>' : '') +
       (n ? ' <i class="ch-badge" title="' + n + ' pedidos de descuento esperando respuesta">' + n + '</i>' : '') +
       (rq ? ' <i class="ch-badge rech" title="' + rq + ' rechazos por efectuar">' + rq + '</i>' : '') +
       (cq ? ' <i class="ch-badge com" title="' + cq + ' comodatos por efectuar">' + cq + '</i>' : '');
   }
-  function pendientes() {
+  // ---------- dos equipos: "App choferes" (distribución) y "App supermercados" ----------
+  // Cada pedido, rechazo, visita no concretada o comodato va a la pestaña según el cliente: si es un
+  // supermercado (RE_SUPER), a Supermercados; si no, a App choferes. SEG es la pestaña que se está viendo.
+  var SEG = 'dist';
+  function nombreCli(pat, cod, nombre) {
+    var r = st.rutas && st.rutas[pat] && st.rutas[pat].clientes && st.rutas[pat].clientes[cod];
+    return (r && r.nombre) || nombre || '';
+  }
+  function esSuperCli(pat, cod, nombre) { return RE_SUPER.test(nombreCli(pat, cod, '')) || RE_SUPER.test(nombre || ''); }
+  function enSeg(pat, cod, nombre, seg) {
+    seg = seg || SEG;
+    return seg === 'todos' || esSuperCli(pat, cod, nombre) === (seg === 'super');
+  }
+  function visitasDeSeg(seg) {
+    var out = {};
+    Object.keys(st.visitas || {}).forEach(function (pat) {
+      Object.keys(st.visitas[pat] || {}).forEach(function (cod) { if (enSeg(pat, cod, '', seg)) { (out[pat] = out[pat] || {})[cod] = st.visitas[pat][cod]; } });
+    });
+    return out;
+  }
+  function pendientes(seg) {
     var todos = Object.assign({}, st.descViejos, st.desc);
-    return Object.keys(todos).map(function (k) { var d = todos[k]; d.id = k; return d; }).filter(function (d) { return d.estado === 'pendiente'; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
+    return Object.keys(todos).map(function (k) { var d = todos[k]; d.id = k; return d; }).filter(function (d) { return d.estado === 'pendiente' && enSeg(d.pat, d.cliente, d.nombreCliente, seg); }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
   }
   // Visitas no concretadas: [{ pat, cod, … }]. Pendientes = sin respuesta y sin visita cargada después.
-  function listaNC() {
+  function listaNC(seg) {
     var out = [];
     Object.keys(st.nc || {}).forEach(function (pat) {
       Object.keys(st.nc[pat] || {}).forEach(function (cod) {
+        if (!enSeg(pat, cod, (st.nc[pat][cod] || {}).nombre, seg)) return;
         var n = Object.assign({}, st.nc[pat][cod]); n.pat = pat; n.cod = cod;
         n.visitado = !!(st.visitas[pat] && st.visitas[pat][cod]);
         out.push(n);
@@ -478,8 +506,8 @@ window.LTUI = (function () {
     return out;
   }
   // Abiertas: esperando respuesta o "En gestión" (con chat con el chofer).
-  function pendientesNC() {
-    return listaNC().filter(function (n) { return (n.estado === 'pendiente' || n.estado === 'gestion') && !n.visitado; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
+  function pendientesNC(seg) {
+    return listaNC(seg).filter(function (n) { return (n.estado === 'pendiente' || n.estado === 'gestion') && !n.visitado; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
   }
   function msjsNC(n) {
     return Object.keys(n.chat || {}).map(function (k) { return Object.assign({ id: k }, n.chat[k]); }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
@@ -580,7 +608,7 @@ window.LTUI = (function () {
     }
     var uiPrev = LTUI.leer(raiz);
     raiz.innerHTML =
-      '<div class="ch-cab"><div><h2 class="ch-tit">App de choferes</h2><p class="ch-sub">Conectado como <b>' + esc(st.perfil.nombre || fb.sesion().usuario) + '</b> (' + esc(st.perfil.rol) + ')' + (st.error ? ' · <span class="ch-err-txt">' + esc(st.error) + '</span>' : '') + '</p></div>' +
+      '<div class="ch-cab"><div><h2 class="ch-tit">' + (SEG === 'super' ? 'App de choferes · Supermercados' : 'App de choferes') + '</h2><p class="ch-sub">Conectado como <b>' + esc(st.perfil.nombre || fb.sesion().usuario) + '</b> (' + esc(st.perfil.rol) + ')' + (st.error ? ' · <span class="ch-err-txt">' + esc(st.error) + '</span>' : '') + '</p></div>' +
       '<div class="ch-acc"><label class="ch-fuente">Entregas del Tablero: <select id="ch-fuente"><option value="app">App de choferes</option><option value="nextbyn">Nextbyn</option></select></label>' +
       '<button type="button" class="ch-btn sec" id="ch-salir">Salir</button></div></div>' +
       '<p class="ch-link">Enlace de la app para los choferes: <a href="' + APP_URL + '" target="_blank" rel="noopener">' + APP_URL.replace('https://', '') + '</a> <button type="button" class="ch-mini" id="ch-copiar">Copiar</button></p>' +
@@ -625,11 +653,12 @@ window.LTUI = (function () {
   // ---------- efectuar rechazos (control del modulador; el chofer no lo ve) ----------
   // Visitas marcadas "No se entregó" en la app; el modulador las da por completadas o las ignora.
   // Se guarda en la misma visita: dias/{día}/visitas/{PAT}/{cliente}/control = { estado, por, t }.
-  function listaRech() {
+  function listaRech(seg) {
     var out = [];
     Object.keys(st.visitas || {}).forEach(function (pat) {
       Object.keys(st.visitas[pat] || {}).forEach(function (cod) {
         var v = st.visitas[pat][cod];
+        if (!enSeg(pat, cod, '', seg)) return;
         // No se entregó, o entrega parcial con facturas rechazadas (el chofer marcó cuáles entregó).
         if (!v || !(v.estado === 'modulado' || (v.estado === 'parcial' && v.rechazadas && v.rechazadas.length))) return;
         var r = Object.assign({}, v); r.pat = pat; r.cod = cod;
@@ -638,7 +667,7 @@ window.LTUI = (function () {
     });
     return out;
   }
-  function pendientesRech() { return listaRech().filter(function (r) { return !r.control; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); }); }
+  function pendientesRech(seg) { return listaRech(seg).filter(function (r) { return !r.control; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); }); }
   function pintarRechazos() {
     var el = document.getElementById('ch-rech');
     if (!el) return;
@@ -673,17 +702,17 @@ window.LTUI = (function () {
   // ---------- efectuar comodatos ----------
   // Pedidos del chofer en dias/{día}/comodatos/{PAT}/{id} = { cliente, items:[{art, cantidad}], nota, … }.
   // El modulador los marca completados o los ignora: …/{id}/control = { estado, por, t }.
-  function listaCom() {
+  function listaCom(seg) {
     var out = [];
     Object.keys(st.com || {}).forEach(function (pat) {
       Object.keys(st.com[pat] || {}).forEach(function (id) {
         var x = Object.assign({}, st.com[pat][id]); x.pat = pat; x.id = id;
-        if (x.items) out.push(x);
+        if (x.items && enSeg(pat, x.cliente, x.nombreCliente, seg)) out.push(x);
       });
     });
     return out;
   }
-  function pendientesCom() { return listaCom().filter(function (x) { return !x.control; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); }); }
+  function pendientesCom(seg) { return listaCom(seg).filter(function (x) { return !x.control; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); }); }
   function pintarComodatos() {
     var el = document.getElementById('ch-com');
     if (!el) return;
@@ -793,7 +822,7 @@ window.LTUI = (function () {
     var el = document.getElementById('ch-desc');
     if (!el) return;
     var pend = pendientes();
-    var resp = Object.keys(st.desc).map(function (k) { var d = st.desc[k]; d.id = k; return d; }).filter(function (d) { return d.estado !== 'pendiente'; }).sort(function (a, b) { return (b.tResp || 0) - (a.tResp || 0); });
+    var resp = Object.keys(st.desc).map(function (k) { var d = st.desc[k]; d.id = k; return d; }).filter(function (d) { return d.estado !== 'pendiente' && enSeg(d.pat, d.cliente, d.nombreCliente); }).sort(function (a, b) { return (b.tResp || 0) - (a.tResp || 0); });
     var item = function (d, abierto) {
       return '<li class="ch-d ' + d.estado + '"><div class="ch-d-cab">' + chapa(d.pat) + '<div><b>' + esc(d.cliente + ' · ' + (d.nombreCliente || '')) + '</b><span>' + esc(d.nombre || d.usuario) + ' · ' + (d.dia !== DIA ? d.dia.split('-').reverse().join('/') + ' ' : '') + hhmm(d.tLocal) + '</span></div>' +
         '<div class="ch-d-der">' + chipEspera(d, abierto) + (abierto ? '' : '<span class="ch-pill ' + d.estado + '">' + (d.estado === 'aprobado' ? 'Aprobado' : 'Rechazado') + '</span>') + '</div></div>' +
@@ -870,8 +899,10 @@ window.LTUI = (function () {
   function pintarCamiones() {
     var el = document.getElementById('ch-cams');
     if (!el) return;
-    var rutas = st.rutas || {}, pats = Object.keys(rutas).sort();
-    var h = '<p class="ch-sub">' + (publicando ? 'Publicando la hoja de ruta…' + (st.pubProg ? ' (' + st.pubProg.hechos + ' de ' + st.pubProg.total + ' camiones)' : '') : st.pub.dia === DIA ? 'Hoja de ruta publicada a las ' + hhmm(st.pub.at) + ' (' + st.pub.n + ' camiones). Se vuelve a publicar sola cuando cambia Chess.' : 'La hoja de ruta se publica sola cada vez que el Tablero lee Chess.') + '</p>';
+    var rutas = st.rutas || {}, pats = Object.keys(rutas).sort().filter(function (p) {
+      return Object.keys(rutas[p].clientes || {}).some(function (cod) { return !/^BROMA-/.test(cod) && enSeg(p, cod); });
+    });
+    var h = '<p class="ch-sub">' + (SEG === 'super' ? 'Camiones con clientes supermercado. ' : '') + (publicando ? 'Publicando la hoja de ruta…' + (st.pubProg ? ' (' + st.pubProg.hechos + ' de ' + st.pubProg.total + ' camiones)' : '') : st.pub.dia === DIA ? 'Hoja de ruta publicada a las ' + hhmm(st.pub.at) + ' (' + st.pub.n + ' camiones). Se vuelve a publicar sola cuando cambia Chess.' : 'La hoja de ruta se publica sola cada vez que el Tablero lee Chess.') + '</p>';
     if (!pats.length) h += '<p class="ch-vacio">Todavía no hay hoja de ruta publicada hoy. Tocá <b>Chess</b> o <b>Actualizar todo</b> arriba.</p>';
     else {
       h += '<div class="ch-scroll"><table class="ch-tabla ch-cams-tabla"><thead><tr><th>Camión</th><th>Chofer en la app</th><th class="n">Visitados</th><th class="n" title="Avisos de próximo cliente enviados por WhatsApp">Avisos WA</th><th class="n" title="Notificación automática al salir la ruta (clientes que activaron AVISAME)">Aviso auto</th><th>Checklist</th></tr></thead><tbody>' + pats.map(function (p) {
@@ -1180,11 +1211,11 @@ window.LTUI = (function () {
   }
   function pintarKpis() {
     var el = document.getElementById('ch-kpis'); if (!el) return;
-    var descs = Object.keys(st.desc || {}).map(function (k) { return st.desc[k]; }).filter(function (d) { return d && (!d.dia || d.dia === DIA); });
-    var ncs = listaNcDe(st.nc).concat(Object.keys(st.ncman || {}).map(function (k) { return st.ncman[k]; })).map(function (n) {
+    var descs = Object.keys(st.desc || {}).map(function (k) { return st.desc[k]; }).filter(function (d) { return d && (!d.dia || d.dia === DIA) && enSeg(d.pat, d.cliente, d.nombreCliente); });
+    var ncs = listaNcDe(st.nc).concat(Object.keys(st.ncman || {}).map(function (k) { return st.ncman[k]; })).filter(function (n) { return enSeg(n.pat, n.cod, n.nombre || n.cliente); }).map(function (n) {
       var v = visitaDe(st.visitas || {}, n.pat, n.cod); return Object.assign({}, n, { entrega: v ? v.estado : '' });
     });
-    el.innerHTML = htmlKpis(calcKpis(descs, ncs, finales(st.visitas)));
+    el.innerHTML = htmlKpis(calcKpis(descs, ncs, finales(visitasDeSeg())));
   }
 
   // ---------- pestaña "Reporte de modulación" (histórico) ----------
@@ -1877,14 +1908,14 @@ window.LTUI = (function () {
     capturarNoRuteados: function () { capturarNR(true); },
     pedirExt: null,
     telDe: null,
-    pendientes: function () { return pendientes().length; },
+    pendientes: function (seg) { return pendientes(seg || 'todos').length; },
     // Pestaña "Reporte de modulación".
     abrirModulacion: function (el) {
       rm.el = el;
       if (!rm.desde) { var hoy = LTFirebase.dia(); rm.hasta = hoy; rm.desde = diaMas(hoy, -6); }
       if (!rm.datos && !rm.cargando && fb && fb.sesion() && st.perfil) cargarModulacion(); else pintarModulacion();
     },
-    pendientesNC: function () { return pendientesNC().length; },
+    pendientesNC: function (seg) { return pendientesNC(seg || 'todos').length; },
     // Demora estimada de un cliente: { min, fuente: 'manual' | 'historial', n } o null (usar la general).
     demoraCliente: function (cod) {
       var m = st.demMan && st.demMan[cod];
@@ -1936,7 +1967,13 @@ window.LTUI = (function () {
         if (api.alCambiar) api.alCambiar();
       });
     },
-    abrir: function (el) { raiz = el; pintar(); },
+    abrir: function (el, seg) {
+      raiz = el; seg = seg === 'super' ? 'super' : 'dist';
+      if (seg !== SEG) { SEG = seg; if (raiz) raiz.__ltHtml = null; }
+      try { localStorage.setItem('ldSegSonido', seg); } catch (e) { /* sin almacenamiento */ }
+      pintar();
+    },
+    segmento: function () { return SEG; },
     alCambiar: null,
     alGps: null,
   };
