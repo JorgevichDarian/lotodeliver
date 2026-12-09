@@ -209,3 +209,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.34.0 — Pedido de descuento (app): por SKU, casilleros Bultos y Unidades (enteros) → items {bultos, unidades, cantidad/cantTxt formato viejo}; muestra "En la factura: …" y no deja pedir más que lo facturado (unidades por bulto del dato upb o del nombre). Solo facturas y SKU de la hoja de ruta (se sacaron "Otra"/"Otro"). Tablero muestra "1 bulto y 3 unidades" y el cálculo usa los dos campos.
 
 - v1.35.0 — Pestaña "App supermercados" (#supermercados): misma vista que App choferes (sección #choferes) filtrada por cliente supermercado (RE_SUPER sobre el nombre de la hoja de ruta o del pedido). SEG dist|super; KPIs, no concretadas, descuentos, rechazos, comodatos y Camiones hoy (camiones con clientes del equipo) se filtran; badges por pestaña; avisos del Tablero separados con su enlace; el sonido suena para el equipo de la última pestaña abierta en ese navegador (ldSegSonido).
+
+- v1.35.1 — Efectuar rechazos: timer en cada tarjeta (desde que el chofer marcó el rechazo hasta que se efectuó/ignoró; verde < 7 min, amarillo 7–10, rojo > 10), en App choferes y App supermercados.

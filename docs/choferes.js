@@ -678,7 +678,9 @@ window.LTUI = (function () {
       var tot = fs.reduce(function (a, f) { return a + (+f.importe || 0); }, 0);
       var ses = st.sesiones[r.pat];
       return '<li class="ch-d rech' + (r.control ? ' ' + r.control.estado : '') + '"><div class="ch-d-cab">' + chapa(r.pat) + '<div><b>' + esc(r.cod + ' · ' + (c.nombre || '')) + '</b><span>' + esc(r.usuario && ses && ses.uid === r.uid ? ses.nombre || r.usuario : r.usuario || '') + ' · ' + hhmm(r.tLocal) + '</span></div>' +
-        (abierto ? '' : '<span class="ch-pill ' + (r.control.estado === 'completado' ? 'aprobado' : '') + '">' + (r.control.estado === 'completado' ? 'Completado' : 'Ignorado') + '</span>') + '</div>' +
+        // Timer: desde que el chofer marcó el rechazo hasta que se efectuó (objetivo: menos de 7 min).
+        '<div class="ch-d-der">' + chipEspera({ tLocal: r.tLocal, tResp: r.control ? r.control.t || r.control.tLocal : 0 }, abierto, [7, 10]) +
+        (abierto ? '' : '<span class="ch-pill ' + (r.control.estado === 'completado' ? 'aprobado' : '') + '">' + (r.control.estado === 'completado' ? 'Completado' : 'Ignorado') + '</span>') + '</div></div>' +
         (parc ? '<p class="ch-parcial">Entrega parcial: rechazar solo ' + (r.rechazadas.length === 1 ? 'esta factura' : 'estas ' + r.rechazadas.length + ' facturas') + '</p>' : '') +
         '<dl>' + (parc ? (r.nota ? '<dt>Motivo</dt><dd>' + esc(r.nota) + '</dd>' : '') : '<dt>Motivo</dt><dd><b>' + esc(r.motivo || 'Sin motivo') + '</b>' + (r.nota ? ': ' + esc(r.nota) : '') + '</dd>') +
         (parc && !fs.length ? '<dt>Rechazadas</dt><dd>' + esc(r.rechazadas.join(', ')) + (r.importeRech ? ' <span class="ch-sub">' + plata(r.importeRech) + '</span>' : '') + '</dd>' : '') +
@@ -741,7 +743,7 @@ window.LTUI = (function () {
   // Timer de espera de cada pedido de descuento: corre hasta que se responde.
   // Menos de 3 min verde, de 3 a 5 amarillo, más de 5 rojo.
   function inicioDesc(d) { return +d.t || +d.tLocal || 0; }
-  // lim = [verde hasta, amarillo hasta] en minutos. Descuentos: 3 y 5. Visitas no concretadas: 5 y 10.
+  // lim = [verde hasta, amarillo hasta] en minutos. Descuentos: 3 y 5. Visitas no concretadas: 5 y 10. Rechazos: 7 y 10.
   function chipEspera(d, abierto, lim) {
     lim = lim || [3, 5];
     var t0 = inicioDesc(d); if (!t0) return '';
@@ -750,7 +752,7 @@ window.LTUI = (function () {
     return '<span class="ch-espera" data-t0="' + t0 + '" data-lim="' + lim.join(',') + '"' + (t1 ? ' data-t1="' + t1 + '"' : '') + ' title="' + (abierto ? 'Esperando respuesta' : 'Tiempo hasta la respuesta') + '">' + (abierto ? '⏱ ' : 'Resp. en ') + '<b></b></span>';
   }
   function tickEspera() {
-    ['ch-desc', 'ch-nc'].forEach(function (id) {
+    ['ch-desc', 'ch-nc', 'ch-rech'].forEach(function (id) {
     var el = document.getElementById(id); if (!el) return;
     Array.prototype.forEach.call(el.querySelectorAll('.ch-espera'), function (x) {
       var lim = (x.getAttribute('data-lim') || '3,5').split(',').map(Number);
