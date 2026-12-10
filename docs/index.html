@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.38.2">
-<link rel="stylesheet" href="reporte.css?v=1.38.2">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=1.39.0">
+<link rel="stylesheet" href="reporte.css?v=1.39.0">
 </head>
 <body>
 <header class="barra">
@@ -18,7 +18,7 @@
     <div>
     <span class="empresa">Logística Total SRL</span>
     <h1>Tablero de ruta <span class="lotod">LoToDeliver</span></h1>
-    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.38.2</span></p>
+    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.39.0</span></p>
     </div>
   </div>
   <div class="fuentes" aria-label="Fuentes de datos">
@@ -129,23 +129,26 @@
 
     &quot;dias&quot;: {
       &quot;$dia&quot;: {
-        &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
+        &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot;,
         &quot;rutas&quot;: {
+          &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;,
           &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;
         },
-        &quot;visitas&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;sesiones&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;gps&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;trazas&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;optimo&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;noconcretadas&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;comodatos&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;ncmanual&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; },
-        &quot;avisosAuto&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;checklist&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;checklistCierre&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
-        &quot;pagos&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } },
+        &quot;visitas&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;sesiones&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;gps&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;trazas&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;optimo&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;noconcretadas&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;comodatos&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;ncmanual&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; },
+        &quot;avisosAuto&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;checklist&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;checklistCierre&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;avisosVend&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;, &quot;$pat&quot;: { &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } } },
+        &quot;pagos&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
         &quot;noruteados&quot;: {
+          &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;,
           &quot;captura&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; &amp;&amp; !data.exists()&quot; },
           &quot;gestion&quot;: { &quot;$k&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; } }
         }
@@ -154,7 +157,7 @@
 
     &quot;demoras&quot;: {
       &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
-      &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; }
+      &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; }
     },
     &quot;pushConfig&quot;: {
       &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,
@@ -178,7 +181,7 @@
     },
     &quot;horasEntrega&quot;: {
       &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
-      &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; }
+      &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; }
     },
     &quot;horasEntregaInit&quot;: {
       &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
@@ -187,7 +190,7 @@
     &quot;comprobantes&quot;: {
       &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,
       &quot;$id&quot;: {
-        &quot;.write&quot;: &quot;auth != null &amp;&amp; ((root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; !data.exists()) || (root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; &amp;&amp; !newData.exists()))&quot;,
+        &quot;.write&quot;: &quot;auth != null &amp;&amp; (((root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;) &amp;&amp; !data.exists()) || (root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; &amp;&amp; !newData.exists()))&quot;,
         &quot;.validate&quot;: &quot;newData.child(&#x27;datos&#x27;).isString() &amp;&amp; newData.child(&#x27;datos&#x27;).val().length &lt; 6000000&quot;
       }
     },
@@ -218,7 +221,8 @@
       &quot;$otro&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;deposito&#x27;).child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;activo&#x27;).val() === true || root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;)&quot; }
     }
   }
-}</textarea></li>
+}
+</textarea></li>
 <li>Tocá el engranaje → <b>Configuración del proyecto</b> → en "Tus apps" el ícono <b>&lt;/&gt;</b> (Web), poné un nombre (por ejemplo "Tablero") y registrala. Copiá los valores <code>apiKey</code> y <code>databaseURL</code> (si no aparece databaseURL, es la dirección que se ve arriba en Realtime Database, terminada en <code>firebaseio.com</code> o <code>firebasedatabase.app</code>) y pegalos en el archivo <code>docs/firebase-config.js</code> del repositorio.</li>
 <li>Abrí el Tablero → pestaña <a href="#choferes">App choferes</a> → <b>Primera vez: crear la cuenta del modulador</b>. Después, desde ahí mismo, das de alta a cada chofer con su usuario y contraseña.</li>
 <li>Cada chofer abre <b>jorgevichdarian.github.io/lotodeliver/app</b> en Chrome del celular, toca ⋮ → <b>Agregar a la pantalla principal</b>, entra con su usuario y permite la ubicación.</li>
@@ -249,12 +253,12 @@
 <li>Para actualizar la extensión: descargá la nueva versión, reemplazá los archivos de la carpeta y en <code>chrome://extensions</code> tocá el botón de recargar de <b>Tablero de ruta</b>.</li>
 </ul></div>
 </section>
-<script src="vendor/leaflet/leaflet.js?v=1.38.2"></script>
-<script src="firebase-config.js?v=1.38.2"></script>
-<script src="lt-firebase.js?v=1.38.2"></script>
-<script src="webpush.js?v=1.38.2"></script>
-<script src="choferes.js?v=1.38.2"></script>
-<script src="reporte.js?v=1.38.2"></script>
-<script src="mapa.js?v=1.38.2"></script>
+<script src="vendor/leaflet/leaflet.js?v=1.39.0"></script>
+<script src="firebase-config.js?v=1.39.0"></script>
+<script src="lt-firebase.js?v=1.39.0"></script>
+<script src="webpush.js?v=1.39.0"></script>
+<script src="choferes.js?v=1.39.0"></script>
+<script src="reporte.js?v=1.39.0"></script>
+<script src="mapa.js?v=1.39.0"></script>
 </body>
 </html>

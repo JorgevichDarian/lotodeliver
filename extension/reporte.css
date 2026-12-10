@@ -877,3 +877,4 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .dlg-cli label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
 .dlg-cli small{display:block;color:#666}
 .dlg-pie{display:flex;justify-content:space-between;align-items:center;padding-top:8px}
+.ch-us-vend{margin-left:6px;max-width:220px}

@@ -381,6 +381,8 @@ window.LTUI = (function () {
           tel: v && v.tel && v.tel.length ? v.tel : prev[x.cod] && prev[x.cod].tel || null,
           pago: v ? (v.pago === 'cc' ? 'Autorizado (cta. corriente)' : v.pago ? 'Autorizado' : 'No autorizado') : null,
           facturas: fl, importe: Math.round(+c.importe || 0), cajones: Math.round(+c.cajones || 0),
+          // Vendedor de Chess (por la ruta de venta del cliente): la app de vendedores filtra por este dato.
+          vend: c.vend && c.vend.c ? { c: c.vend.c, n: c.vend.n } : prev[x.cod] && prev[x.cod].vend || null,
         };
       });
       out[pat] = { pat: pat, chofer: String(dc.chofer || '').replace(/^\d+\s*-\s*/, ''), clientes: clientes, paradas: paradasRuta(clientes),
@@ -1133,12 +1135,21 @@ window.LTUI = (function () {
       el.innerHTML = '<div class="ch-us-cab"><input type="search" id="ch-us-buscar" placeholder="Buscar por nombre o usuario" aria-label="Buscar usuario"><span class="ch-sub" id="ch-us-cuenta"></span></div>' +
         '<div id="ch-us-lista"><p class="ch-vacio">Cargando…</p></div>' +
         '<form id="ch-f-nuevo" class="ch-nuevo"><h4>Nuevo usuario</h4><label>Nombre y apellido<input name="n" required></label><label>Usuario<input name="u" required autocapitalize="none" pattern="[A-Za-z0-9._\-]+" title="Letras, números, punto, guion"></label>' +
-        '<label>Contraseña<input name="c" required minlength="6"></label><label>Rol<select name="r"><option value="chofer">Chofer</option><option value="modulador">Modulador</option></select></label>' +
-        '<button class="ch-btn" type="submit">Crear usuario</button><p class="ch-sub" id="ch-nuevo-msg">El chofer entra a la app con este usuario y contraseña. Para cambiar una contraseña, por ahora se hace desde la consola de Firebase.</p></form>';
+        '<label>Contraseña<input name="c" required minlength="6"></label><label>Rol<select name="r"><option value="chofer">Chofer</option><option value="vendedor">Vendedor</option><option value="modulador">Modulador</option></select></label>' +
+        '<button class="ch-btn" type="submit">Crear usuario</button><p class="ch-sub" id="ch-nuevo-msg">El chofer entra a la app de choferes y el vendedor a la app de vendedores (jorgevichdarian.github.io/lotodeliver/vendedores/) con este usuario y contraseña. Para cambiar una contraseña, por ahora se hace desde la consola de Firebase.</p></form>';
       document.getElementById('ch-us-buscar').oninput = function (e) { filtroUs = e.target.value; pintarListaUsuarios(); };
       document.getElementById('ch-f-nuevo').onsubmit = crearUsuario;
     }
     pintarListaUsuarios();
+  }
+  // Vendedor de Chess de un usuario Vendedor: con esto la app de vendedores le abre su cartera.
+  // Las opciones salen de los clientes de las hojas de ruta publicadas (cada uno trae su vendedor).
+  function selVendChess(x) {
+    var m = {};
+    Object.keys(st.rutas || {}).forEach(function (p) { var cl = st.rutas[p].clientes || {}; Object.keys(cl).forEach(function (c) { var v = cl[c].vend; if (v && v.c != null) m[v.c] = v.n; }); });
+    if (x.vend != null && !m[x.vend]) m[x.vend] = x.vendNombre || 'Vendedor ' + x.vend;
+    return '<select class="ch-us-vend" data-vendchess="' + esc(x.uid) + '" title="Vendedor de Chess: la app le muestra su cartera"><option value="">Vendedor de Chess…</option>' +
+      Object.keys(m).sort(function (a, b) { return String(m[a]).localeCompare(String(m[b])); }).map(function (c) { return '<option value="' + esc(c) + '" data-n="' + esc(m[c]) + '"' + (String(x.vend) === String(c) ? ' selected' : '') + '>' + esc(c + ' · ' + m[c]) + '</option>'; }).join('') + '</select>';
   }
   function recargarUsuarios() { return fb.get('usuarios').then(function (x) { st.usuarios = x || {}; pintarListaUsuarios(); }); }
   function pintarListaUsuarios() {
@@ -1148,19 +1159,27 @@ window.LTUI = (function () {
     var todos = Object.keys(u).map(function (k) { var x = Object.assign({}, u[k]); x.uid = k; return x; });
     var orden = function (a, b) { return String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' }); };
     var ver = todos.filter(function (x) { return !q || nz(x.nombre).indexOf(q) >= 0 || nz(x.usuario).indexOf(q) >= 0; });
-    var mod = ver.filter(function (x) { return x.rol === 'modulador'; }).sort(orden), cho = ver.filter(function (x) { return x.rol !== 'modulador'; }).sort(orden);
-    document.getElementById('ch-us-cuenta').textContent = todos.length + ' usuarios: ' + todos.filter(function (x) { return x.rol === 'modulador'; }).length + ' moduladores y ' + todos.filter(function (x) { return x.rol !== 'modulador'; }).length + ' choferes';
+    var esCho = function (x) { return x.rol !== 'modulador' && x.rol !== 'vendedor'; };
+    var mod = ver.filter(function (x) { return x.rol === 'modulador'; }).sort(orden), cho = ver.filter(esCho).sort(orden), ven = ver.filter(function (x) { return x.rol === 'vendedor'; }).sort(orden);
+    document.getElementById('ch-us-cuenta').textContent = todos.length + ' usuarios: ' + todos.filter(function (x) { return x.rol === 'modulador'; }).length + ' moduladores, ' + todos.filter(esCho).length + ' choferes y ' + todos.filter(function (x) { return x.rol === 'vendedor'; }).length + ' vendedores';
     var fila = function (x) {
       var esYo = x.uid === yo;
       return '<tr><td><b>' + esc(x.nombre) + '</b>' + (esYo ? ' <span class="ch-sub">(vos)</span>' : '') + '</td><td>' + esc(x.usuario) + '</td>' +
-        '<td><select data-rol="' + esc(x.uid) + '"' + (esYo ? ' disabled title="No podés cambiar tu propio rol"' : '') + '><option value="chofer"' + (x.rol !== 'modulador' ? ' selected' : '') + '>Chofer</option><option value="modulador"' + (x.rol === 'modulador' ? ' selected' : '') + '>Modulador</option></select></td>' +
+        '<td><select data-rol="' + esc(x.uid) + '"' + (esYo ? ' disabled title="No podés cambiar tu propio rol"' : '') + '><option value="chofer"' + (esCho(x) ? ' selected' : '') + '>Chofer</option><option value="vendedor"' + (x.rol === 'vendedor' ? ' selected' : '') + '>Vendedor</option><option value="modulador"' + (x.rol === 'modulador' ? ' selected' : '') + '>Modulador</option></select>' + (x.rol === 'vendedor' ? selVendChess(x) : '') + '</td>' +
         '<td class="ch-sub">' + (x.alta ? new Date(x.alta).toLocaleDateString('es-AR') : '—') + '</td>' +
         '<td>' + (esYo ? '' : '<button type="button" class="ch-us-quitar" data-quitar="' + esc(x.uid) + '" data-nom="' + esc(x.nombre) + '">Quitar acceso</button>') + '</td></tr>';
     };
     var tabla = function (tit, l) {
       return l.length ? '<h4 class="ch-us-tit">' + tit + ' (' + l.length + ')</h4><table class="ch-tabla ch-us-tabla"><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Alta</th><th></th></tr></thead><tbody>' + l.map(fila).join('') + '</tbody></table>' : '';
     };
-    cont.innerHTML = !todos.length ? '<p class="ch-vacio">Cargando…</p>' : !ver.length ? '<p class="ch-vacio">Ningún usuario coincide con "' + esc(filtroUs) + '".</p>' : tabla('Moduladores', mod) + tabla('Choferes', cho);
+    cont.innerHTML = !todos.length ? '<p class="ch-vacio">Cargando…</p>' : !ver.length ? '<p class="ch-vacio">Ningún usuario coincide con "' + esc(filtroUs) + '".</p>' : tabla('Moduladores', mod) + tabla('Choferes', cho) + tabla('Vendedores', ven);
+    Array.prototype.forEach.call(cont.querySelectorAll('[data-vendchess]'), function (s) {
+      s.onchange = function () {
+        var uid = s.getAttribute('data-vendchess'), c = s.value, n = s.options[s.selectedIndex].getAttribute('data-n') || '';
+        s.disabled = true;
+        fb.patch('usuarios/' + uid, { vend: c ? +c : null, vendNombre: c ? n : null }).then(recargarUsuarios, function (e) { alert('No se pudo asignar el vendedor: ' + e.message); recargarUsuarios(); });
+      };
+    });
     Array.prototype.forEach.call(cont.querySelectorAll('[data-rol]'), function (s) {
       s.onchange = function () {
         var uid = s.getAttribute('data-rol'), rol = s.value;

@@ -128,6 +128,7 @@
     pantallaSimple('Cargando…', '');
     fb.get('usuarios/' + fb.sesion().uid).then(function (p) {
       if (!p) { fb.salir(); return pantallaEntrar('Tu usuario todavía no está habilitado. Avisale al modulador.'); }
+      if (p.rol === 'vendedor') return pantallaVendedor();
       st.perfil = p;
       guardar('ldAppPerfil', p);
       continuar();
@@ -136,6 +137,12 @@
       if (p && !navigator.onLine) { st.perfil = p; return continuar(); }
       pantallaSimple('No se pudo entrar', e.message, { txt: 'Reintentar', fn: cargarPerfil });
     });
+  }
+  // Un vendedor no carga entregas: se lo manda a su app.
+  function pantallaVendedor() {
+    $app.innerHTML = '<main class="centro"><img class="logo" src="icono-192.png" alt=""><h1>Esta app es para choferes</h1><p>Tu usuario es de vendedor. Para consultar pedidos y avisar a los clientes usá la app de vendedores.</p>' +
+      '<a class="btn prim grande" href="../vendedores/">Abrir la app de vendedores</a><button type="button" class="btn sec ancho" id="b-salir-v">Salir</button></main>';
+    document.getElementById('b-salir-v').onclick = function () { fb.salir(); pantallaEntrar(); };
   }
   function continuar() {
     var g = leer('ldAppCamion', null);
@@ -169,8 +176,10 @@
   function consultarDia() {
     clearTimeout(timerDia);
     var conPat = st.pat;
-    Promise.all([fb.get('dias/' + DIA + '/rutas' + (conPat ? '/' + conPat : '')), conPat ? Promise.resolve(st.sesiones) : fb.get('dias/' + DIA + '/sesiones')]).then(function (x) {
+    Promise.all([fb.get('dias/' + DIA + '/rutas' + (conPat ? '/' + conPat : '')), conPat ? Promise.resolve(st.sesiones) : fb.get('dias/' + DIA + '/sesiones'),
+      conPat ? fb.get('dias/' + DIA + '/avisosVend/' + conPat).catch(function () { return null; }) : null]).then(function (x) {
       if (conPat !== st.pat) return;
+      if (conPat && x[2]) sumarAvisosVend(x[2]);
       if (conPat) { st.rutas = st.rutas || {}; if (x[0]) st.rutas[conPat] = x[0]; else delete st.rutas[conPat]; } else st.rutas = x[0] || {};
       st.sesiones = x[1] || {};
       if (!st.pat) pantallaCamion(); else { pintarTodo(); revisarBorr(); }
@@ -592,7 +601,7 @@
         '<span class="n' + (usarOpt ? ' opt' : '') + '">' + (vis ? (vis.estado === 'modulado' ? '✕' : '✓') : usarOpt ? i + 1 : (c.n || '·')) + '</span>' +
         '<span class="cli-txt"><b>' + esc(c.nombre) + '</b><span>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</span>' +
         (vis ? '<span class="cli-est">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + (vis.rechazadas && vis.rechazadas.length ? ': ' + vis.rechazadas.length + (vis.rechazadas.length === 1 ? ' factura rechazada' : ' facturas rechazadas') : '') + ' · ' + hhmm(vis.tLocal) + (st.local[c.codigo] ? ' · sin enviar' : '') + '</span>' + (conPagoPendiente(c.codigo) ? '<span class="cli-pp">⏳ Pago pendiente</span>' : '')
-          : '<span class="cli-ven">' + esc(c.ventana || 'Sin ventana') + '</span>' + (!c.vis && (c.facturas || []).length ? '<span class="cli-cobrar">A cobrar ' + plata(totalCobrar(c)) + '</span>' : '') + (!c.vis && avisoDe(c.codigo) ? '<span class="cli-av">Avisado ' + hhmm(avisoDe(c.codigo).tLocal) + '</span>' : '') + (st.checkin && st.checkin.cod === c.codigo ? '<span class="cli-ci">En el cliente <b class="reloj-ci" data-t="' + st.checkin.tIn + '">' + reloj(st.checkin.tIn) + '</b></span>' : '') + lineaNC(c.codigo) + (usarOpt ? lineaLlegada(c, ll) : '')) +
+          : '<span class="cli-ven">' + esc(c.ventana || 'Sin ventana') + '</span>' + (!c.vis && (c.facturas || []).length ? '<span class="cli-cobrar">A cobrar ' + plata(totalCobrar(c)) + '</span>' : '') + (!c.vis && avisoDe(c.codigo) ? '<span class="cli-av">Avisado ' + hhmm(avisoDe(c.codigo).tLocal) + (avisoDe(c.codigo).vend && !avisoDe(c.codigo).veces ? ' por el vendedor' : '') + '</span>' : '') + (st.checkin && st.checkin.cod === c.codigo ? '<span class="cli-ci">En el cliente <b class="reloj-ci" data-t="' + st.checkin.tIn + '">' + reloj(st.checkin.tIn) + '</b></span>' : '') + lineaNC(c.codigo) + (usarOpt ? lineaLlegada(c, ll) : '')) +
         '</span><span class="cod">' + esc(c.codigo) + '</span></button></li>';
     }).join('') + '</ul>';
     v.innerHTML = h;
@@ -936,6 +945,18 @@
   }
   function linkSeguimiento(token) { return location.origin + location.pathname.replace(/app\/(index\.html)?$/, '') + 'seguimiento/?t=' + token; }
   function avisosHoy() { return leer('ldAppAvisos', {})[DIA + '|' + st.pat] || {}; }
+  // Avisos que mandó un vendedor desde su app (dias/D/avisosVend/PAT/COD): el chofer mantiene al día esos
+  // links de seguimiento igual que los suyos. Si el chofer ya tenía su propio link, el del vendedor va como extra.
+  function sumarAvisosVend(av) {
+    var todo = leer('ldAppAvisos', {}), k = DIA + '|' + st.pat, mio = Object.assign({}, todo[k] || {}), cambio = false;
+    Object.keys(av || {}).forEach(function (cod) {
+      var v = av[cod]; if (!v || !v.token) return;
+      var m = mio[cod];
+      if (!m || !m.token) { mio[cod] = Object.assign({}, m || {}, { token: v.token, tLocal: (m && m.tLocal) || v.tLocal, hora: (m && m.hora) || v.hora, veces: (m && m.veces) || 0, vend: true }); cambio = true; }
+      else if (m.token !== v.token && (m.extra || []).indexOf(v.token) < 0) { m.extra = (m.extra || []).concat(v.token); cambio = true; }
+    });
+    if (cambio) { var x = {}; x[k] = mio; guardar('ldAppAvisos', x); }
+  }
   // Orden de los pendientes (ruta óptima si la hay; si no, la hoja de ruta) y llegada estimada a cada uno
   // desde la ubicación actual: manejo en línea recta × 1,3 a 25 km/h más la demora por cliente.
   function etasPendientes() {
@@ -964,7 +985,10 @@
     var etas = etasPendientes(), cam = st.gps.ll && Date.now() - (st.gps.t || 0) < 5 * 6e4 ? { lat: st.gps.ll[0], lng: st.gps.ll[1], t: st.gps.t } : null;
     var cambio = false;
     cods.forEach(function (cod) {
-      var tok = av[cod].token, ruta0 = 'seguimiento/' + tok;
+      [av[cod].token].concat(av[cod].extra || []).forEach(function (tok) { seguir(cod, tok); });
+    });
+    function seguir(cod, tok) {
+      var ruta0 = 'seguimiento/' + tok;
       if (fin && fin.cod === cod) {
         var llego = fin.estado === 'en_el_lugar';
         fb.encolar('patch', ruta0, llego ? { estado: 'en_el_lugar', tLlego: Date.now(), camion: null, eta: null, actualizado: Date.now() }
@@ -976,7 +1000,7 @@
       if (!e) return; // ya visitado
       var enLugar = st.checkin && st.checkin.cod === cod;
       fb.encolar('patch', ruta0, { estado: enLugar ? 'en_el_lugar' : 'en_camino', eta: enLugar ? null : e.eta, antes: e.antes, camion: e.antes <= 3 && !enLugar ? cam : null, actualizado: Date.now() });
-    });
+    }
     if (cambio) { var todo = leer('ldAppAvisos', {}); todo[DIA + '|' + st.pat] = av; guardar('ldAppAvisos', todo); }
   }
   function avisoWhatsapp(cod) {

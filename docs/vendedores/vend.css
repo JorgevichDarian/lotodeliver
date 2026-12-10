@@ -1,0 +1,57 @@
+/* App de vendedores: usa la base de la app de choferes (../app/app.css) y agrega la consulta. */
+.v-buscar{background:var(--fondo);padding:12px 14px 6px;max-width:720px;margin:0 auto}
+.v-buscar input{font-size:18px}
+.v-estado{margin:6px 2px 0;font-size:13px;color:var(--tenue);min-height:1.2em}
+.v-estado.malo{color:var(--rojo);font-weight:600}
+.v-res{padding:6px 14px calc(28px + var(--seg-abajo));max-width:720px;margin:0 auto}
+.v-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.v-op{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:#fff;border:1.5px solid var(--linea);border-radius:12px;padding:12px 14px;min-height:58px;cursor:pointer;font-size:16px}
+.v-op:active{border-color:var(--naranja)}
+.v-pill{display:inline-block;font-size:12.5px;font-weight:700;padding:4px 9px;border-radius:999px;background:#E7EAEE;color:var(--tinta2);white-space:nowrap;flex:none}
+.v-pill.entregado,.v-pill.d-aprobado{background:var(--verde-f);color:#11663A}
+.v-pill.parcial,.v-pill.nc,.v-pill.d-pendiente,.v-pill.nr{background:var(--ambar-f);color:#7A4300}
+.v-pill.modulado,.v-pill.d-rechazado{background:var(--rojo-f);color:#A12A2A}
+.v-pill.lugar{background:#DCEBFF;color:#1F4E9C}
+.v-volver{display:inline-block;margin:6px 0 10px;font-weight:700;color:var(--naranja2);background:none;border:0;font-size:16px;padding:6px 0;cursor:pointer}
+.v-cab .cod{display:inline-block;background:var(--noche);color:#fff;font:700 15px var(--cond);padding:3px 9px;border-radius:6px}
+.v-cab h2{font:700 28px/1.1 var(--cond);margin:6px 0 2px}
+.v-cab p{margin:0 0 10px;color:var(--tenue)}
+.v-card{background:#fff;border:1.5px solid var(--linea);border-radius:14px;padding:14px;margin:12px 0}
+.v-card h3{font:700 20px var(--cond);margin:0 0 6px}
+.v-nr{border-color:#F0C98A;background:#FFF8EA}
+.v-nr p{margin:4px 0}
+.v-ruta-cab{display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid var(--linea);margin-bottom:6px}
+.v-ruta-cab b{display:block;font-size:17px}
+.v-sub{display:block;font-size:13.5px;color:var(--tenue);font-weight:500;margin-top:2px}
+.v-dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:8px 0 4px;font-size:15.5px}
+.v-dl dt{color:var(--tenue);font-weight:600}
+.v-dl dd{margin:0}
+.v-eta{font:700 22px/1 var(--cond)}
+.v-blq{border-top:1px solid var(--linea);margin-top:12px;padding-top:10px}
+.v-blq h4{margin:0 0 6px;font:700 17px var(--cond)}
+.v-blq p{margin:4px 0}
+.v-nc{background:#FFF8EA;border:1px solid #F0C98A;border-radius:10px;padding:10px 12px}
+.v-desc{list-style:none;margin:0;padding:0}
+.v-desc li{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #EEF0F2}
+.v-der{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.v-fact{border:1px solid var(--linea);border-radius:10px;margin:6px 0;background:#FAFBFC}
+.v-fact summary{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;cursor:pointer;font-size:15px}
+.v-tabla{width:100%;border-collapse:collapse;font-size:13.5px}
+.v-tabla th,.v-tabla td{padding:6px 8px;border-top:1px solid #EEF0F2;text-align:left;vertical-align:top}
+.v-tabla th{background:#F1F3F5;font-size:12.5px}
+.v-tabla .n{text-align:right;white-space:nowrap}
+.v-alerta{background:var(--ambar-f);color:#5A3E00;border-radius:12px;padding:12px 14px;margin:10px 0;font-size:15.5px}
+.v-alerta.chico{font-size:14px;padding:8px 12px}
+.v-fact summary span:last-child{white-space:nowrap}
+.v-vend{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-weight:600;font-size:15px}
+.v-vend span{flex:none;color:var(--tenue)}
+.v-vend select{min-height:46px;font-size:16px;padding:8px 12px}
+.v-op-txt small{display:block;font-size:12.5px;color:var(--tenue);font-weight:500}
+.v-pills{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.v-pill.eta{background:#E4ECFF;color:#1F3F8F}
+.v-pill.eta.sin{background:#EEF0F2;color:var(--tenue)}
+.v-resumen{display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:6px;margin:4px 0 12px}
+.v-resumen div{background:#fff;border:1.5px solid var(--linea);border-radius:10px;padding:8px 6px;text-align:center}
+.v-resumen b{display:block;font:700 24px/1 var(--cond)}
+.v-resumen span{font-size:12px;color:var(--tenue)}
+.v-resumen .ok b{color:var(--verde)}.v-resumen .pend b{color:var(--ambar)}.v-resumen .mal b{color:var(--rojo)}

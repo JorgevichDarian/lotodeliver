@@ -329,7 +329,20 @@ async function leerChess(opts) {
     return (j && j.dsReporteRepartos && j.dsReporteRepartos.eReporteRepartosDet) || [];
   }
 
+  // Vendedor de cada cliente: el reporte trae la ruta de venta ("106 - VE 106 SA") y Chess asigna cada
+  // ruta de venta a un vendedor (Ventas → Rutas de venta). Si no se puede leer, el reporte sigue sin vendedor.
+  async function vendedoresPorRuta() {
+    try {
+      const r = await fetch(base + '/web/api/rutasDeVenta/obtener', { credentials: 'include' });
+      const j = r.ok ? await r.json() : null;
+      const m = {};
+      ((j && j.dsRutasdeventa && j.dsRutasdeventa.eRutasdeVenta) || []).forEach((x) => { if (x.c_perso) m[String(x.ruta)] = { c: x.c_perso, n: String(x.d_perso || '').trim() }; });
+      return m;
+    } catch (e) { return {}; }
+  }
+
   try {
+    const vendRuta = await vendedoresPorRuta();
     let filas = await reporte(haceDias(0));
     // Planillas armadas días antes con entrega hoy: busca hasta 4 días atrás.
     for (let d = 1; d <= 4; d++) {
@@ -353,6 +366,10 @@ async function leerChess(opts) {
         importe: 0, bultos: 0, cajones: 0, nLin: 0, nRe: 0, nEnt: 0, estados: [], motivos: [], items: [],
       });
       if (cli.comprobantes.indexOf(e.cComprobante) < 0) cli.comprobantes.push(e.cComprobante);
+      if (!cli.vend && e.crutaventa) {
+        const rv = String(e.crutaventa).split(' - ')[0].trim(), v = vendRuta[rv];
+        cli.vend = v ? { c: v.c, n: v.n, ruta: rv } : { c: null, n: '', ruta: rv };
+      }
       const bultos = +e.dBultos || 0;
       const importe = +e.dImporte || 0;
       const ret = esRetornable(e.ccodart);

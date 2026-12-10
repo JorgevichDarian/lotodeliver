@@ -46,6 +46,16 @@ fs.writeFileSync(path.join(appDst, 'index.html'), fs.readFileSync(path.join(appD
 fs.writeFileSync(path.join(appDst, 'version.json'), JSON.stringify({ v: appVer }) + '\n');
 fs.writeFileSync(path.join(appDst, 'sw.js'), fs.readFileSync(path.join(appDst, 'sw.js'), 'utf8').replace("'choferes-lt-v1'", "'choferes-lt-" + appVer + "'"));
 
+// App de vendedores (docs/vendedores): usa los archivos compartidos y la base de estilos de la app de choferes.
+const venSrc = path.join(__dirname, '..', 'vendedores'), venDst = path.join(docs, 'vendedores');
+fs.mkdirSync(venDst, { recursive: true });
+for (const f of fs.readdirSync(venSrc)) fs.copyFileSync(path.join(venSrc, f), path.join(venDst, f));
+const venVer = version + '.' + require('crypto').createHash('sha1').update(['vend.js', 'vend.css'].map((f) => fs.readFileSync(path.join(venSrc, f), 'utf8')).concat([fs.readFileSync(path.join(appSrc, 'app.css'), 'utf8')]).join('|')).digest('hex').slice(0, 6);
+fs.writeFileSync(path.join(venDst, 'index.html'), fs.readFileSync(path.join(venDst, 'index.html'), 'utf8')
+  .replace(/(src|href)="((?:\.\.\/)?(?:app\/)?[\w-]+\.(?:js|css))"/g, '$1="$2?v=' + venVer + '"'));
+fs.writeFileSync(path.join(venDst, 'version.json'), JSON.stringify({ v: venVer }) + '\n');
+fs.writeFileSync(path.join(venDst, 'sw.js'), fs.readFileSync(path.join(venDst, 'sw.js'), 'utf8').replace("'vendedores-lt-v1'", "'vendedores-lt-" + venVer + "'"));
+
 // Zip de la extensión para descargar desde la guía.
 const zip = path.join(docs, 'lotodeliver-extension.zip');
 if (fs.existsSync(zip)) fs.unlinkSync(zip);
