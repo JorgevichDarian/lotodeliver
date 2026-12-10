@@ -231,3 +231,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - 1.39.1: Planillas pendientes que desaparecían: un Tablero con versión vieja (<1.37) borraba las rutas -PEND/-REC al publicar Chess ("sobran"). traerPendientes ahora vuelve a traer un origen marcado (arrastrada) si su planilla destino ya no existe y no se descartó. Reglas: rutas/$pat solo deja borrar una -PEND/-REC si antes se marcó borrar:true (descartar y devolver lo hacen).
 
 - 1.39.2: Tablero: los clientes pasados a recarga ya no se duplican en la fila del camión original (reporte.js listaClientes filtra con LTChoferes.enRecarga(pat), porque esa lista sale de Chess y no de la ruta publicada).
+
+- 1.39.3: El detalle del camión (detalle0) y pendientesDe usaban cruzar() directo: ahora pasan por sinRecarga(); importe, bultos y cajones del detalle se suman sin los clientes en recarga.

@@ -591,7 +591,7 @@
     var nbCli = (nb && nb.cli && nb.cli.p && nb.cli.p[pat]) || {};
     var dc = ch && ch.data && ch.data[pat];
     var lista;
-    if (dc) lista = cruzar(dc, nbCli);
+    if (dc) lista = sinRecarga(pat, cruzar(dc, nbCli));
     else lista = Object.keys(nbCli).map(function (id) {
       var x = nbCli[id];
       return { codigo: id.indexOf('N:') ? id : '', cliente: (id.indexOf('N:') ? id + ' - ' : '') + x.nombre, domicilio: x.domicilio, est: estadoNextbyn(x.estado), leidoNextbyn: true };
@@ -835,9 +835,12 @@
     return r;
   }
   function listaClientes(pat) {
-    // Los clientes que el modulador pasó a la recarga del camión ({PAT}-REC) salen de su ruta original.
+    return sinRecarga(pat, listaClientes0(pat));
+  }
+  // Los clientes que el modulador pasó a la recarga del camión ({PAT}-REC) salen de su ruta original
+  // (Chess los sigue teniendo en la planilla del camión).
+  function sinRecarga(pat, l) {
     var rec = window.LTChoferes && LTChoferes.enRecarga ? LTChoferes.enRecarga(pat) : null;
-    var l = listaClientes0(pat);
     return rec ? l.filter(function (c) { return !(c.codigo && rec[c.codigo]); }) : l;
   }
   function listaClientes0(pat) {
@@ -1089,15 +1092,17 @@
     }
 
     // Con Chess: cruza cada cliente con su estado en Nextbyn.
-    var cs = cruzar(dc, nbCli);
+    var cs = sinRecarga(pat, cruzar(dc, nbCli));
+    // Totales de lo que queda en el camión (sin lo que pasó a la recarga).
+    var sumaCs = function (k) { return cs.length === dc.clientes.length ? +dc[k] || 0 : cs.reduce(function (a, c) { return a + (+c[k] || 0); }, 0); };
     ordenarClientes(pat, cs, ahora);
     var nRe = cs.filter(function (c) { return c.est === 'rechazado' || c.est === 'parcial'; }).length;
     var nEnt = cs.filter(function (c) { return c.est === 'entregado'; }).length;
     var h = '<div class="dres"><span>Chofer <b>' + esc(String(dc.chofer || '').replace(/^\d+\s*-\s*/, '')) + '</b></span>' +
       '<span>Planillas <b>' + esc(dc.planillas.join(', ')) + '</b></span>' +
       '<span>Clientes <b>' + cs.length + '</b></span><span>Entregados <b>' + nEnt + '</b></span>' + (nRe ? '<span>Rechazos <b>' + nRe + '</b></span>' : '') +
-      '<span>Importe <b>' + plata(dc.importe) + '</b></span><span>Bultos <b>' + Math.round(dc.bultos) + '</b></span>' +
-      '<span>Cajones retornables <b>' + Math.round(dc.cajones) + '</b></span>' +
+      '<span>Importe <b>' + plata(sumaCs('importe')) + '</b></span><span>Bultos <b>' + Math.round(sumaCs('bultos')) + '</b></span>' +
+      '<span>Cajones retornables <b>' + Math.round(sumaCs('cajones')) + '</b></span>' +
       (hayNb ? '' : '<span>Sin estados de Nextbyn: el estado sale de Chess.</span>') + resumenOT(otDeCamion(pat, ahora)) + resumenOptimo(pat) + resumenDemora(cs) + resumenAvisos(cs) + resumenRiesgo(pat, ahora) + avisoOT() + '</div>' +
       '<div class="tabla-cli"><table class="cli"><thead><tr><th>Estado</th><th>Cliente</th><th class="h-ot">Ventana y entrega</th><th class="h-dem">Demora</th><th class="h-pago">Pago pendiente</th><th class="h-dom">Domicilio</th><th class="h-loc">Localidad</th><th class="h-comp">Comprobante</th><th class="n">Importe</th><th class="n">Bultos</th><th class="n">Cajones</th></tr></thead><tbody>';
     cs.forEach(function (c) {

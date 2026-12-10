@@ -1,6 +1,6 @@
 /* App de vendedores: guarda la app para que abra sin señal. Primero intenta la red (para tener
    siempre la última versión) y, si no hay, usa la copia guardada. Los datos (Firebase) no pasan por acá. */
-const CACHE = 'vendedores-lt-1.39.2.371938';
+const CACHE = 'vendedores-lt-1.39.3.371938';
 const BASICO = ['./', './index.html', './vend.js', './vend.css', '../app/app.css', './manifest.webmanifest', './icono-192.png',
   '../lt-firebase.js', '../firebase-config.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASICO)).then(() => self.skipWaiting())); });
