@@ -835,6 +835,12 @@
     return r;
   }
   function listaClientes(pat) {
+    // Los clientes que el modulador pasó a la recarga del camión ({PAT}-REC) salen de su ruta original.
+    var rec = window.LTChoferes && LTChoferes.enRecarga ? LTChoferes.enRecarga(pat) : null;
+    var l = listaClientes0(pat);
+    return rec ? l.filter(function (c) { return !(c.codigo && rec[c.codigo]); }) : l;
+  }
+  function listaClientes0(pat) {
     var nbCli = (nb && nb.cli && nb.cli.p && nb.cli.p[pat]) || {};
     var dc = ch && ch.data && ch.data[pat];
     if (dc) return cruzar(dc, nbCli);

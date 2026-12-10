@@ -2125,6 +2125,7 @@ window.LTUI = (function () {
   var api = {
     configurado: !!fb,
     chapa: chapa,
+    enRecarga: function (pat) { var r = !tipoDer(pat) && st.rutas && st.rutas[String(pat).toUpperCase() + SUF_REC]; return r && r.clientes ? r.clientes : null; },
     puedeRecarga: function () { return !!(fb && fb.sesion() && esModulador() && st.rutas && DIA === LTFirebase.dia() && Object.keys(st.rutas).some(function (p) { return !tipoDer(p); })); },
     nuevaRecarga: nuevaRecarga,
     activo: function () { return !!(fb && fb.sesion() && st.perfil && cfg.fuente === 'app'); },
