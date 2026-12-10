@@ -491,7 +491,12 @@ window.LTUI = (function () {
     var r = st.rutas && st.rutas[pat] && st.rutas[pat].clientes && st.rutas[pat].clientes[cod];
     return (r && r.nombre) || nombre || '';
   }
-  function esSuperCli(pat, cod, nombre) { return RE_SUPER.test(nombreCli(pat, cod, '')) || RE_SUPER.test(nombre || ''); }
+  // Supermercado: el nombre (cadenas conocidas) o el vendedor de Chess "SUPERMERCADO" (código 90) del cliente.
+  function esSuperCli(pat, cod, nombre) {
+    var c = st.rutas && st.rutas[pat] && st.rutas[pat].clientes && st.rutas[pat].clientes[cod], v = c && c.vend;
+    if (v && (+v.c === 90 || /SUPERMERC/i.test(v.n || ''))) return true;
+    return RE_SUPER.test(nombreCli(pat, cod, '')) || RE_SUPER.test(nombre || '');
+  }
   function enSeg(pat, cod, nombre, seg) {
     seg = seg || SEG;
     return seg === 'todos' || esSuperCli(pat, cod, nombre) === (seg === 'super');
@@ -1342,7 +1347,7 @@ window.LTUI = (function () {
   // ---------- % de clientes avisados por día (para el Histórico) ----------
   // Avisados = recibieron el aviso de WhatsApp del chofer o la notificación automática (AVISAME).
   // Se excluyen los supermercados (por razón social, igual que la prioridad de la ruta óptima).
-  var RE_SUPER = /\b(COTO|INC|S\.?\s?A\.?\s?I\.?\s?E\.?\s?P\.?|SAIEP|DORINKA|COOPERATIVA OBRERA|COOP\.? OBRERA|CARREFOUR|LA AN[OÓ]NIMA|AN[OÓ]NIMA|CHANGOM[AÁ]S|WALMART|JUMBO|VEA|DISCO|MAKRO|VITAL|DIARCO|YAGUAR|MAXICONSUMO|SUPERMERCADOS?|HIPERMERCADOS?|AUTOSERVICIO MAYORISTA)\b/i;
+  var RE_SUPER = /\b(COTO|INC|S\.?\s?A\.?\s?I\.?\s?E\.?\s?P\.?|SAIEP|S\.?\s?A\.?\s?IMP\.?\s?Y\s?EXP\.?|DORINKA|COOPERATIVA OBRERA|COOP\.? OBRERA|COOP\.?\s?OBR\.?|CARREFOUR|LA AN[OÓ]NIMA|AN[OÓ]NIMA|CHANGOM[AÁ]S|WALMART|JUMBO|VEA|DISCO|MAKRO|VITAL|DIARCO|YAGUAR|MAXICONSUMO|SUPERMERCADOS?|HIPERMERCADOS?|AUTOSERVICIO MAYORISTA)\b/i;
   function calcAvisosDia(rutas, sesiones, auto) {
     var r = { tot: 0, avisados: 0, manual: 0, auto: 0, supers: 0 };
     Object.keys(rutas || {}).forEach(function (pat) {

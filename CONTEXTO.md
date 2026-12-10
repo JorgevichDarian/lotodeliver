@@ -233,3 +233,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - 1.39.2: Tablero: los clientes pasados a recarga ya no se duplican en la fila del camión original (reporte.js listaClientes filtra con LTChoferes.enRecarga(pat), porque esa lista sale de Chess y no de la ruta publicada).
 
 - 1.39.3: El detalle del camión (detalle0) y pendientesDe usaban cruzar() directo: ahora pasan por sinRecarga(); importe, bultos y cajones del detalle se suman sin los clientes en recarga.
+
+- 1.39.4: Supermercados: esSuperCli también cuenta el vendedor de Chess 90 "SUPERMERCADO"; RE_SUPER suma "S.A.IMP. Y EXP. (PATAGONIA)" (La Anónima) y "COOP. OBR." (app y Tablero).

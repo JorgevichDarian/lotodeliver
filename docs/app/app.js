@@ -679,7 +679,7 @@
   function habitualDe(cod) { var h = st.hab && st.hab[cod]; return h ? h.m : null; }
   function demoraDe(cod) { var d = st.dem && st.dem[cod]; return d ? Math.max(1, Math.min(120, d.min)) : null; }
   // Prioridad: supermercados y cadenas (por razón social) y pedidos de 100 bultos o más.
-  var RE_SUPER = /\b(COTO|INC|S\.?\s?A\.?\s?I\.?\s?E\.?\s?P\.?|SAIEP|DORINKA|COOPERATIVA OBRERA|COOP\.? OBRERA|CARREFOUR|LA AN[OÓ]NIMA|AN[OÓ]NIMA|CHANGOM[AÁ]S|WALMART|JUMBO|VEA|DISCO|MAKRO|VITAL|DIARCO|YAGUAR|MAXICONSUMO|SUPERMERCADOS?|HIPERMERCADOS?|AUTOSERVICIO MAYORISTA)\b/i;
+  var RE_SUPER = /\b(COTO|INC|S\.?\s?A\.?\s?I\.?\s?E\.?\s?P\.?|SAIEP|S\.?\s?A\.?\s?IMP\.?\s?Y\s?EXP\.?|DORINKA|COOPERATIVA OBRERA|COOP\.? OBRERA|COOP\.?\s?OBR\.?|CARREFOUR|LA AN[OÓ]NIMA|AN[OÓ]NIMA|CHANGOM[AÁ]S|WALMART|JUMBO|VEA|DISCO|MAKRO|VITAL|DIARCO|YAGUAR|MAXICONSUMO|SUPERMERCADOS?|HIPERMERCADOS?|AUTOSERVICIO MAYORISTA)\b/i;
   var BULTOS_GRANDE = 100;
   function bultosDe(c) {
     if (c.bultos != null) return +c.bultos || 0;
