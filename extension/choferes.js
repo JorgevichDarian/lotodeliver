@@ -1045,7 +1045,8 @@ window.LTUI = (function () {
     o.n = Object.keys(destR.clientes || {}).reduce(function (a, k) { return Math.max(a, destR.clientes[k].n || 0); }, 0) + 1;
     var queda = Object.keys(r.clientes).filter(function (k) { return k !== c; }).length;
     // Primero sale de la recarga (si no, al republicar Chess no volvería a la ruta del camión).
-    (queda ? fb.patch('dias/' + DIA + '/rutas/' + key + '/clientes', (function () { var x = {}; x[c] = null; return x; })()) : fb.del('dias/' + DIA + '/rutas/' + key))
+    (queda ? fb.patch('dias/' + DIA + '/rutas/' + key + '/clientes', (function () { var x = {}; x[c] = null; return x; })())
+      : fb.patch('dias/' + DIA + '/rutas/' + key, { borrar: true }).then(function () { return fb.del('dias/' + DIA + '/rutas/' + key); }))
       .then(function () { return fb.put('dias/' + DIA + '/rutas/' + dest + '/clientes/' + c, o); })
       .then(function () { if (!queda) recAbierto = ''; pintarCamiones(); }, function (e) { alert('No se pudo devolver: ' + e.message); if (b) b.disabled = false; });
   }
@@ -1069,12 +1070,21 @@ window.LTUI = (function () {
     normales.forEach(function (p) { var cl = st.rutas[p].clientes || {}; Object.keys(cl).forEach(function (c) { (cl[c].facturas || []).forEach(function (f) { if (f.nro && f.nro !== 'Sin número') factHoy[f.nro] = 1; }); }); });
     var dias = []; for (var i = DIAS_PEND; i >= 1; i--) dias.push(diaMenos(hoy, i));
     Promise.all(dias.map(function (d) { var b = 'dias/' + d + '/'; return Promise.all([fb.get(b + 'rutas'), fb.get(b + 'visitas'), fb.get(b + 'noconcretadas')]); })).then(function (res) {
-      var nuevas = {}, marcas = [];
+      var nuevas = {}, marcas = [], porDia = {};
+      res.forEach(function (r, i) { porDia[dias[i]] = r[0] || {}; });
+      // Ya se trajo si la planilla de destino sigue existiendo (o se descartó). Si alguien la borró (por
+      // ejemplo, un Tablero con una versión vieja que borraba las rutas que no salen de Chess), se trae de nuevo.
+      function yaTraida(a) {
+        if (!a) return false;
+        if (a.descartada) return true;
+        if (a.a === hoy) return !!(st.rutas && st.rutas[a.ruta]);
+        return porDia[a.a] ? !!porDia[a.a][a.ruta] : true;
+      }
       res.forEach(function (r, i) {
         var d = dias[i], rutas = r[0] || {}, vis = r[1] || {}, nc = r[2] || {};
         Object.keys(rutas).sort().forEach(function (k) {
           var ru = rutas[k];
-          if (!ru || ru.arrastrada) return;
+          if (!ru || yaTraida(ru.arrastrada)) return;
           var cl = ru.clientes || {}, v = vis[k] || {}, n = nc[k] || {};
           var pend = Object.keys(cl).filter(function (c) {
             if (/^BROMA-/.test(c) || v[c]) return false;
@@ -1123,7 +1133,7 @@ window.LTUI = (function () {
     var origenes = (r.pendientes && r.pendientes.origenes) || [];
     Promise.all(origenes.map(function (o) {
       return fb.patch('dias/' + o.dia + '/rutas/' + o.ruta + '/arrastrada', { descartada: { por: por, t: fb.AHORA, n: n } }).then(null, function () { /* el origen pudo haberse borrado */ });
-    })).then(function () { return fb.del('dias/' + DIA + '/rutas/' + key); })
+    })).then(function () { return fb.patch('dias/' + DIA + '/rutas/' + key, { borrar: true }); }).then(function () { return fb.del('dias/' + DIA + '/rutas/' + key); })
       .then(null, function (e) { alert('No se pudo descartar: ' + e.message); if (b) b.disabled = false; });
   }
   var filtroUs = '';
