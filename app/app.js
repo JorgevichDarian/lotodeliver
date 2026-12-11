@@ -129,6 +129,7 @@
     fb.get('usuarios/' + fb.sesion().uid).then(function (p) {
       if (!p) { fb.salir(); return pantallaEntrar('Tu usuario todavía no está habilitado. Avisale al modulador.'); }
       if (p.rol === 'vendedor') return pantallaVendedor();
+      if (p.rol === 'visor') { $app.innerHTML = '<main class="centro"><img class="logo" src="icono-192.png" alt=""><h1>Esta app es para choferes</h1><p>Tu usuario es para seguir el reparto.</p><a class="btn prim grande" href="../visor/">Abrir el seguimiento de reparto</a></main>'; return; }
       st.perfil = p;
       guardar('ldAppPerfil', p);
       continuar();

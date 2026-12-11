@@ -1237,8 +1237,9 @@
     if (modoApp() && LTChoferes.puedeRecarga && LTChoferes.puedeRecarga()) h += '<div class="barra-rec"><button type="button" class="btn-rec" id="b-nueva-recarga">+ Nueva recarga</button></div>';
     h += '<div class="layout' + (alAbierto ? '' : ' al-min') + '"><section class="rutas" aria-label="Rutas de hoy"><div class="eje"><span>Camión</span><span>Estado</span>' + eje(E, ahora) +
       '<span class="n">Clientes</span><span class="n">Ritmo</span><span class="n">Fin est.</span></div>';
-    cams.forEach(function (e) {
-      var abierto = !!abiertos[e.patente];
+    // Fila de un camión (también la usa el visor externo, que la recibe ya armada por Firebase).
+    function filaH(e, abierto) {
+      var h = '';
       var ancho = function (x) { return e.total ? (x / e.total) * 100 : 0; };
       h += '<div class="fila' + (abierto ? ' open' : '') + '" data-p="' + esc(e.patente) + '" style="--c:' + COLOR[e.sem] + '" tabindex="0" role="button" aria-expanded="' + abierto + '">' +
         '<div class="c-chapa">' + chapa(e.patente) + '<span class="veh">' + esc(e.vehiculo) + '</span></div>' +
@@ -1257,8 +1258,14 @@
         (e.plan ? '<b class="plan-txt' + (e.plan.fin > aHora(ahora, objetivo(ahora)) ? ' tarde' : '') + '">plan ' + hhmm(e.plan.fin) + '</b> ' : '') +
         (e.fin && e.fin.toDateString() !== ahora.toDateString() ? 'mañana' : e.estado === 'ABIERTA' && e.pendientes ? (e.sinAvanceMin < 1 ? 'visita hace <1 min' : 'visita hace ' + Math.round(e.sinAvanceMin) + ' min') : e.estado === 'CERRADA' ? (e.cierre ? 'real' + (e.plan ? ' · ' + difPlan(e.cierre, e.plan.fin) : '') : 'cerrada') : '') +
         '</span></div></div>';
+      return h;
+    }
+    cams.forEach(function (e) {
+      var abierto = !!abiertos[e.patente];
+      h += filaH(e, abierto);
       if (abierto) h += '<div class="det">' + detalle(e, E, ahora) + '</div>';
     });
+    publicarVisor(cams, function (e) { return filaH(e, true) + '<div class="det">' + detalle(e, E, ahora) + '</div>'; }, '<div class="eje"><span>Camión</span><span>Estado</span>' + eje(E, ahora) + '<span class="n">Clientes</span><span class="n">Ritmo</span><span class="n">Fin est.</span></div>');
     h += '</section>';
 
     // Columna de alertas, agrupadas por camión
@@ -1277,6 +1284,32 @@
     $('contenido').innerHTML = h;
     if (popPat) refrescarPopover();
   }
+
+  // ---------- visor externo ----------
+  // Los usuarios "visor" (externos) ven en jorgevichdarian.github.io/lotodeliver/visor/ la misma fila y el
+  // mismo detalle del Tablero, pero solo de los camiones que el modulador les asignó. El Tablero del
+  // modulador les publica ese HTML ya armado en tablero/{día}/{PAT} (cada minuto, si cambió); las reglas solo
+  // dejan leer cada camión al visor que lo tiene asignado.
+  var visPub = { t: 0, firma: {}, dia: '' };
+  function publicarVisor(cams, html, ejeH) {
+    var C = window.LTChoferes;
+    if (!modoApp() || !C || !C.patentesVisores || !C.publicarVisor) return;
+    if (Date.now() - visPub.t < 6e4) return;
+    var pats = C.patentesVisores();
+    if (!pats || !cams.some(function (e) { return pats[String(e.patente).toUpperCase().replace(/-(REC|PEND)$/, '')]; })) return;
+    visPub.t = Date.now();
+    var dia = fechaISO(new Date());
+    if (visPub.dia !== dia) { visPub.dia = dia; visPub.firma = {}; }
+    cams.forEach(function (e) {
+      var pat = String(e.patente).toUpperCase(), base = pat.replace(/-(REC|PEND)$/, '');
+      if (!pats[base]) return;
+      var h = html(e), f = h.length + ':' + hashTxt(h + ejeH);
+      if (visPub.firma[pat] === f) return;
+      visPub.firma[pat] = f;
+      C.publicarVisor(dia, pat, { eje: ejeH, html: h, sem: e.sem || '' });
+    });
+  }
+  function hashTxt(t) { var x = 0; for (var i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return x; }
 
   // ---------- histórico OT ----------
   var HOJA_HIST_URL = 'https://docs.google.com/spreadsheets/d/1kqOCYxMQEhT1TWf43lYzvaN4Oc0m-2GKAhoh2IaPC7k/edit';

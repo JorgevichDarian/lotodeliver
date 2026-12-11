@@ -1,0 +1,22 @@
+/* Visor de reparto (usuarios externos): usa los estilos del Tablero (../reporte.css). */
+body{background:var(--asfalto,#EEF0F2)}
+.vi-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#1A1D22;color:#fff;padding:12px 22px;border-bottom:3px solid var(--naranja,#F07D1A)}
+.vi-marca span{display:block;font:700 11px var(--cond,inherit);letter-spacing:.14em;text-transform:uppercase;color:#F7A04B}
+.vi-marca h1{margin:2px 0 0;font:700 24px/1.1 var(--cond,inherit)}
+.vi-yo{display:flex;align-items:center;gap:12px;font-size:14px}
+.vi-yo button{background:none;border:1px solid #555B66;color:#fff;border-radius:6px;padding:6px 12px;font:inherit;cursor:pointer}
+.vi-estado{max-width:1400px;margin:12px auto 6px;padding:0 22px;font-size:13px;color:var(--tenue,#667)}
+.vi-estado.malo{color:#C83A3A;font-weight:600}
+.vi{max-width:1400px;margin:0 auto;padding:0 22px 40px}
+.vi-rutas{border:1px solid var(--linea,#DDE1E6)}
+.vi-vacio{color:var(--tenue,#667);font-size:15px;padding:30px 0;text-align:center}
+.vi-vacio.chico{padding:12px 0;font-size:13.5px;text-align:left}
+.vi-centro{max-width:380px;margin:60px auto;padding:0 20px;text-align:center}
+.vi-form{display:flex;flex-direction:column;gap:12px;text-align:left;background:#fff;border-radius:12px;padding:22px;border:1px solid var(--linea,#DDE1E6)}
+.vi-form h2,.vi-centro h2{margin:0 0 4px;font:700 24px var(--cond,inherit)}
+.vi-form label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+.vi-form input{font:inherit;font-size:16px;padding:10px 12px;border:1.5px solid #C9CED6;border-radius:8px}
+.vi-btn{background:var(--naranja,#F07D1A);color:#fff;border:0;border-radius:8px;padding:11px 18px;font:inherit;font-weight:700;font-size:16px;cursor:pointer}
+.vi-error{color:#C83A3A;min-height:1.2em;margin:0;font-size:14px}
+/* Solo lectura: sin los botones de gestión del Tablero. */
+.vi .prio,.vi .cerrar-jor,.vi .dem-edit,.vi .btn-rec,.vi .h-link{display:none!important}

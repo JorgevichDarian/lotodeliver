@@ -878,3 +878,4 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .dlg-cli small{display:block;color:#666}
 .dlg-pie{display:flex;justify-content:space-between;align-items:center;padding-top:8px}
 .ch-us-vend{margin-left:6px;max-width:220px}
+.ch-us-pats{margin-left:6px;width:200px;text-transform:uppercase}

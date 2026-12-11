@@ -56,6 +56,14 @@ fs.writeFileSync(path.join(venDst, 'index.html'), fs.readFileSync(path.join(venD
 fs.writeFileSync(path.join(venDst, 'version.json'), JSON.stringify({ v: venVer }) + '\n');
 fs.writeFileSync(path.join(venDst, 'sw.js'), fs.readFileSync(path.join(venDst, 'sw.js'), 'utf8').replace("'vendedores-lt-v1'", "'vendedores-lt-" + venVer + "'"));
 
+// Visor de reparto para usuarios externos (docs/visor).
+const visSrc = path.join(__dirname, '..', 'visor'), visDst = path.join(docs, 'visor');
+fs.mkdirSync(visDst, { recursive: true });
+for (const f of fs.readdirSync(visSrc)) fs.copyFileSync(path.join(visSrc, f), path.join(visDst, f));
+const visVer = version + '.' + require('crypto').createHash('sha1').update(['visor.js', 'visor.css'].map((f) => fs.readFileSync(path.join(visSrc, f), 'utf8')).join('|')).digest('hex').slice(0, 6);
+fs.writeFileSync(path.join(visDst, 'index.html'), fs.readFileSync(path.join(visDst, 'index.html'), 'utf8')
+  .replace(/(src|href)="((?:\.\.\/)?(?:app\/|vendor\/leaflet\/)?[\w-]+\.(?:js|css))"/g, '$1="$2?v=' + visVer + '"'));
+
 // Zip de la extensión para descargar desde la guía.
 const zip = path.join(docs, 'lotodeliver-extension.zip');
 if (fs.existsSync(zip)) fs.unlinkSync(zip);

@@ -17,7 +17,7 @@
     <div>
     <span class="empresa">Logística Total SRL</span>
     <h1>Tablero de ruta <span class="lotod">LoToDeliver</span></h1>
-    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.39.4</span></p>
+    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.40.0</span></p>
     </div>
   </div>
   <div class="fuentes" aria-label="Fuentes de datos">
@@ -128,26 +128,26 @@
 
     &quot;dias&quot;: {
       &quot;$dia&quot;: {
-        &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot;,
+        &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;,
         &quot;rutas&quot;: {
           &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;,
           &quot;$pat&quot;: {
             &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; &amp;&amp; (newData.exists() || !($pat.endsWith(&#x27;-PEND&#x27;) || $pat.endsWith(&#x27;-REC&#x27;)) || data.child(&#x27;borrar&#x27;).val() === true)&quot;
           }
         },
-        &quot;visitas&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
-        &quot;sesiones&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
-        &quot;gps&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
-        &quot;trazas&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
-        &quot;optimo&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
-        &quot;noconcretadas&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
-        &quot;comodatos&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;visitas&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
+        &quot;sesiones&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
+        &quot;gps&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
+        &quot;trazas&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
+        &quot;optimo&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
+        &quot;noconcretadas&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
+        &quot;comodatos&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
         &quot;ncmanual&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;, &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; },
-        &quot;avisosAuto&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
-        &quot;checklist&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
-        &quot;checklistCierre&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
-        &quot;avisosVend&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;, &quot;$pat&quot;: { &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot; } } },
-        &quot;pagos&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; } },
+        &quot;avisosAuto&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
+        &quot;checklist&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
+        &quot;checklistCierre&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
+        &quot;avisosVend&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;, &quot;$pat&quot;: { &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } } },
+        &quot;pagos&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; } },
         &quot;noruteados&quot;: {
           &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;vendedor&#x27;&quot;,
           &quot;captura&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; &amp;&amp; !data.exists()&quot; },
@@ -157,8 +157,8 @@
     },
 
     &quot;demoras&quot;: {
-      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
-      &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; }
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;,
+      &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; }
     },
     &quot;pushConfig&quot;: {
       &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,
@@ -166,7 +166,7 @@
       &quot;publica&quot;: { &quot;.read&quot;: true }
     },
     &quot;push&quot;: {
-      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;,
       &quot;$cod&quot;: {
         &quot;$id&quot;: {
           &quot;.write&quot;: &quot;(auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;) || (newData.exists() &amp;&amp; root.child(&#x27;seguimiento&#x27;).child(newData.child(&#x27;tok&#x27;).val() + &#x27;&#x27;).child(&#x27;cod&#x27;).val() === $cod) || (!newData.exists() &amp;&amp; root.child(&#x27;seguimiento&#x27;).child(data.child(&#x27;tok&#x27;).val() + &#x27;&#x27;).child(&#x27;cod&#x27;).val() === $cod)&quot;,
@@ -174,41 +174,46 @@
         }
       }
     },
+    &quot;tablero&quot;: {
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,
+      &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,
+      &quot;$dia&quot;: { &quot;$pat&quot;: { &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;visor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;camiones&#x27;).child($pat).val() === true&quot; } }
+    },
     &quot;seguimiento&quot;: {
       &quot;$token&quot;: {
         &quot;.read&quot;: &quot;$token.length &gt;= 16&quot;,
-        &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;
+        &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;
       }
     },
     &quot;horasEntrega&quot;: {
-      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
-      &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;)&quot; }
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;,
+      &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; }
     },
     &quot;horasEntregaInit&quot;: {
-      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;,
       &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;
     },
     &quot;comprobantes&quot;: {
       &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,
       &quot;$id&quot;: {
-        &quot;.write&quot;: &quot;auth != null &amp;&amp; (((root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27;) &amp;&amp; !data.exists()) || (root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; &amp;&amp; !newData.exists()))&quot;,
+        &quot;.write&quot;: &quot;auth != null &amp;&amp; (((root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;) &amp;&amp; !data.exists()) || (root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; &amp;&amp; !newData.exists()))&quot;,
         &quot;.validate&quot;: &quot;newData.child(&#x27;datos&#x27;).isString() &amp;&amp; newData.child(&#x27;datos&#x27;).val().length &lt; 6000000&quot;
       }
     },
     &quot;adjuntos&quot;: {
-      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;,
       &quot;$id&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; }
     },
     &quot;demoraManual&quot;: {
-      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;,
       &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; }
     },
 
     &quot;descuentos&quot;: {
-      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists()&quot;,
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;,
       &quot;.indexOn&quot;: [&quot;dia&quot;, &quot;estado&quot;],
       &quot;$id&quot;: {
-        &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; || (!data.exists() &amp;&amp; newData.child(&#x27;estado&#x27;).val() === &#x27;pendiente&#x27; &amp;&amp; newData.child(&#x27;uid&#x27;).val() === auth.uid))&quot;
+        &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27; || (!data.exists() &amp;&amp; newData.child(&#x27;estado&#x27;).val() === &#x27;pendiente&#x27; &amp;&amp; newData.child(&#x27;uid&#x27;).val() === auth.uid &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;))&quot;
       }
     },
 

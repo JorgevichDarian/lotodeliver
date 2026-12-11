@@ -235,3 +235,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - 1.39.3: El detalle del camión (detalle0) y pendientesDe usaban cruzar() directo: ahora pasan por sinRecarga(); importe, bultos y cajones del detalle se suman sin los clientes en recarga.
 
 - 1.39.4: Supermercados: esSuperCli también cuenta el vendedor de Chess 90 "SUPERMERCADO"; RE_SUPER suma "S.A.IMP. Y EXP. (PATAGONIA)" (La Anónima) y "COOP. OBR." (app y Tablero).
+
+- 1.40.0: Visor externo (visor/, publicado en /lotodeliver/visor/). Rol "visor" con usuarios/{uid}/patentes y camiones {PAT, PAT-REC, PAT-PEND: true} (alta en App choferes → Usuarios). El Tablero del modulador (reporte.js publicarVisor, cada 60 s si cambió) publica en tablero/{día}/{PAT} {eje, html, sem, t} la fila (filaH) y el detalle del Tablero de los camiones asignados a algún visor; borra días anteriores. El visor muestra ese HTML con reporte.css, sin botones de gestión. Reglas: tablero lectura/escritura modulador y $dia/$pat lectura del visor con camiones[$pat]; todas las lecturas/escrituras que pedían solo "usuario existe" ahora excluyen al visor; descuentos no los puede crear un visor.

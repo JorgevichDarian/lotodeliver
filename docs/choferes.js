@@ -969,6 +969,7 @@ window.LTUI = (function () {
   // camión para hoy (con el cartel "Recarga"), con su propia jornada, pagos y planilla de caja. Esos
   // clientes salen de la ruta del camión y no vuelven aunque se republique Chess. "Devolver" los regresa.
   var recAbierto = '';
+  var visorLimpio = '';
   function quienSoy() { return (st.perfil && st.perfil.nombre) || fb.sesion().usuario; }
   function panelRecarga(p) {
     var r = st.rutas[p] || {}, cl = r.clientes || {}, vis = st.visitas[p] || {};
@@ -1150,10 +1151,12 @@ window.LTUI = (function () {
       el.innerHTML = '<div class="ch-us-cab"><input type="search" id="ch-us-buscar" placeholder="Buscar por nombre o usuario" aria-label="Buscar usuario"><span class="ch-sub" id="ch-us-cuenta"></span></div>' +
         '<div id="ch-us-lista"><p class="ch-vacio">Cargando…</p></div>' +
         '<form id="ch-f-nuevo" class="ch-nuevo"><h4>Nuevo usuario</h4><label>Nombre y apellido<input name="n" required></label><label>Usuario<input name="u" required autocapitalize="none" pattern="[A-Za-z0-9._\-]+" title="Letras, números, punto, guion"></label>' +
-        '<label>Contraseña<input name="c" required minlength="6"></label><label>Rol<select name="r"><option value="chofer">Chofer</option><option value="vendedor">Vendedor</option><option value="modulador">Modulador</option></select></label>' +
-        '<button class="ch-btn" type="submit">Crear usuario</button><p class="ch-sub" id="ch-nuevo-msg">El chofer entra a la app de choferes y el vendedor a la app de vendedores (jorgevichdarian.github.io/lotodeliver/vendedores/) con este usuario y contraseña. Para cambiar una contraseña, por ahora se hace desde la consola de Firebase.</p></form>';
+        '<label>Contraseña<input name="c" required minlength="6"></label><label>Rol<select name="r"><option value="chofer">Chofer</option><option value="vendedor">Vendedor</option><option value="visor">Visor externo</option><option value="modulador">Modulador</option></select></label>' +
+        '<label id="ch-nuevo-pats" hidden>Camiones que ve<input name="pats" placeholder="Ej.: LOG039, LOG040" autocapitalize="characters"></label>' +
+        '<button class="ch-btn" type="submit">Crear usuario</button><p class="ch-sub" id="ch-nuevo-msg">El chofer entra a la app de choferes, el vendedor a la app de vendedores (jorgevichdarian.github.io/lotodeliver/vendedores/) y el visor externo al seguimiento de reparto (jorgevichdarian.github.io/lotodeliver/visor/), que solo muestra sus camiones y sin importes. Para cambiar una contraseña, por ahora se hace desde la consola de Firebase.</p></form>';
       document.getElementById('ch-us-buscar').oninput = function (e) { filtroUs = e.target.value; pintarListaUsuarios(); };
       document.getElementById('ch-f-nuevo').onsubmit = crearUsuario;
+      document.getElementById('ch-f-nuevo').r.onchange = function (e) { document.getElementById('ch-nuevo-pats').hidden = e.target.value !== 'visor'; };
     }
     pintarListaUsuarios();
   }
@@ -1166,6 +1169,17 @@ window.LTUI = (function () {
     return '<select class="ch-us-vend" data-vendchess="' + esc(x.uid) + '" title="Vendedor de Chess: la app le muestra su cartera"><option value="">Vendedor de Chess…</option>' +
       Object.keys(m).sort(function (a, b) { return String(m[a]).localeCompare(String(m[b])); }).map(function (c) { return '<option value="' + esc(c) + '" data-n="' + esc(m[c]) + '"' + (String(x.vend) === String(c) ? ' selected' : '') + '>' + esc(c + ' · ' + m[c]) + '</option>'; }).join('') + '</select>';
   }
+  // Visor externo: patentes que puede ver. Se guardan también como mapa (con sus -REC y -PEND) porque
+  // las reglas de Firebase le dejan leer cada camión solo si está en usuarios/{uid}/camiones.
+  function leerPatentes(t) {
+    var l = [];
+    String(t || '').toUpperCase().split(/[\s,;]+/).forEach(function (p) { p = p.replace(/[^A-Z0-9]/g, ''); if (p && l.indexOf(p) < 0) l.push(p); });
+    return l;
+  }
+  function datosVisor(l) {
+    var m = {}; l.forEach(function (p) { m[p] = true; m[p + SUF_REC] = true; m[p + SUF_PEND] = true; });
+    return { patentes: l.length ? l : null, camiones: l.length ? m : null };
+  }
   function recargarUsuarios() { return fb.get('usuarios').then(function (x) { st.usuarios = x || {}; pintarListaUsuarios(); }); }
   function pintarListaUsuarios() {
     var cont = document.getElementById('ch-us-lista');
@@ -1174,20 +1188,28 @@ window.LTUI = (function () {
     var todos = Object.keys(u).map(function (k) { var x = Object.assign({}, u[k]); x.uid = k; return x; });
     var orden = function (a, b) { return String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es', { sensitivity: 'base' }); };
     var ver = todos.filter(function (x) { return !q || nz(x.nombre).indexOf(q) >= 0 || nz(x.usuario).indexOf(q) >= 0; });
-    var esCho = function (x) { return x.rol !== 'modulador' && x.rol !== 'vendedor'; };
-    var mod = ver.filter(function (x) { return x.rol === 'modulador'; }).sort(orden), cho = ver.filter(esCho).sort(orden), ven = ver.filter(function (x) { return x.rol === 'vendedor'; }).sort(orden);
-    document.getElementById('ch-us-cuenta').textContent = todos.length + ' usuarios: ' + todos.filter(function (x) { return x.rol === 'modulador'; }).length + ' moduladores, ' + todos.filter(esCho).length + ' choferes y ' + todos.filter(function (x) { return x.rol === 'vendedor'; }).length + ' vendedores';
+    var esCho = function (x) { return x.rol !== 'modulador' && x.rol !== 'vendedor' && x.rol !== 'visor'; };
+    var deRol = function (r) { return function (x) { return x.rol === r; }; };
+    var mod = ver.filter(deRol('modulador')).sort(orden), cho = ver.filter(esCho).sort(orden), ven = ver.filter(deRol('vendedor')).sort(orden), vis = ver.filter(deRol('visor')).sort(orden);
+    document.getElementById('ch-us-cuenta').textContent = todos.length + ' usuarios: ' + todos.filter(deRol('modulador')).length + ' moduladores, ' + todos.filter(esCho).length + ' choferes, ' + todos.filter(deRol('vendedor')).length + ' vendedores y ' + todos.filter(deRol('visor')).length + ' visores';
     var fila = function (x) {
       var esYo = x.uid === yo;
       return '<tr><td><b>' + esc(x.nombre) + '</b>' + (esYo ? ' <span class="ch-sub">(vos)</span>' : '') + '</td><td>' + esc(x.usuario) + '</td>' +
-        '<td><select data-rol="' + esc(x.uid) + '"' + (esYo ? ' disabled title="No podés cambiar tu propio rol"' : '') + '><option value="chofer"' + (esCho(x) ? ' selected' : '') + '>Chofer</option><option value="vendedor"' + (x.rol === 'vendedor' ? ' selected' : '') + '>Vendedor</option><option value="modulador"' + (x.rol === 'modulador' ? ' selected' : '') + '>Modulador</option></select>' + (x.rol === 'vendedor' ? selVendChess(x) : '') + '</td>' +
+        '<td><select data-rol="' + esc(x.uid) + '"' + (esYo ? ' disabled title="No podés cambiar tu propio rol"' : '') + '><option value="chofer"' + (esCho(x) ? ' selected' : '') + '>Chofer</option><option value="vendedor"' + (x.rol === 'vendedor' ? ' selected' : '') + '>Vendedor</option><option value="visor"' + (x.rol === 'visor' ? ' selected' : '') + '>Visor externo</option><option value="modulador"' + (x.rol === 'modulador' ? ' selected' : '') + '>Modulador</option></select>' + (x.rol === 'vendedor' ? selVendChess(x) : '') +
+          (x.rol === 'visor' ? '<input class="ch-us-pats" data-pats="' + esc(x.uid) + '" value="' + esc((x.patentes || []).join(', ')) + '" placeholder="Patentes: LOG039, LOG040" title="Camiones que puede ver (separados por coma). Enter para guardar.">' : '') + '</td>' +
         '<td class="ch-sub">' + (x.alta ? new Date(x.alta).toLocaleDateString('es-AR') : '—') + '</td>' +
         '<td>' + (esYo ? '' : '<button type="button" class="ch-us-quitar" data-quitar="' + esc(x.uid) + '" data-nom="' + esc(x.nombre) + '">Quitar acceso</button>') + '</td></tr>';
     };
     var tabla = function (tit, l) {
       return l.length ? '<h4 class="ch-us-tit">' + tit + ' (' + l.length + ')</h4><table class="ch-tabla ch-us-tabla"><thead><tr><th>Nombre</th><th>Usuario</th><th>Rol</th><th>Alta</th><th></th></tr></thead><tbody>' + l.map(fila).join('') + '</tbody></table>' : '';
     };
-    cont.innerHTML = !todos.length ? '<p class="ch-vacio">Cargando…</p>' : !ver.length ? '<p class="ch-vacio">Ningún usuario coincide con "' + esc(filtroUs) + '".</p>' : tabla('Moduladores', mod) + tabla('Choferes', cho) + tabla('Vendedores', ven);
+    cont.innerHTML = !todos.length ? '<p class="ch-vacio">Cargando…</p>' : !ver.length ? '<p class="ch-vacio">Ningún usuario coincide con "' + esc(filtroUs) + '".</p>' : tabla('Moduladores', mod) + tabla('Choferes', cho) + tabla('Vendedores', ven) + tabla('Visores externos', vis);
+    Array.prototype.forEach.call(cont.querySelectorAll('[data-pats]'), function (i) {
+      i.onchange = function () {
+        i.disabled = true;
+        fb.patch('usuarios/' + i.getAttribute('data-pats'), datosVisor(leerPatentes(i.value))).then(recargarUsuarios, function (e) { alert('No se pudieron guardar los camiones: ' + e.message); recargarUsuarios(); });
+      };
+    });
     Array.prototype.forEach.call(cont.querySelectorAll('[data-vendchess]'), function (s) {
       s.onchange = function () {
         var uid = s.getAttribute('data-vendchess'), c = s.value, n = s.options[s.selectedIndex].getAttribute('data-n') || '';
@@ -1223,7 +1245,9 @@ window.LTUI = (function () {
         throw new Error('El usuario "' + usuario + '" ya existe, pero la contraseña no coincide. Usá otro nombre de usuario o la contraseña con la que se creó (o borralo en Firebase → Authentication).');
       });
     }).then(function (c) {
-      return fb.put('usuarios/' + c.uid, { nombre: nombre, usuario: LTFirebase.usuarioDe(c.mail), rol: rol, alta: fb.AHORA });
+      var rec = { nombre: nombre, usuario: LTFirebase.usuarioDe(c.mail), rol: rol, alta: fb.AHORA };
+      if (rol === 'visor') Object.assign(rec, datosVisor(leerPatentes(f.pats.value)));
+      return fb.put('usuarios/' + c.uid, rec);
     }).then(function () {
       f.reset();
       msg.textContent = 'Listo: ' + nombre + ' ya puede entrar con el usuario ' + usuario + '.';
@@ -2130,6 +2154,19 @@ window.LTUI = (function () {
   var api = {
     configurado: !!fb,
     chapa: chapa,
+    // Visor externo: patentes asignadas a algún usuario visor ({PAT: true}), o null si no hay o no es modulador.
+    patentesVisores: function () {
+      if (!fb || !fb.sesion() || !esModulador()) return null;
+      if (!st.usuarios) { if (!st.usLeyendo) { st.usLeyendo = true; fb.get('usuarios').then(function (x) { st.usuarios = x || {}; }, function () {}).then(function () { st.usLeyendo = false; }); } return null; }
+      var m = {}, hay = false;
+      Object.keys(st.usuarios).forEach(function (k) { var u = st.usuarios[k]; if (u && u.rol === 'visor') (u.patentes || []).forEach(function (p) { m[String(p).toUpperCase()] = true; hay = true; }); });
+      return hay ? m : null;
+    },
+    publicarVisor: function (dia, pat, d) {
+      d.t = fb.AHORA;
+      fb.put('tablero/' + dia + '/' + pat, d).then(null, function () { /* se reintenta en el próximo cambio */ });
+      if (visorLimpio !== dia) { visorLimpio = dia; fb.get('tablero', '&shallow=true').then(function (x) { Object.keys(x || {}).forEach(function (k) { if (k < dia) fb.del('tablero/' + k); }); }, function () {}); }
+    },
     enRecarga: function (pat) { var r = !tipoDer(pat) && st.rutas && st.rutas[String(pat).toUpperCase() + SUF_REC]; return r && r.clientes ? r.clientes : null; },
     puedeRecarga: function () { return !!(fb && fb.sesion() && esModulador() && st.rutas && DIA === LTFirebase.dia() && Object.keys(st.rutas).some(function (p) { return !tipoDer(p); })); },
     nuevaRecarga: nuevaRecarga,
