@@ -1319,7 +1319,7 @@
       var h = html(e), m = mapaVisor(pat), f = h.length + ':' + hashTxt(h + ejeH + JSON.stringify(m));
       if (visPub.firma[pat] === f) return;
       visPub.firma[pat] = f;
-      C.publicarVisor(dia, pat, { eje: ejeH, html: h, sem: e.sem || '', mapa: m });
+      C.publicarVisor(dia, pat, { v: 2, eje: ejeH, html: h, sem: e.sem || '', mapa: m }); // v: las reglas rechazan lo que publica un Tablero viejo
     });
   }
   function hashTxt(t) { var x = 0; for (var i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return x; }
