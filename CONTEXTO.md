@@ -243,3 +243,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - 1.40.2: tablero/{día}/{PAT} se publica con v: 2 y las reglas validan hasChild(mapa) || v >= 2: un Tablero anterior a 1.40.1 ya no puede pisar lo del visor.
 
 - 1.40.3: Visor externo con pestañas Tablero y Ver en mapa (#tablero / #mapa). El mapa es uno solo con todos sus camiones y el panel de la pestaña del Tablero (filtro, mostrar/ocultar, encuadrar, recorrido en línea recta, camión en vivo, referencias); preferencias en localStorage ldVisorMapa.
+
+- 1.41.0: Visor externo con pestaña Control de pagos (#pagos): selector de día, buscador, KPIs, detalle por camión, ver comprobante e imprimir planilla de caja (mismo código que el Tablero, solo lectura). Lee directo dias/D/{rutas,visitas,sesiones,pagos}/PAT y comprobantes/ID de sus camiones (reglas por camiones[$pat] y data.pat del comprobante). Descuentos aprobados por cliente: el Tablero los publica en descVisor/{día}/{PAT} junto con tablero/.

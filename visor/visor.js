@@ -15,6 +15,11 @@
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function hhmm(t) { if (!t) return ''; var d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function patBase(p) { return String(p).replace(/-(REC|PEND)$/, ''); }
+  function chapa(p) {
+    var h = '<span class="chapa"><span>' + esc(patBase(p)) + '</span></span>', t = /-REC$/.test(p) ? 'rec' : /-PEND$/.test(p) ? 'pend' : '';
+    return t ? '<span class="chapa-pend">' + h + '<b class="cartel-pend' + (t === 'rec' ? ' rec' : '') + '">' + (t === 'rec' ? 'Recarga' : 'Pendientes') + '</b></span>' : h;
+  }
 
   // ---------- entrada ----------
   function iniciar() {
@@ -52,9 +57,9 @@
       st.pats = (p.patentes || []).map(String).sort();
       if (p.rol !== 'visor' && p.rol !== 'modulador') return simple('Este acceso es para visores', 'Tu usuario es de ' + (p.rol || 'chofer') + '.', { txt: 'Salir', fn: salir });
       if (!st.pats.length) return simple('Sin camiones asignados', 'Todavía no tenés camiones asignados. Avisale a Logística Total.', { txt: 'Salir', fn: salir });
-      $app.innerHTML = marco('<nav class="tabs" role="tablist"><a href="#tablero" id="tab-tablero" role="tab">Tablero</a><a href="#mapa" id="tab-mapa" role="tab">Ver en mapa</a></nav>' +
+      $app.innerHTML = marco('<nav class="tabs" role="tablist"><a href="#tablero" id="tab-tablero" role="tab">Tablero</a><a href="#mapa" id="tab-mapa" role="tab">Ver en mapa</a><a href="#pagos" id="tab-pagos" role="tab">Control de pagos</a></nav>' +
         '<div id="v-tablero"><p class="vi-estado" id="vi-estado"></p><main id="vi" class="vi"></main></div>' +
-        '<section id="v-mapa" class="mapa-vista" hidden></section>');
+        '<section id="v-mapa" class="mapa-vista" hidden></section><section id="v-pagos" class="vi vi-pagos" hidden></section>');
       atarSalir();
       document.getElementById('vi').addEventListener('click', abrirCerrar);
       armarMapa();
@@ -78,14 +83,15 @@
 
   // ---------- pestañas ----------
   function verPestana() {
-    var v = location.hash === '#mapa' ? 'mapa' : 'tablero';
-    ['tablero', 'mapa'].forEach(function (k) {
+    var v = location.hash === '#mapa' ? 'mapa' : location.hash === '#pagos' ? 'pagos' : 'tablero';
+    ['tablero', 'mapa', 'pagos'].forEach(function (k) {
       var t = document.getElementById('tab-' + k); if (!t) return;
       t.classList.toggle('act', v === k); t.setAttribute('aria-selected', String(v === k));
     });
     var a = document.getElementById('v-tablero'), b = document.getElementById('v-mapa');
     if (!a) return;
-    a.hidden = v !== 'tablero'; b.hidden = v !== 'mapa';
+    a.hidden = v !== 'tablero'; b.hidden = v !== 'mapa'; document.getElementById('v-pagos').hidden = v !== 'pagos';
+    if (v === 'pagos') { if (!cp.dia) cp.dia = HOY; if (!cp.D || cp.D.dia !== cp.dia) cargarCP(); else pintarCP(); }
     if (v === 'mapa') { crearMapa(); dibujarMapa(); setTimeout(function () { if (mp.mapa) mp.mapa.invalidateSize(); }, 0); }
   }
 
@@ -250,6 +256,180 @@
     if (!pts.length) return false;
     mp.mapa.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 15 });
     return true;
+  }
+
+  // ---------- pestaña Control de pagos (como la del Tablero, solo con sus camiones y sin cambiar nada) ----------
+  var MET_PAGO = { efectivo: 'Solo efectivo', transferencia: 'Transferencia', mixto: 'Mixto', cc: 'Cuenta corriente', pendiente: 'Pago pendiente' };
+  var EST_VIS = { entregado: 'Entregado', parcial: 'Parcial', modulado: 'No se entregó', no_concretada: 'No concretada' };
+  var cp = { dia: '', D: null, leyendo: false, error: '', filtro: '', abiertos: {}, timer: null };
+  function plata(n) { return '$ ' + Math.round(+n || 0).toLocaleString('es-AR'); }
+  function diaMas(d, n) { var x = d.split('-'), t = new Date(+x[0], +x[1] - 1, +x[2] + n); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }
+  function cargarCP() {
+    clearTimeout(cp.timer);
+    var d = cp.dia, keys = []; st.pats.forEach(function (p) { SUF.forEach(function (s2) { keys.push(p + s2); }); });
+    cp.leyendo = !cp.D || cp.D.dia !== d; cp.error = ''; if (cp.leyendo) pintarCP();
+    var g = function (r) { return fb.get(r).catch(function () { return null; }); };
+    Promise.all(keys.map(function (k) {
+      var b = 'dias/' + d + '/';
+      return Promise.all([g(b + 'rutas/' + k), g(b + 'visitas/' + k), g(b + 'pagos/' + k), g(b + 'sesiones/' + k), g('descVisor/' + d + '/' + k)]).then(function (x) { return { k: k, x: x }; });
+    })).then(function (l) {
+      if (cp.dia !== d) return;
+      var D = { dia: d, rutas: {}, visitas: {}, pagos: {}, sesiones: {}, desc: {} };
+      l.forEach(function (y) { if (!y.x[0]) return; D.rutas[y.k] = y.x[0]; D.visitas[y.k] = y.x[1] || {}; D.pagos[y.k] = y.x[2] || {}; D.sesiones[y.k] = y.x[3] || {}; D.desc[y.k] = y.x[4] || {}; });
+      cp.D = D;
+    }, function (e) { cp.error = e.message; }).then(function () {
+      cp.leyendo = false; pintarCP();
+      if (cp.dia === HOY) cp.timer = setTimeout(function () { if (!document.getElementById('v-pagos').hidden) cargarCP(); }, 6e4);
+    });
+  }
+  function pagosDeCli(D, pat, cod) {
+    var p = D.pagos[pat] || {};
+    return Object.keys(p).map(function (k) { return Object.assign({ id: k }, p[k]); }).filter(function (x) { return x && x.cliente === cod; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
+  }
+  function totalCli(D, pat, c, cod) {
+    var fs = c.facturas || [], bruto = !fs.length ? Math.max(0, +c.importe || 0) : fs.reduce(function (a, f) {
+      var m = Math.abs(+f.importe || 0), nc = /NOTA\s*(DE\s*)?CR[EÉ]D|N\.?\s*CR[EÉ]D|^N\.?C\.?[\s\-]|CREDITO/i.test(String(f.nro || '')) || +f.importe < 0;
+      return a + (nc ? -m : m);
+    }, 0);
+    return bruto - (+((D.desc[pat] || {})[cod]) || 0);
+  }
+  function compsDe(x) { return x.comprobantes && x.comprobantes.length ? x.comprobantes : x.comprobante ? [x.comprobante] : []; }
+  function verComprobante(id, nombre) {
+    var win = window.open('', '_blank');
+    fb.get('comprobantes/' + id).then(function (a) {
+      if (!a || !a.datos) throw new Error('El comprobante no está (se guardan 14 días, o todavía no llegó del celular).');
+      var bin = atob(a.datos), u8 = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      var url = URL.createObjectURL(new Blob([u8], { type: a.tipo || 'application/octet-stream' }));
+      if (win) win.location = url; else { var l = document.createElement('a'); l.href = url; l.download = nombre || a.nombre || 'comprobante'; l.click(); }
+    }).catch(function (e) { if (win) win.close(); alert('No se pudo abrir el comprobante: ' + e.message); });
+  }
+  function resumenCam(D, pat) {
+    var cl = (D.rutas[pat] || {}).clientes || {}, o = { n: 0, entregados: 0, conPago: 0, sinPago: 0, efectivo: 0, comp: 0, cobrar: 0 };
+    Object.keys(cl).filter(function (k) { return !/^BROMA-/.test(k); }).forEach(function (cod) {
+      o.n++;
+      var v = D.visitas[pat][cod], ent = v && (v.estado === 'entregado' || v.estado === 'parcial'), ps = pagosDeCli(D, pat, cod), ult = ps[ps.length - 1];
+      if (ent) { o.entregados++; o.cobrar += totalCli(D, pat, cl[cod], cod); }
+      if (ult) { o.conPago++; o.efectivo += +ult.efectivo || 0; o.comp += compsDe(ult).length; } else if (ent) o.sinPago++;
+    });
+    return o;
+  }
+  function pintarCP() {
+    var el = document.getElementById('v-pagos'); if (!el || el.hidden) return;
+    var D = cp.D && cp.D.dia === cp.dia ? cp.D : null, q = cp.filtro.trim().toLowerCase();
+    var h = '<div class="nr-cab"><div><h2 class="ch-tit">Control de pagos</h2><p class="ch-sub">Pagos que registran los choferes en la app: método, efectivo entregado y comprobantes de transferencia (se guardan 14 días).</p></div>' +
+      '<div class="cp-filtros"><div class="nr-dia"><button type="button" class="ch-mini" data-cpd="-1" aria-label="Día anterior">‹</button><input type="date" id="cp-dia" value="' + esc(cp.dia) + '" max="' + esc(HOY) + '"><button type="button" class="ch-mini" data-cpd="1" aria-label="Día siguiente">›</button>' +
+      (cp.dia !== HOY ? '<button type="button" class="ch-mini" data-cphoy>Hoy</button>' : '') + '</div>' +
+      '<input type="search" id="cp-buscar" class="cp-buscar" placeholder="Buscar camión, carga, chofer o cliente" value="' + esc(cp.filtro) + '"></div></div>';
+    if (cp.error) h += '<div class="err">' + esc(cp.error) + '</div>';
+    if (cp.leyendo || !D) { el.innerHTML = h + '<p class="ch-vacio">Leyendo los pagos del ' + esc(cp.dia.split('-').reverse().join('/')) + '…</p>'; atarCP(el); return; }
+    var pats = Object.keys(D.rutas).sort(), tot = { entregados: 0, sinPago: 0, efectivo: 0, comp: 0, cobrar: 0, conPago: 0 }, res = {};
+    pats.forEach(function (p) { var o = res[p] = resumenCam(D, p); Object.keys(tot).forEach(function (k) { tot[k] += o[k]; }); });
+    h += '<div class="kpis nr-kpis"><div class="kpi ' + (tot.sinPago ? 'mal' : 'ok') + '"><span class="kpi-tit">Entregados con pago registrado</span><b class="kpi-val">' + (tot.entregados - tot.sinPago) + ' de ' + tot.entregados + '</b><span class="kpi-det">' + tot.sinPago + ' entregados sin registrar el pago</span></div>' +
+      '<div class="kpi sd"><span class="kpi-tit">Efectivo declarado</span><b class="kpi-val">' + plata(tot.efectivo) + '</b><span class="kpi-det">Total a cobrar de lo entregado: ' + plata(tot.cobrar) + '</span></div>' +
+      '<div class="kpi sd"><span class="kpi-tit">Comprobantes de transferencia</span><b class="kpi-val">' + tot.comp + '</b><span class="kpi-det">' + tot.conPago + ' clientes con pago registrado</span></div></div>';
+    var hay = 0;
+    h += pats.map(function (pat) {
+      var r = D.rutas[pat], o = res[pat], s = D.sesiones[pat] || {}, chofer = s.nombre || s.usuario || r.chofer || '', cl = r.clientes || {};
+      var cods = Object.keys(cl).filter(function (k) { return !/^BROMA-/.test(k); }).sort(function (a, b) { return (cl[a].n || 0) - (cl[b].n || 0); });
+      var coinciCam = !q || pat.toLowerCase().indexOf(q) >= 0 || chofer.toLowerCase().indexOf(q) >= 0 || (r.cargas || []).join(' ').indexOf(q) >= 0;
+      var coinciCli = q && !coinciCam ? cods.filter(function (cod) { return cod.indexOf(q) >= 0 || String(cl[cod].nombre || '').toLowerCase().indexOf(q) >= 0; }) : null;
+      if (coinciCli && !coinciCli.length) return '';
+      hay++;
+      var filas = (coinciCli || cods).map(function (cod) {
+        var c = cl[cod], v = D.visitas[pat][cod], ps = pagosDeCli(D, pat, cod), ent = v && (v.estado === 'entregado' || v.estado === 'parcial');
+        var pagoTxt = ps.length ? ps.map(function (x, i) {
+          return '<div class="cp-pago' + (i < ps.length - 1 ? ' viejo' : '') + '"><b>' + esc(MET_PAGO[x.metodo] || x.metodo) + '</b>' + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') + (x.aFavor ? ' · <span class="cp-favor">a favor del cliente ' + plata(x.aFavor) + '</span>' : '') +
+            (x.transferido ? ' · transferido ' + plata(x.transferido) : '') +
+            compsDe(x).map(function (c2, j, l) { return ' <button type="button" class="ch-mini" data-comp="' + esc(c2.id) + '" data-nom="' + esc(c2.nombre || '') + '">' + (/pdf/.test(c2.tipo || '') ? '📄' : '🖼') + ' Ver comprobante' + (l.length > 1 ? ' ' + (j + 1) : '') + (c2.monto ? ' · ' + plata(c2.monto) : '') + '</button>'; }).join('') +
+            '<span class="ch-sub"> ' + hhmm(x.tLocal) + (x.nota ? ' · ' + esc(x.nota) : '') + (i < ps.length - 1 ? (x.metodo === 'pendiente' && ps[i + 1].cobroPendiente ? ' · cobrado después' : ' · reemplazado') : '') + '</span>' +
+            (x.cobroPendiente ? ' <span class="cp-cobro">✓ cobro del pago pendiente</span>' : '') + '</div>';
+        }).join('') : '<span class="ch-sub">' + (ent ? '⚠ Sin registrar' : 'Sin registrar') + '</span>';
+        return '<tr class="' + (ent && !ps.length ? 'cp-falta' : '') + '"><td class="n">' + (c.n || '') + '</td><td><b>' + esc(cod) + '</b> ' + esc(c.nombre || '') + '<br><span class="ch-sub">' + esc(c.localidad || '') + '</span></td>' +
+          '<td><span class="cp-est ' + esc(v ? v.estado : 'pend') + '">' + esc(v ? EST_VIS[v.estado] || v.estado : 'Pendiente') + '</span></td><td class="n">' + plata(totalCli(D, pat, c, cod)) + '</td><td>' + pagoTxt + '</td></tr>';
+      }).join('');
+      return '<details class="ch-card cp-cam" data-cam="' + esc(pat) + '"' + (cp.abiertos[pat] || (coinciCli && coinciCli.length) ? ' open' : '') + '><summary>' + chapa(pat) + '<span class="cp-chofer">' + esc(chofer) + (r.cargas && r.cargas.length ? '<small>' + (r.cargas.length > 1 ? 'Cargas ' : 'Carga ') + esc(r.cargas.join(', ')) + '</small>' : '') + '</span>' +
+        '<span class="cp-res"><b>' + (o.entregados - o.sinPago) + '/' + o.entregados + '</b> entregados con pago · efectivo <b>' + plata(o.efectivo) + '</b> · ' + o.comp + (o.comp === 1 ? ' comprobante' : ' comprobantes') + (o.sinPago ? ' · <span class="cp-alerta">' + o.sinPago + ' sin registrar</span>' : '') + '</span>' +
+        '<button type="button" class="ch-btn sec cp-imp" data-imp="' + esc(pat) + '">🖨 Imprimir planilla</button></summary>' +
+        '<div class="ch-scroll"><table class="ch-tabla cp-tabla"><thead><tr><th class="n">#</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago registrado</th></tr></thead><tbody>' + filas + '</tbody></table></div></details>';
+    }).join('');
+    if (!hay) h += '<div class="ch-card"><p class="ch-vacio">' + (pats.length ? 'Nada coincide con la búsqueda.' : 'Tus camiones no tienen ruta este día.') + '</p></div>';
+    var foco = document.activeElement && document.activeElement.id === 'cp-buscar';
+    el.innerHTML = h;
+    atarCP(el);
+    if (foco) { var b2 = document.getElementById('cp-buscar'); b2.focus(); b2.setSelectionRange(b2.value.length, b2.value.length); }
+  }
+  function atarCP(el) {
+    var ir = function (d) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || d > HOY) return; cp.dia = d; cp.abiertos = {}; cargarCP(); };
+    var inp = document.getElementById('cp-dia'); if (inp) inp.onchange = function () { ir(inp.value); };
+    Array.prototype.forEach.call(el.querySelectorAll('[data-cpd]'), function (b) { b.onclick = function () { ir(diaMas(cp.dia, +b.getAttribute('data-cpd'))); }; });
+    var bh = el.querySelector('[data-cphoy]'); if (bh) bh.onclick = function () { ir(HOY); };
+    var bq = document.getElementById('cp-buscar'); if (bq) bq.oninput = function () { cp.filtro = bq.value; pintarCP(); };
+    Array.prototype.forEach.call(el.querySelectorAll('details[data-cam]'), function (d) { d.ontoggle = function () { cp.abiertos[d.getAttribute('data-cam')] = d.open; }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-comp]'), function (b) { b.onclick = function (e) { e.preventDefault(); verComprobante(b.getAttribute('data-comp'), b.getAttribute('data-nom')); }; });
+    Array.prototype.forEach.call(el.querySelectorAll('[data-imp]'), function (b) { b.onclick = function (e) { e.preventDefault(); e.stopPropagation(); imprimirCaja(cp.D, b.getAttribute('data-imp')); }; });
+  }
+  // Planilla de caja: la misma que imprime el Tablero.
+  function imprimirCaja(D, pat) {
+    var r = D.rutas[pat], s = D.sesiones[pat] || {}, chofer = s.nombre || s.usuario || r.chofer || '', cl = r.clientes || {};
+    var cods = Object.keys(cl).filter(function (k) { return !/^BROMA-/.test(k); }).sort(function (a, b) { return (cl[a].n || 0) - (cl[b].n || 0); });
+    var p0 = function (n) { return n == null || n === '' ? '' : plata(n); };
+    var filas = [], ef = 0, trans = [], cc = [], pend = [], sinPago = [], favor = 0, notas = [];
+    cods.forEach(function (cod) {
+      var c = cl[cod], v = D.visitas[pat][cod], ps = pagosDeCli(D, pat, cod), x = ps[ps.length - 1];
+      var ent = v && (v.estado === 'entregado' || v.estado === 'parcial');
+      if (!ent && !x) return;
+      var cobrar = totalCli(D, pat, c, cod);
+      if (!x) sinPago.push(cod + ' ' + (c.nombre || ''));
+      else {
+        ef += +x.efectivo || 0; favor += +x.aFavor || 0;
+        if (x.metodo === 'transferencia' || x.metodo === 'mixto') {
+          var cs = compsDe(x).filter(function (c2) { return c2.monto != null; });
+          if (cs.length) cs.forEach(function (c2, j) { trans.push({ cod: cod, nombre: c.nombre || '', imp: +c2.monto, det: cs.length > 1 ? 'transferencia ' + (j + 1) + ' de ' + cs.length : '' }); });
+          else trans.push({ cod: cod, nombre: c.nombre || '', imp: Math.max(0, cobrar - (+x.efectivo || 0) - (+x.aFavor || 0)), est: true, n: compsDe(x).length });
+        }
+        if (x.metodo === 'cc') cc.push({ cod: cod, nombre: c.nombre || '', imp: cobrar });
+        if (x.metodo === 'pendiente') pend.push({ cod: cod, nombre: c.nombre || '', imp: cobrar });
+        if (x.nota) notas.push(cod + ': ' + x.nota);
+        if (x.cobroPendiente) notas.push(cod + ': quedó como pago pendiente y se cobró a las ' + hhmm(x.tLocal) + ' (' + (MET_PAGO[x.metodo] || x.metodo).toLowerCase() + ').');
+      }
+      filas.push('<tr' + (!x ? ' class="falta"' : '') + '><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : '') + '</td><td class="n">' + p0(cobrar) + '</td>' +
+        '<td>' + (x ? esc(MET_PAGO[x.metodo] || x.metodo) : '<b>SIN REGISTRAR</b>') + '</td><td class="n">' + (x && x.efectivo != null ? p0(x.efectivo) : '') + '</td>' +
+        '<td class="n">' + (x && x.transferido ? p0(x.transferido) + (compsDe(x).length > 1 ? '<br><small>' + compsDe(x).length + ' transferencias</small>' : '') : x && compsDe(x).length ? '<small>sin monto</small>' : '') + '</td><td class="n">' + (x && x.aFavor ? p0(x.aFavor) : '') + '</td></tr>');
+    });
+    var fecha = D.dia.split('-').reverse().join('/');
+    var lista = function (tit, l, imp) {
+      return '<div class="bloque"><h3>' + tit + '</h3>' + (l.length ? '<table class="lis"><colgroup><col class="cod"><col>' + (imp ? '<col class="imp">' : '') + '</colgroup><thead><tr><th>N° cliente</th><th>Cliente</th>' + (imp ? '<th class="n">' + imp + '</th>' : '') + '</tr></thead>' +
+        l.map(function (y) { return '<tr><td>' + esc(y.cod) + '</td><td>' + esc(y.nombre) + (y.det ? ' <small>(' + esc(y.det) + ')</small>' : y.n ? ' <small>(' + y.n + (y.n > 1 ? ' comprobantes' : ' comprobante') + ')</small>' : '') + '</td>' + (imp ? '<td class="n">' + p0(y.imp) + (y.est ? ' *' : '') + '</td>' : '') + '</tr>'; }).join('') +
+        (imp && l.length > 1 ? '<tr class="tot-lis"><td colspan="2"><b>Total</b></td><td class="n"><b>' + p0(l.reduce(function (a, y) { return a + (+y.imp || 0); }, 0)) + '</b></td></tr>' : '') + '</table>' : '<p class="nada">—</p>') + '</div>';
+    };
+    var logo = new URL('../logo-lt.png', location.href).href;
+    var html = '<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Caja ' + esc(pat) + ' ' + fecha + '</title><style>' +
+      '@page{size:A4 portrait;margin:12mm 12mm 14mm}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font-family:Arial,Helvetica,sans-serif;font-size:8pt;color:#111;width:186mm;max-width:100%;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '.cab{display:flex;align-items:center;gap:14px;border:1.5px solid #111;padding:6px 10px}.cab img{height:40px}.cab .t{flex:1;text-align:center}.cab h1{font-size:13pt;margin:0;text-decoration:underline}.cab h2{font-size:10.5pt;margin:2px 0 0;font-weight:normal}.cab .caja{font-weight:bold;font-size:12pt}' +
+      '.datos{display:grid;grid-template-columns:2fr 1fr;border:1.5px solid #111;border-top:0}.datos div{padding:6px 12px;border-top:1px solid #111}.datos div:nth-child(-n+2){border-top:0}.datos div:nth-child(odd){border-right:1px solid #111}' +
+      'h3{font-size:8.5pt;margin:9px 0 3px;text-transform:uppercase;text-decoration:underline;break-after:avoid}table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}tr{break-inside:avoid}th,td{border:1px solid #111;padding:3px 5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eee;font-size:7.5pt}td{font-size:7.5pt}td.n,th.n{text-align:right;white-space:nowrap}tr.falta td{background:#fde8e8}small{color:#444}' +
+      '.det col.cod{width:15mm}.det col.ent{width:20mm}.det col.imp{width:25mm}.det col.pag{width:24mm}.det col.ef{width:24mm}.det col.tr{width:25mm}.det col.fav{width:18mm}.lis col.cod{width:15mm}.lis col.imp{width:26mm}' +
+      '.cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.nada{margin:2px 0;color:#666}' +
+      '.pie{display:grid;grid-template-columns:1.2fr 1fr;gap:10px;margin-top:12px;break-inside:avoid}.obs{border:1.5px solid #111;min-height:100px;padding:6px 8px}.obs b{display:block;margin-bottom:4px}.obs p{margin:2px 0;font-size:9.5pt}' +
+      '.tot{border:1.5px solid #111;display:grid;grid-template-columns:1fr 30mm}.tot div{padding:6px 8px;border-top:1px solid #111}.tot div:nth-child(even){text-align:right;white-space:nowrap;font-weight:bold}.tot div:nth-child(-n+2){border-top:0}.tot div:nth-child(odd){font-weight:bold;border-right:1px solid #111}' +
+      '.firma{margin-top:44px;border-top:1px solid #111;text-align:center;font-size:9pt;padding-top:3px}.liq{border:1.5px solid #111;margin-top:12px;padding:7px 10px;font-weight:bold}' +
+      '.nota{font-size:7.5pt;color:#555;margin-top:6px}@media screen{html{background:#e5e7eb}body{background:#fff;margin:16px auto;padding:12mm;width:210mm;max-width:none;min-height:297mm;box-shadow:0 2px 12px rgba(0,0,0,.2)}}</style></head><body>' +
+      '<div class="cab"><img src="' + logo + '" alt=""><div class="t"><h1>DISTRIBUIDORA LOGÍSTICA TOTAL SRL</h1><h2>Patagonia Argentina</h2></div><div class="caja">CAJA</div></div>' +
+      '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(patBase(pat)) + (/-PEND$/.test(pat) ? ' (Pendientes)' : /-REC$/.test(pat) ? ' (Recarga)' : '') + '</div></div>' +
+      '<h3>Detalle de pago por cliente</h3><table class="det"><colgroup><col class="cod"><col><col class="ent"><col class="imp"><col class="pag"><col class="ef"><col class="tr"><col class="fav"></colgroup><thead><tr><th>N° cliente</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago</th><th class="n">Efectivo</th><th class="n">Transf. declarada</th><th class="n">A favor</th></tr></thead><tbody>' +
+      (filas.join('') || '<tr><td colspan="8">Sin entregas registradas.</td></tr>') + '</tbody></table>' +
+      lista('Transferencias', trans, 'Importe') + '<div class="cols">' + lista('Cuenta corriente', cc, 'A cobrar') + lista('Pago pendiente', pend, 'A cobrar') + '</div>' +
+      (sinPago.length ? '<div class="bloque"><h3>Entregados sin pago registrado</h3><p>' + sinPago.map(esc).join(' · ') + '</p></div>' : '') +
+      '<div class="pie"><div class="obs"><b>Observaciones:</b>' + notas.map(function (n) { return '<p>' + esc(n) + '</p>'; }).join('') + '</div>' +
+      '<div><div class="tot"><div>TOTAL EFECTIVO<br><small>declarado en la app</small></div><div>' + plata(ef) + '</div>' +
+      (trans.length ? '<div>TOTAL TRANSFERENCIAS</div><div>' + plata(trans.reduce(function (a, y) { return a + (+y.imp || 0); }, 0)) + '</div>' : '') + '<div>EFECTIVO RECIBIDO EN CAJA</div><div>&nbsp;</div><div>DIFERENCIA DE MERCADERÍA</div><div>&nbsp;</div><div>DIFERENCIA DE DINERO</div><div>&nbsp;</div>' + (favor ? '<div>DINERO A FAVOR DE CLIENTES</div><div>' + plata(favor) + '</div>' : '') + '</div>' +
+      '<div class="firma">FIRMA Y ACLARACIÓN</div><div class="liq">Liquidación:</div></div></div>' +
+      '<p class="nota">Importe de cada transferencia: el que cargó el chofer con su comprobante.' + (trans.some(function (y) { return y.est; }) ? ' * Estimado (pago cargado con una versión anterior de la app): a cobrar menos efectivo y dinero a favor.' : '') + ' Impreso desde el seguimiento de reparto el ' + new Date().toLocaleString('es-AR') + '.</p>' +
+      '<script>window.onload=function(){setTimeout(function(){window.print();},300);};<\/script></body></html>';
+    var w = window.open('', '_blank');
+    if (!w) { alert('El navegador bloqueó la ventana para imprimir. Permití las ventanas emergentes para este sitio.'); return; }
+    w.document.open(); w.document.write(html); w.document.close();
   }
 
   iniciar();

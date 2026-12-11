@@ -970,6 +970,7 @@ window.LTUI = (function () {
   // clientes salen de la ruta del camión y no vuelven aunque se republique Chess. "Devolver" los regresa.
   var recAbierto = '';
   var visorLimpio = '';
+  var descVisorFirma = {};
   function quienSoy() { return (st.perfil && st.perfil.nombre) || fb.sesion().usuario; }
   function panelRecarga(p) {
     var r = st.rutas[p] || {}, cl = r.clientes || {}, vis = st.visitas[p] || {};
@@ -2165,6 +2166,14 @@ window.LTUI = (function () {
     publicarVisor: function (dia, pat, d) {
       d.t = fb.AHORA;
       fb.put('tablero/' + dia + '/' + pat, d).then(null, function () { /* se reintenta en el próximo cambio */ });
+      // Control de pagos del visor: descuentos aprobados por cliente del camión (el visor no puede leer descuentos).
+      var cl = (st.rutas && st.rutas[pat] && st.rutas[pat].clientes) || {}, dv = {};
+      Object.keys(st.desc || {}).forEach(function (k) {
+        var x = st.desc[k];
+        if (x && x.estado === 'aprobado' && +x.monto > 0 && cl[x.cliente] && (!x.dia || x.dia === dia)) dv[x.cliente] = (dv[x.cliente] || 0) + (+x.monto || 0);
+      });
+      var fd = JSON.stringify(dv);
+      if (descVisorFirma[pat] !== fd) { descVisorFirma[pat] = fd; fb.put('descVisor/' + dia + '/' + pat, Object.keys(dv).length ? dv : { ninguno: 0 }).then(null, function () { descVisorFirma[pat] = ''; }); }
       if (visorLimpio !== dia) { visorLimpio = dia; fb.get('tablero', '&shallow=true').then(function (x) { Object.keys(x || {}).forEach(function (k) { if (k < dia) fb.del('tablero/' + k); }); }, function () {}); }
     },
     enRecarga: function (pat) { var r = !tipoDer(pat) && st.rutas && st.rutas[String(pat).toUpperCase() + SUF_REC]; return r && r.clientes ? r.clientes : null; },

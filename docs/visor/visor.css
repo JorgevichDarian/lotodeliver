@@ -24,3 +24,4 @@ body{background:var(--asfalto,#EEF0F2)}
 .vi tr.prod[hidden]{display:none}
 .mapa-vista{height:calc(100vh - 118px)}
 .vi-cab + nav.tabs{padding-left:22px}
+.vi-pagos{display:flex;flex-direction:column;gap:12px;padding-top:16px}
