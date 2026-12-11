@@ -342,8 +342,9 @@
           return '<div class="cp-pago' + (i < ps.length - 1 ? ' viejo' : '') + '"><b>' + esc(MET_PAGO[x.metodo] || x.metodo) + '</b>' + (x.efectivo != null ? ' · efectivo ' + plata(x.efectivo) : '') + (x.aFavor ? ' · <span class="cp-favor">a favor del cliente ' + plata(x.aFavor) + '</span>' : '') +
             (x.transferido ? ' · transferido ' + plata(x.transferido) : '') +
             compsDe(x).map(function (c2, j, l) { return ' <button type="button" class="ch-mini" data-comp="' + esc(c2.id) + '" data-nom="' + esc(c2.nombre || '') + '">' + (/pdf/.test(c2.tipo || '') ? '📄' : '🖼') + ' Ver comprobante' + (l.length > 1 ? ' ' + (j + 1) : '') + (c2.monto ? ' · ' + plata(c2.monto) : '') + '</button>'; }).join('') +
-            '<span class="ch-sub"> ' + hhmm(x.tLocal) + (x.nota ? ' · ' + esc(x.nota) : '') + (i < ps.length - 1 ? (x.metodo === 'pendiente' && ps[i + 1].cobroPendiente ? ' · cobrado después' : ' · reemplazado') : '') + '</span>' +
-            (x.cobroPendiente ? ' <span class="cp-cobro">✓ cobro del pago pendiente</span>' : '') + '</div>';
+            '<span class="ch-sub"> ' + hhmm(x.tLocal) + (x.nota ? ' · ' + esc(x.nota) : '') + (i < ps.length - 1 ? (x.metodo === 'pendiente' && ps[i + 1].cobroPendiente ? ' · cobrado después' : ps[i + 1].correccion ? ' · monto corregido después' : ' · reemplazado') : '') + '</span>' +
+            (x.cobroPendiente ? ' <span class="cp-cobro">✓ cobro del pago pendiente</span>' : '') +
+            (x.correccion ? ' <span class="cp-cobro">✎ monto corregido por el chofer' + (x.correccion.antes != null ? ' (antes ' + plata(x.correccion.antes) + ')' : '') + (x.correccion.nota ? ': ' + esc(x.correccion.nota) : '') + '</span>' : '') + '</div>';
         }).join('') : '<span class="ch-sub">' + (ent ? '⚠ Sin registrar' : 'Sin registrar') + '</span>';
         return '<tr class="' + (ent && !ps.length ? 'cp-falta' : '') + '"><td class="n">' + (c.n || '') + '</td><td><b>' + esc(cod) + '</b> ' + esc(c.nombre || '') + '<br><span class="ch-sub">' + esc(c.localidad || '') + '</span></td>' +
           '<td><span class="cp-est ' + esc(v ? v.estado : 'pend') + '">' + esc(v ? EST_VIS[v.estado] || v.estado : 'Pendiente') + '</span></td><td class="n">' + plata(totalCli(D, pat, c, cod)) + '</td><td>' + pagoTxt + '</td></tr>';
@@ -392,6 +393,7 @@
         if (x.metodo === 'pendiente') pend.push({ cod: cod, nombre: c.nombre || '', imp: cobrar });
         if (x.nota) notas.push(cod + ': ' + x.nota);
         if (x.cobroPendiente) notas.push(cod + ': quedó como pago pendiente y se cobró a las ' + hhmm(x.tLocal) + ' (' + (MET_PAGO[x.metodo] || x.metodo).toLowerCase() + ').');
+        if (x.correccion) notas.push(cod + ': el chofer corrigió el monto de transferencia a las ' + hhmm(x.tLocal) + (x.correccion.antes != null ? ' (antes ' + plata(x.correccion.antes) + ')' : '') + (x.correccion.nota ? ': ' + x.correccion.nota : '') + '.');
       }
       filas.push('<tr' + (!x ? ' class="falta"' : '') + '><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : '') + '</td><td class="n">' + p0(cobrar) + '</td>' +
         '<td>' + (x ? esc(MET_PAGO[x.metodo] || x.metodo) : '<b>SIN REGISTRAR</b>') + '</td><td class="n">' + (x && x.efectivo != null ? p0(x.efectivo) : '') + '</td>' +

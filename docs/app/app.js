@@ -831,8 +831,10 @@
       '<button type="button" class="btn comodato ancho" data-com>Pedir comodato para este cliente</button>' +
       '<button type="button" class="btn pago ancho" data-pago>💵 Registrar pago</button>';
     var coms = comodatosDe(cod);
-    h += pagosDe(cod).map(function (x) { return '<p class="ya pago' + (x.metodo === 'pendiente' ? ' pend' : '') + '">' + (x.cobro ? 'Cobro registrado' : 'Pago registrado') + ' a las ' + hhmm(x.tLocal) + ': ' + esc(textoPago(x)) + (x.nota ? ' (' + esc(x.nota) + ')' : '') + '.</p>'; }).join('');
+    h += pagosDe(cod).map(function (x) { return '<p class="ya pago' + (x.metodo === 'pendiente' ? ' pend' : '') + '">' + (x.correccion ? 'Transferencia corregida' : x.cobro ? 'Cobro registrado' : 'Pago registrado') + ' a las ' + hhmm(x.tLocal) + ': ' + esc(textoPago(x)) + (x.nota ? ' (' + esc(x.nota) + ')' : '') + '.</p>'; }).join('');
     if (conPagoPendiente(cod)) h += '<button type="button" class="btn ok ancho" data-cobro>💵 Ya pagó: registrar el cobro</button>';
+    var upg = ultimoPago(cod);
+    if (upg && (upg.metodo === 'transferencia' || upg.metodo === 'mixto') && upg.comp) h += '<button type="button" class="btn sec ancho" data-corregir>✏ Corregir monto de transferencia</button>';
     if (coms.length) h += coms.map(function (x) { return '<p class="ya comodato">Comodato pedido a las ' + hhmm(x.tLocal) + ': ' + esc(x.items.map(function (i) { return i.cantidad + ' ' + i.art; }).join(', ')) + '.</p>'; }).join('');
     var telWa = telWhatsapp(c), avi = avisoDe(cod);
     if (!vis && avi) h += '<p class="ya avisado">Avisado por WhatsApp a las ' + hhmm(avi.tLocal) + ' (llegada ' + esc(avi.hora) + ')' + (avi.veces > 1 ? ' · ' + avi.veces + ' veces' : '') + '.</p>';
@@ -867,6 +869,7 @@
     $hoja.querySelector('[data-com]').onclick = function () { formComodato(cod); };
     $hoja.querySelector('[data-pago]').onclick = function () { formPago(cod); };
     var bco = $hoja.querySelector('[data-cobro]'); if (bco) bco.onclick = function () { formPago(cod, null, null, null, true); };
+    var bcr = $hoja.querySelector('[data-corregir]'); if (bcr) bcr.onclick = function () { corregirTransf(cod); };
     var bvn = $hoja.querySelector('[data-ver-nc]'); if (bvn) bvn.onclick = function () { cerrarHoja(); setTimeout(function () { verVista('nc'); var x = document.getElementById('nc-' + cod); if (x) x.scrollIntoView({ block: 'start' }); }, 120); };
     $hoja.querySelector('[data-nc]').onclick = function () { fichaNoConcretada(cod); };
     var bwa = $hoja.querySelector('[data-wa]'); if (bwa) bwa.onclick = function () { avisoWhatsapp(cod); };
@@ -1347,6 +1350,59 @@
   }
   // Último pago registrado del cliente y si quedó como "Pago pendiente" (se puede cobrar más tarde en el día).
   function ultimoPago(cod) { var l = pagosDe(cod); return l[l.length - 1] || null; }
+  // ---------- corregir el monto de transferencia de un pago ya registrado ----------
+  // No se toca el registro original: se agrega uno nuevo igual, con los montos corregidos y la marca
+  // "correccion" (el Tablero usa el último pago de cada cliente y muestra el anterior como reemplazado).
+  // Los comprobantes son los mismos (no se vuelven a subir).
+  function corregirTransf(cod) {
+    var c = ruta().clientes[cod], loc = ultimoPago(cod);
+    abrirHoja('<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>Corregir transferencia</h2><p>' + esc(c.nombre || '') + '</p></div><button type="button" class="icono-btn cerrar" data-volver aria-label="Volver">✕</button></div><p class="sub">Buscando el pago registrado…</p>');
+    $hoja.querySelector('[data-volver]').onclick = function () { fichaCliente(cod); };
+    var desdeLocal = function () { return loc && loc.reg ? loc.reg : null; };
+    fb.get('dias/' + DIA + '/pagos/' + st.pat).then(function (v) {
+      var l = Object.keys(v || {}).map(function (k) { return v[k]; }).filter(function (x) { return x && x.cliente === cod; }).sort(function (a, b) { return (a.tLocal || 0) - (b.tLocal || 0); });
+      var u = l[l.length - 1], d = desdeLocal();
+      return d && (!u || (d.tLocal || 0) > (u.tLocal || 0)) ? d : u; // si el último todavía no subió, vale el del celular
+    }, desdeLocal).then(function (reg) {
+      var cs = reg && (reg.comprobantes || (reg.comprobante ? [reg.comprobante] : []));
+      if (!reg || !cs || !cs.length) { avisar(navigator.onLine ? 'No se encontró el pago con comprobantes de este cliente.' : 'Sin señal: hace falta conexión para corregir un pago registrado antes.', true); fichaCliente(cod); return; }
+      formCorregir(cod, c, reg, cs);
+    });
+  }
+  function formCorregir(cod, c, reg, cs) {
+    var total = totalCobrar(c, cod);
+    abrirHoja('<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>Corregir transferencia</h2><p>' + esc(c.nombre || '') + '</p></div><button type="button" class="icono-btn cerrar" data-volver aria-label="Volver">✕</button></div>' +
+      '<form id="f-corr" class="form-pago"><p class="sub">Pago de las ' + hhmm(reg.tLocal) + ': ' + esc(MET_PAGO[reg.metodo] || reg.metodo) + (reg.efectivo != null ? ' · efectivo ' + plata(reg.efectivo) : '') + '. A cobrar: <b>' + plata(total) + '</b>.</p>' +
+      cs.map(function (x, i) {
+        return '<label class="campo">Monto de la transferencia ' + (cs.length > 1 ? (i + 1) + ' ' : '') + '<small>' + esc(x.nombre || 'comprobante') + '</small><input inputmode="decimal" data-m="' + i + '" value="' + (x.monto != null ? esc(String(x.monto).replace('.', ',')) : '') + '" required></label>';
+      }).join('') +
+      '<p class="sub" id="corr-tot"></p><label class="campo">Motivo de la corrección (opcional)<input name="nota" maxlength="120" placeholder="Ej.: me equivoqué en un cero"></label>' +
+      '<button type="submit" class="btn prim grande ancho">Guardar corrección</button></form>');
+    $hoja.querySelector('[data-volver]').onclick = function () { fichaCliente(cod); };
+    var f = document.getElementById('f-corr'), ins = f.querySelectorAll('[data-m]');
+    var suma = function () { var t = 0, ok = true; Array.prototype.forEach.call(ins, function (i) { var n = leerPesos(i.value); if (n == null || isNaN(n)) ok = false; else t += n; }); return ok ? Math.round(t * 100) / 100 : null; };
+    var pintarTot = function () { var t = suma(); document.getElementById('corr-tot').textContent = t == null ? '' : 'Total transferido: ' + plata(t) + (reg.transferido != null ? ' (antes ' + plata(reg.transferido) + ')' : '') + ' · con el efectivo: ' + plata(t + (+reg.efectivo || 0)) + ' de ' + plata(total) + ' a cobrar'; };
+    f.oninput = pintarTot; pintarTot();
+    f.onsubmit = function (ev) {
+      ev.preventDefault();
+      var montos = Array.prototype.map.call(ins, function (i) { return leerPesos(i.value); });
+      var mal = montos.findIndex(function (n) { return n == null || isNaN(n) || n <= 0; });
+      if (mal >= 0) { avisar('Revisá el monto de la transferencia ' + (mal + 1) + '.', true); ins[mal].focus(); return; }
+      var t = suma();
+      if (reg.transferido != null && Math.abs(t - reg.transferido) < 0.01 && cs.every(function (x, i) { return +x.monto === montos[i]; })) { avisar('Los montos son los mismos que estaban.', true); return; }
+      var nuevos = cs.map(function (x, i) { return Object.assign({}, x, { monto: montos[i] }); });
+      var quien = st.perfil.nombre || fb.sesion().usuario;
+      var nuevo = Object.assign({}, reg, { comprobantes: nuevos, comprobante: nuevos[0], transferido: t, cobroPendiente: reg.cobroPendiente || null,
+        correccion: { antes: reg.transferido != null ? reg.transferido : null, tPago: reg.tLocal || null, nota: f.nota.value.trim() || null },
+        uid: fb.sesion().uid, usuario: fb.sesion().usuario, nombre: quien, t: fb.AHORA, tLocal: Date.now() });
+      fb.encolar('post', 'dias/' + DIA + '/pagos/' + st.pat, nuevo);
+      var loc = leer(clavePago(), []);
+      loc.push({ cliente: cod, metodo: reg.metodo, efectivo: reg.efectivo, transferido: t, aFavor: reg.aFavor || null, comp: nuevos.length, cobro: false, correccion: true, nota: nuevo.correccion.nota, tLocal: nuevo.tLocal, reg: Object.assign({}, nuevo, { t: null }) });
+      guardar(clavePago(), loc.slice(-200));
+      avisar('Monto de transferencia corregido.');
+      fichaCliente(cod);
+    };
+  }
   function conPagoPendiente(cod) { var u = ultimoPago(cod); return !!(u && u.metodo === 'pendiente'); }
   // ---------- borrador del pago ----------
   // Al abrir la cámara, Android a veces cierra la app (poca memoria) o manda un "atrás": se perdía la
@@ -1485,7 +1541,7 @@
       }, Promise.resolve(true));
       subir.then(function (enLinea) {
         fb.encolar('post', 'dias/' + DIA + '/pagos/' + st.pat, reg);
-        var loc = leer(clavePago(), []); loc.push({ cliente: cod, metodo: metodo, efectivo: ef, transferido: transferido, aFavor: aFavor || null, comp: lista.length, cobro: !!cobro, nota: reg.nota, tLocal: reg.tLocal }); guardar(clavePago(), loc.slice(-200));
+        var loc = leer(clavePago(), []); loc.push({ cliente: cod, metodo: metodo, efectivo: ef, transferido: transferido, aFavor: aFavor || null, comp: lista.length, cobro: !!cobro, nota: reg.nota, tLocal: reg.tLocal, reg: Object.assign({}, reg, { t: null }) }); guardar(clavePago(), loc.slice(-200));
         guardarBorr(null);
         avisar(cobro ? 'Cobro registrado.' : enLinea ? 'Pago registrado.' : 'Pago registrado. El comprobante se manda cuando vuelva la señal.');
         // Si venía de "Entregado" o "Entrega parcial", sigue con eso.
