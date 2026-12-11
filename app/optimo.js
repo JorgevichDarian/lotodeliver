@@ -10,8 +10,8 @@
      la ventana (y una penalidad fija por cliente fuera de ventana). Si se llega antes de que abra,
      se espera.
    - Hora habitual: si el cliente suele recibir a cierta hora (promedio de sus entregas exitosas),
-     llegar muy lejos de esa hora suma un costo chico, menor que el de la ventana y que el de manejar
-     de más: ordena entre opciones parecidas, sin romper ventanas ni hacer zigzag.
+     llegar a más de 25 min de esa hora suma 1 por minuto (bastante menos que salirse de la ventana):
+     ordena la ruta hacia esos horarios sin romper ventanas, aunque puede sumar algunos km.
    - Prioridad: supermercados y pedidos grandes (100 bultos o más) suman un costo por cada minuto
      que se demora su llegada (peso según bultos), así tienden a ir primero sin desviar demasiado
      la ruta ni romper ventanas de otros clientes.
@@ -25,8 +25,8 @@
   var FACTOR_CAMION = 1.25;     // OSRM calcula para auto; un camión de reparto es más lento.
   var PEN_MIN_TARDE = 20;       // costo de cada minuto fuera de ventana (en minutos equivalentes)
   var PEN_CLIENTE_TARDE = 240;  // costo fijo por cada cliente que queda fuera de ventana
-  var TOL_HABITUAL = 30;        // minutos alrededor de la hora habitual del cliente sin costo
-  var PEN_MIN_HABITUAL = 0.35;  // costo de cada minuto más lejos de la hora habitual (bajo a propósito)
+  var TOL_HABITUAL = 25;        // minutos alrededor de la hora habitual del cliente sin costo
+  var PEN_MIN_HABITUAL = 1;     // costo de cada minuto más lejos de la hora habitual (menor que el de la ventana)
 
   // "10:00 a 14:00; 16:00 a 18:00" → [[600, 840], [960, 1080]]. Sin horario (o una nota) → [].
   function ventanas(txt) {
