@@ -20,7 +20,7 @@ body{background:var(--asfalto,#EEF0F2)}
 .vi-error{color:#C83A3A;min-height:1.2em;margin:0;font-size:14px}
 /* Solo lectura: sin los botones de gestión del Tablero. */
 .vi .prio,.vi .cerrar-jor,.vi .dem-edit,.vi .btn-rec,.vi .h-link{display:none!important}
-.vi-mapa{height:340px;border-bottom:1px solid var(--linea,#DDE1E6);z-index:0}
-.vi-camion{font-size:24px;line-height:30px;text-align:center;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
 .vi tr.cl{cursor:pointer}
 .vi tr.prod[hidden]{display:none}
+.mapa-vista{height:calc(100vh - 118px)}
+.vi-cab + nav.tabs{padding-left:22px}

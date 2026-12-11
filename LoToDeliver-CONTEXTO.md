@@ -241,3 +241,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - 1.40.1: Visor externo con mapa y detalle de pedido. publicarVisor suma mapa {clientes [cod, nombre, dom, ll, est, dev, riesgo, st, pos, hora, t, eta, ventana], camion {lat,lng,t}} (mapaVisor, desde datosMapa y LTChoferes.gps) y el detalle del camión se arma con conTodoElDetalle (filas tr.prod de todos los clientes, ocultas). El visor arma cada camión una vez (fila, mapa Leaflet con marcas de Ver en mapa, recorrido y camión; detalle) y solo actualiza el contenido; abre/cierra pedidos tocando el cliente.
 
 - 1.40.2: tablero/{día}/{PAT} se publica con v: 2 y las reglas validan hasChild(mapa) || v >= 2: un Tablero anterior a 1.40.1 ya no puede pisar lo del visor.
+
+- 1.40.3: Visor externo con pestañas Tablero y Ver en mapa (#tablero / #mapa). El mapa es uno solo con todos sus camiones y el panel de la pestaña del Tablero (filtro, mostrar/ocultar, encuadrar, recorrido en línea recta, camión en vivo, referencias); preferencias en localStorage ldVisorMapa.

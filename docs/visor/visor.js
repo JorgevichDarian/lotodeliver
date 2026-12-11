@@ -43,7 +43,7 @@
       fb.entrar(f.u.value, f.c.value).then(perfil, function (e) { b.disabled = false; b.textContent = 'Entrar'; document.getElementById('e-e').textContent = e.message; });
     };
   }
-  function salir() { clearTimeout(timer); Object.keys(mapas).forEach(quitarMapa); fb.salir(); entrar(); }
+  function salir() { clearTimeout(timer); if (mp.mapa) { mp.mapa.remove(); mp.mapa = null; } fb.salir(); entrar(); }
   function perfil() {
     simple('Cargando…', '');
     fb.get('usuarios/' + fb.sesion().uid).then(function (p) {
@@ -52,9 +52,14 @@
       st.pats = (p.patentes || []).map(String).sort();
       if (p.rol !== 'visor' && p.rol !== 'modulador') return simple('Este acceso es para visores', 'Tu usuario es de ' + (p.rol || 'chofer') + '.', { txt: 'Salir', fn: salir });
       if (!st.pats.length) return simple('Sin camiones asignados', 'Todavía no tenés camiones asignados. Avisale a Logística Total.', { txt: 'Salir', fn: salir });
-      $app.innerHTML = marco('<p class="vi-estado" id="vi-estado"></p><main id="vi" class="vi"></main>');
+      $app.innerHTML = marco('<nav class="tabs" role="tablist"><a href="#tablero" id="tab-tablero" role="tab">Tablero</a><a href="#mapa" id="tab-mapa" role="tab">Ver en mapa</a></nav>' +
+        '<div id="v-tablero"><p class="vi-estado" id="vi-estado"></p><main id="vi" class="vi"></main></div>' +
+        '<section id="v-mapa" class="mapa-vista" hidden></section>');
       atarSalir();
       document.getElementById('vi').addEventListener('click', abrirCerrar);
+      armarMapa();
+      window.addEventListener('hashchange', verPestana);
+      verPestana();
       cargar();
     }, function (e) { simple('No se pudo entrar', e.message, { txt: 'Reintentar', fn: perfil }); });
   }
@@ -71,37 +76,50 @@
   }
   document.addEventListener('visibilitychange', function () { if (!document.hidden && st.perfil && st.pats.length) cargar(); });
 
-  // Cada camión se arma una vez (fila, mapa y detalle) y después solo se actualiza su contenido, así el mapa
-  // no pierde el zoom ni se cierran los detalles de pedido que el visor abrió.
-  var mapas = {};
+  // ---------- pestañas ----------
+  function verPestana() {
+    var v = location.hash === '#mapa' ? 'mapa' : 'tablero';
+    ['tablero', 'mapa'].forEach(function (k) {
+      var t = document.getElementById('tab-' + k); if (!t) return;
+      t.classList.toggle('act', v === k); t.setAttribute('aria-selected', String(v === k));
+    });
+    var a = document.getElementById('v-tablero'), b = document.getElementById('v-mapa');
+    if (!a) return;
+    a.hidden = v !== 'tablero'; b.hidden = v !== 'mapa';
+    if (v === 'mapa') { crearMapa(); dibujarMapa(); setTimeout(function () { if (mp.mapa) mp.mapa.invalidateSize(); }, 0); }
+  }
+
+  // ---------- pestaña Tablero: fila y detalle de cada camión (se actualiza el contenido, no se rearma) ----------
   function pintar() {
+    pintarTablero();
+    if (!document.getElementById('v-mapa').hidden) dibujarMapa();
+  }
+  function pintarTablero() {
     var el = document.getElementById('vi'), es = document.getElementById('vi-estado'); if (!el) return;
     var keys = Object.keys(st.d).sort(), ult = keys.reduce(function (a, k) { return Math.max(a, +st.d[k].t || 0); }, 0);
     var viejo = ult && Date.now() - ult > 15 * 6e4;
     es.className = 'vi-estado' + (st.error || viejo ? ' malo' : '');
     es.textContent = st.error || (st.cargando ? 'Cargando…' : ult ? (viejo ? 'Los datos no se actualizan desde las ' + hhmm(ult) + '.' : 'Datos de las ' + hhmm(ult) + ' · se actualiza solo cada minuto') + ' · Tocá un camión para abrir o cerrar su detalle, y un cliente para ver su pedido.' : '');
     if (st.cargando) return;
-    if (!keys.length) { Object.keys(mapas).forEach(quitarMapa); el.innerHTML = '<p class="vi-vacio">Todavía no hay información de hoy para tus camiones (' + st.pats.map(esc).join(', ') + ').</p>'; return; }
+    if (!keys.length) { el.innerHTML = '<p class="vi-vacio">Todavía no hay información de hoy para tus camiones (' + st.pats.map(esc).join(', ') + ').</p>'; return; }
     var sec = el.querySelector('.vi-rutas');
     if (!sec) { el.innerHTML = '<section class="rutas vi-rutas" aria-label="Camiones"><div class="vi-eje"></div></section><p class="vi-vacio chico" id="vi-sin"></p>'; sec = el.querySelector('.vi-rutas'); }
     sec.querySelector('.vi-eje').innerHTML = st.d[keys[0]].eje || '';
-    Array.prototype.forEach.call(sec.querySelectorAll('.vi-cam'), function (c) { if (!st.d[c.getAttribute('data-k')]) { quitarMapa(c.getAttribute('data-k')); c.remove(); } });
+    Array.prototype.forEach.call(sec.querySelectorAll('.vi-cam'), function (c) { if (!st.d[c.getAttribute('data-k')]) c.remove(); });
     keys.forEach(function (k) {
       var x = st.d[k], box = sec.querySelector('.vi-cam[data-k="' + k + '"]');
-      if (!box) { box = document.createElement('div'); box.className = 'vi-cam'; box.setAttribute('data-k', k); box.innerHTML = '<div class="vi-f"></div><div class="vi-cuerpo"><div class="vi-mapa"></div><div class="vi-d"></div></div>'; sec.appendChild(box); }
+      if (!box) { box = document.createElement('div'); box.className = 'vi-cam'; box.setAttribute('data-k', k); box.innerHTML = '<div class="vi-f"></div><div class="vi-d"></div>'; sec.appendChild(box); }
       var i = x.html.indexOf('<div class="det">'), fila = i >= 0 ? x.html.slice(0, i) : x.html, det = i >= 0 ? x.html.slice(i) : '';
       var cerrado = !!st.cerrados[k];
       box.querySelector('.vi-f').innerHTML = cerrado ? fila.replace('class="fila open"', 'class="fila"') : fila;
-      box.querySelector('.vi-cuerpo').hidden = cerrado;
       var d = box.querySelector('.vi-d');
+      d.hidden = cerrado;
       d.innerHTML = det;
-      // Detalle de pedido: se respeta lo que el visor dejó abierto.
       Array.prototype.forEach.call(d.querySelectorAll('tr.cl'), function (tr) {
         var abierto = !!st.prod[tr.getAttribute('data-cl')], pr = tr.nextElementSibling;
         if (pr && pr.classList.contains('prod')) pr.hidden = !abierto;
         var car = tr.querySelector('.car'); if (car) car.classList.toggle('rot', abierto);
       });
-      if (!cerrado) dibujarMapa(k, box.querySelector('.vi-mapa'), x.mapa);
     });
     var sin = st.pats.filter(function (p) { return !st.d[p]; });
     document.getElementById('vi-sin').textContent = sin.length ? 'Sin información hoy: ' + sin.join(', ') : '';
@@ -116,58 +134,122 @@
       return;
     }
     var f = e.target.closest('.fila'); if (!f) return;
-    var box = f.closest('.vi-cam'), k2 = box.getAttribute('data-k');
+    var k2 = f.closest('.vi-cam').getAttribute('data-k');
     st.cerrados[k2] = !st.cerrados[k2];
-    pintar();
+    pintarTablero();
   }
 
-  // ---------- mapa del camión: clientes como en "Ver en mapa" y el camión en vivo ----------
-  var COL = '#1F6FD1';
+  // ---------- pestaña Ver en mapa (como la del Tablero, con los camiones asignados) ----------
+  var PALETA = ['#1F6FD1', '#2E9E44', '#8E44AD', '#F07F1D', '#0FA3B1', '#8D5524', '#D63384', '#7A8B12', '#3F3D99', '#C49000'];
+  var CLAVE_MP = 'ldVisorMapa';
+  var mp = { mapa: null, grupo: null, capas: {}, encuadrado: false, abierto: null, cfg: leerCfg() };
+  function leerCfg() { try { return Object.assign({ ocultas: {}, filtro: 'todos', recorrido: true }, JSON.parse(localStorage.getItem(CLAVE_MP)) || {}); } catch (e) { return { ocultas: {}, filtro: 'todos', recorrido: true }; } }
+  function guardarCfg() { try { localStorage.setItem(CLAVE_MP, JSON.stringify(mp.cfg)); } catch (e) { /* sin almacenamiento */ } }
   function svgCheck() { return '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.4l2.9 2.9 6.1-6.6" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'; }
   function svgCruz() { return '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></svg>'; }
-  function icono(c) {
+  function svgCamion() { return '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="currentColor" d="M2 6h11v9H2zM13 9h4l3 3v3h-7zM6 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm11 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg>'; }
+  function armarMapa() {
+    document.getElementById('v-mapa').innerHTML =
+      '<aside class="mp-lado" aria-label="Camiones en el mapa"><div class="mp-cab"><h2>Ver en mapa</h2><p class="mp-sub" id="mp-sub">Cargando…</p></div>' +
+      '<div class="mp-filtro" role="group" aria-label="Qué clientes mostrar"><button type="button" data-f="todos">Todos</button><button type="button" data-f="pend">Pendientes</button><button type="button" data-f="vis">Visitados</button></div>' +
+      '<div class="mp-acc"><button type="button" id="mp-todas">Mostrar todas</button><button type="button" id="mp-ninguna">Ocultar todas</button><button type="button" id="mp-encuadrar">Encuadrar</button></div>' +
+      '<label class="mp-switch"><input type="checkbox" role="switch" id="mp-rec"><span class="mp-sw2" aria-hidden="true"></span><span>Mostrar recorrido hecho<small>De cliente a cliente, en el orden de la hora de entrega</small></span></label>' +
+      '<ul class="mp-rutas" id="mp-rutas"></ul></aside>' +
+      '<div class="mp-mapa"><div id="mp-lienzo" role="region" aria-label="Mapa de clientes"></div>' +
+      '<details class="mp-ley"' + (window.matchMedia('(max-width: 820px)').matches ? '' : ' open') + '><summary>Referencias</summary>' +
+      '<span><i class="mk mk-pend" style="--r:#5B6573"><b>3</b></i>Pendiente (orden de visita)</span>' +
+      '<span><i class="mk mk-pend riesgo" style="--r:#5B6573"><b></b></i>En riesgo de llegar fuera de ventana</span>' +
+      '<span><i class="mk mk-ok" style="--r:#5B6573">' + svgCheck() + '</i>Entregado</span>' +
+      '<span><i class="mk mk-rech" style="--r:#5B6573">' + svgCruz() + '</i>Rechazado</span>' +
+      '<span class="mp-ley-rec"><i class="mp-ley-linea"></i>Recorrido hecho</span>' +
+      '<span><i class="mp-ley-cam">' + svgCamion() + '</i>Camión en vivo</span>' +
+      '<span class="mp-ley-n">El color del marcador es el de la ruta.</span></details></div>';
+    var raiz = document.getElementById('v-mapa');
+    raiz.querySelector('.mp-filtro').onclick = function (e) { var b = e.target.closest('[data-f]'); if (!b) return; mp.cfg.filtro = b.getAttribute('data-f'); guardarCfg(); dibujarMapa(); };
+    document.getElementById('mp-todas').onclick = function () { mp.cfg.ocultas = {}; guardarCfg(); dibujarMapa(); };
+    document.getElementById('mp-ninguna').onclick = function () { Object.keys(st.d).forEach(function (k) { mp.cfg.ocultas[k] = 1; }); guardarCfg(); dibujarMapa(); };
+    document.getElementById('mp-encuadrar').onclick = function () { encuadrar(); };
+    document.getElementById('mp-rec').onchange = function (e) { mp.cfg.recorrido = e.target.checked; guardarCfg(); dibujarMapa(); };
+    document.getElementById('mp-rutas').onclick = function (e) {
+      var chk = e.target.closest('input[data-pat]');
+      if (chk) { var p = chk.getAttribute('data-pat'); if (chk.checked) delete mp.cfg.ocultas[p]; else mp.cfg.ocultas[p] = 1; guardarCfg(); dibujarMapa(); return; }
+      var b = e.target.closest('[data-ir]'); if (!b) return;
+      var p2 = b.getAttribute('data-ir'); delete mp.cfg.ocultas[p2]; guardarCfg(); dibujarMapa(); encuadrar(p2);
+    };
+  }
+  function crearMapa() {
+    if (mp.mapa || !window.L) return;
+    mp.mapa = L.map('mp-lienzo', { zoomControl: true });
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(mp.mapa);
+    mp.grupo = L.layerGroup().addTo(mp.mapa);
+    mp.mapa.setView([-38.95, -68.06], 11);
+  }
+  function colores() { var c = {}; Object.keys(st.d).sort().forEach(function (k, i) { c[k] = PALETA[i % PALETA.length]; }); return c; }
+  function pasa(c) { return mp.cfg.filtro === 'pend' ? !c.est : mp.cfg.filtro === 'vis' ? !!c.est : true; }
+  function icono(c, col) {
     var cls, html, tam, anc;
     if (!c.est) { cls = 'mk mk-pend' + (c.riesgo === 'riesgo' ? ' riesgo' : '') + (c.st === 'vencido' ? ' vencido' : ''); html = '<b>' + (c.pos || '') + '</b>'; tam = [26, 34]; anc = [13, 33]; }
     else if (c.est === 'rechazado') { cls = 'mk mk-rech'; html = svgCruz(); tam = [20, 20]; anc = [10, 10]; }
     else { cls = 'mk mk-ok' + (c.est === 'parcial' ? ' parcial' : ''); html = svgCheck(); tam = [20, 20]; anc = [10, 10]; }
-    return L.divIcon({ className: 'mk-envoltura', html: '<i class="' + cls + '" style="--r:' + COL + '">' + html + '</i>', iconSize: tam, iconAnchor: anc, popupAnchor: [0, -anc[1] + 2] });
+    return L.divIcon({ className: 'mk-envoltura', html: '<i class="' + cls + '" style="--r:' + col + '">' + html + '</i>', iconSize: tam, iconAnchor: anc, popupAnchor: [0, -anc[1] + 2] });
   }
   var TXT = { '': 'Pendiente', entregado: 'Entregado', parcial: 'Entrega parcial', rechazado: 'Rechazado' };
-  function globo(c) {
+  function globo(k, c, col) {
     var est = c.dev ? (c.est === 'parcial' ? 'Devolución parcial' : 'Devolución') : TXT[c.est] || 'Pendiente';
     var det = c.est ? (c.hora ? (c.est === 'rechazado' ? 'Visitado' : 'Entregado') + ' a las ' + c.hora : '')
       : (c.eta ? 'Llegada estimada ~' + c.eta + (c.pos ? ' (' + c.pos + '.º en la secuencia)' : '') : '') + (c.riesgo === 'riesgo' ? ' · en riesgo de llegar fuera de ventana' : c.st === 'vencido' ? ' · ventana vencida' : '');
-    return '<div class="mp-globo"><p class="mp-g-cli">' + (c.cod ? esc(c.cod) + ' · ' : '') + esc(c.nombre) + '</p><p class="mp-g-dom">' + esc(c.dom || '') + '</p>' +
+    return '<div class="mp-globo"><p class="mp-g-ruta"><i style="background:' + col + '"></i>' + esc(k) + '</p><p class="mp-g-cli">' + (c.cod ? esc(c.cod) + ' · ' : '') + esc(c.nombre) + '</p><p class="mp-g-dom">' + esc(c.dom || '') + '</p>' +
       '<p class="mp-g-est est-' + (c.est || 'pend') + '"><b>' + est + '</b>' + (det ? ' ' + esc(det) : '') + '</p><p class="mp-g-ven">Ventana: ' + esc(c.ventana) + '</p></div>';
   }
-  function quitarMapa(k) { if (mapas[k]) { mapas[k].mapa.remove(); delete mapas[k]; } }
-  function dibujarMapa(k, el, m) {
-    if (!window.L) return;
-    if (!m || (!m.clientes.length && !m.camion)) { el.hidden = true; return; }
-    el.hidden = false;
-    var x = mapas[k];
-    if (x && x.el !== el) { quitarMapa(k); x = null; }
-    if (!x) {
-      var mapa = L.map(el, { scrollWheelZoom: false });
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(mapa);
-      x = mapas[k] = { mapa: mapa, el: el, capa: L.layerGroup().addTo(mapa), encuadrado: false };
-    }
-    x.capa.clearLayers();
+  function dibujarMapa() {
+    if (!mp.mapa) return;
+    var col = colores(), keys = Object.keys(st.d).sort(), cfg = mp.cfg, total = 0, ubic = 0, reabrir = null;
+    Array.prototype.forEach.call(document.querySelectorAll('#v-mapa .mp-filtro button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-f') === cfg.filtro)); });
+    document.getElementById('mp-rec').checked = !!cfg.recorrido;
+    mp.grupo.clearLayers(); mp.capas = {};
+    document.getElementById('mp-rutas').innerHTML = keys.map(function (k) {
+      var m = st.d[k].mapa || { clientes: [] }, c0 = col[k], oculta = !!cfg.ocultas[k], g = L.featureGroup();
+      var cl = m.clientes || [], hechos = cl.filter(function (c) { return !!c.est; }).length;
+      total += cl.length;
+      if (cfg.recorrido) {
+        var vis = cl.filter(function (c) { return c.est && c.t && c.ll; }).sort(function (a, b) { return a.t - b.t; });
+        if (vis.length > 1) g.addLayer(L.polyline(vis.map(function (c) { return c.ll; }), { color: c0, weight: 3.5, opacity: .6 }));
+      }
+      cl.forEach(function (c) {
+        if (!c.ll) return; ubic++;
+        if (!pasa(c)) return;
+        var clave = k + '|' + (c.cod || c.nombre), mk = L.marker(c.ll, { icon: icono(c, c0), title: c.nombre, riseOnHover: true, zIndexOffset: c.est ? 0 : 500 });
+        mk.bindPopup(globo(k, c, c0), { maxWidth: 280 }); mk.on('popupopen', function () { mp.abierto = clave; });
+        g.addLayer(mk);
+        if (mp.abierto === clave && !oculta) reabrir = mk;
+      });
+      if (m.camion) {
+        var min = Math.round((Date.now() - (m.camion.t || 0)) / 6e4);
+        g.addLayer(L.marker([m.camion.lat, m.camion.lng], { zIndexOffset: 1000, keyboard: false,
+          icon: L.divIcon({ className: 'mp-cam-env', iconSize: [86, 30], iconAnchor: [43, 30], html: '<span class="mp-cam' + (min > 10 ? ' viejo' : '') + '" style="--r:' + c0 + '">' + svgCamion() + esc(k.replace(/-(REC|PEND)$/, '')) + '</span>' }) })
+          .bindTooltip(esc(k) + ' · ubicación ' + (min < 1 ? 'recién' : 'hace ' + min + ' min')));
+      }
+      mp.capas[k] = g;
+      if (!oculta) mp.grupo.addLayer(g);
+      var pct = cl.length ? Math.round(hechos / cl.length * 100) : 0;
+      return '<li class="' + (oculta ? 'oculta' : '') + '" style="--r:' + c0 + '"><label class="mp-chk"><input type="checkbox" data-pat="' + esc(k) + '"' + (oculta ? '' : ' checked') + '><span class="mp-sw" aria-hidden="true"></span><span class="sr">Mostrar ' + esc(k) + '</span></label>' +
+        '<button type="button" class="mp-ruta" data-ir="' + esc(k) + '" title="Acercar el mapa a este camión"><span class="mp-pat">' + esc(k) + '</span><span class="mp-cho"></span>' +
+        '<span class="mp-av"><i style="width:' + pct + '%"></i></span><span class="mp-n">' + (cl.length ? hechos + '/' + cl.length : 'sin clientes') + '</span></button></li>';
+    }).join('');
+    var ult = keys.reduce(function (a, k) { return Math.max(a, +st.d[k].t || 0); }, 0);
+    document.getElementById('mp-sub').textContent = keys.length ? ubic + ' de ' + total + ' clientes ubicados' + (ult ? ' · datos de las ' + hhmm(ult) : '') : 'Todavía no hay información de hoy.';
+    if (!mp.encuadrado && keys.length) { if (encuadrar()) mp.encuadrado = true; }
+    if (reabrir) reabrir.openPopup();
+  }
+  function encuadrar(solo) {
     var pts = [];
-    // Recorrido hecho: de cliente visitado a cliente visitado, en el orden de la hora de visita.
-    var vis = m.clientes.filter(function (c) { return c.est && c.t; }).sort(function (a, b) { return a.t - b.t; });
-    if (vis.length > 1) L.polyline(vis.map(function (c) { return c.ll; }), { color: COL, weight: 3, opacity: .55 }).addTo(x.capa);
-    m.clientes.forEach(function (c) {
-      L.marker(c.ll, { icon: icono(c), title: c.nombre, zIndexOffset: c.est ? 0 : 500 }).bindPopup(globo(c), { maxWidth: 280 }).addTo(x.capa);
-      pts.push(c.ll);
+    Object.keys(mp.capas).forEach(function (k) {
+      if (solo ? k !== solo : mp.cfg.ocultas[k]) return;
+      mp.capas[k].eachLayer(function (l) { if (l.getLatLng) pts.push(l.getLatLng()); });
     });
-    if (m.camion) {
-      L.marker([m.camion.lat, m.camion.lng], { icon: L.divIcon({ className: 'vi-camion', html: '🚚', iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 1000 })
-        .bindTooltip('Camión' + (m.camion.t ? ' · ' + hhmm(m.camion.t) : '')).addTo(x.capa);
-      pts.push([m.camion.lat, m.camion.lng]);
-    }
-    if (!x.encuadrado && pts.length) { x.mapa.fitBounds(pts, { padding: [28, 28], maxZoom: 15 }); x.encuadrado = true; }
-    setTimeout(function () { x.mapa.invalidateSize(); }, 0);
+    if (!pts.length) return false;
+    mp.mapa.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 15 });
+    return true;
   }
 
   iniciar();
