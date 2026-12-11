@@ -1111,8 +1111,9 @@
         (motivosVisibles(c).length ? '<span class="motivo">' + esc(motivosVisibles(c).join(', ')) + '</span>' : '') +
         '</td><td><span class="car' + (abierto ? ' rot' : '') + '">▸</span><b>' + esc(c.cliente) + '</b>' + posOptimo(c) + chipAviso(c) + notaVentana(rOT) + '</td><td class="h-ot">' + lineaCliente(rOT, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td><td class="h-loc">' + esc(c.localidad) +
         '</td><td class="h-comp" style="font-size:13px">' + esc(c.comprobantes.join(', ')) + '</td><td class="n">' + plata(c.importe) + '</td><td class="n">' + num(c.bultos) + '</td><td class="n">' + num(c.cajones) + '</td></tr>';
-      if (abierto) {
-        h += '<tr class="prod"><td colspan="11">' + detalleApp(pat, c) + detalleProductos(c) + '</td></tr>';
+      if (abierto || conTodoElDetalle) {
+        // Para el visor externo van todos los detalles, cerrados: los abre él tocando el cliente.
+        h += '<tr class="prod"' + (abierto ? '' : ' hidden') + '><td colspan="11">' + detalleApp(pat, c) + detalleProductos(c) + '</td></tr>';
       }
     });
     return h + '</tbody></table></div>';
@@ -1265,7 +1266,7 @@
       h += filaH(e, abierto);
       if (abierto) h += '<div class="det">' + detalle(e, E, ahora) + '</div>';
     });
-    publicarVisor(cams, function (e) { return filaH(e, true) + '<div class="det">' + detalle(e, E, ahora) + '</div>'; }, '<div class="eje"><span>Camión</span><span>Estado</span>' + eje(E, ahora) + '<span class="n">Clientes</span><span class="n">Ritmo</span><span class="n">Fin est.</span></div>');
+    publicarVisor(cams, function (e) { conTodoElDetalle = true; try { return filaH(e, true) + '<div class="det">' + detalle(e, E, ahora) + '</div>'; } finally { conTodoElDetalle = false; } }, '<div class="eje"><span>Camión</span><span>Estado</span>' + eje(E, ahora) + '<span class="n">Clientes</span><span class="n">Ritmo</span><span class="n">Fin est.</span></div>');
     h += '</section>';
 
     // Columna de alertas, agrupadas por camión
@@ -1290,7 +1291,19 @@
   // mismo detalle del Tablero, pero solo de los camiones que el modulador les asignó. El Tablero del
   // modulador les publica ese HTML ya armado en tablero/{día}/{PAT} (cada minuto, si cambió); las reglas solo
   // dejan leer cada camión al visor que lo tiene asignado.
-  var visPub = { t: 0, firma: {}, dia: '' };
+  var visPub = { t: 0, firma: {}, dia: '' }, conTodoElDetalle = false;
+  // Datos del mapa de un camión para el visor: los clientes (como en Ver en mapa) y la última ubicación del camión.
+  function mapaVisor(pat) {
+    var d = datosMapa(), r = d && d.rutas.filter(function (x) { return x.pat === pat; })[0];
+    if (!r) return null;
+    var g = window.LTChoferes && LTChoferes.gps ? (LTChoferes.gps() || {})[pat] : null;
+    return {
+      clientes: r.clientes.filter(function (c) { return c.ll; }).map(function (c) {
+        return { cod: c.codigo, nombre: c.nombre, dom: [c.domicilio, c.localidad].filter(Boolean).join(', '), ll: c.ll, est: c.est, dev: c.dev ? 1 : 0, riesgo: c.riesgo || '', st: c.st || '', pos: c.pos || null, hora: c.hora || '', t: c.t || null, eta: c.eta || '', ventana: c.ventana || '' };
+      }),
+      camion: g && g.lat != null ? { lat: g.lat, lng: g.lng, t: g.tLocal || g.t || null } : null,
+    };
+  }
   function publicarVisor(cams, html, ejeH) {
     var C = window.LTChoferes;
     if (!modoApp() || !C || !C.patentesVisores || !C.publicarVisor) return;
@@ -1303,10 +1316,10 @@
     cams.forEach(function (e) {
       var pat = String(e.patente).toUpperCase(), base = pat.replace(/-(REC|PEND)$/, '');
       if (!pats[base]) return;
-      var h = html(e), f = h.length + ':' + hashTxt(h + ejeH);
+      var h = html(e), m = mapaVisor(pat), f = h.length + ':' + hashTxt(h + ejeH + JSON.stringify(m));
       if (visPub.firma[pat] === f) return;
       visPub.firma[pat] = f;
-      C.publicarVisor(dia, pat, { eje: ejeH, html: h, sem: e.sem || '' });
+      C.publicarVisor(dia, pat, { eje: ejeH, html: h, sem: e.sem || '', mapa: m });
     });
   }
   function hashTxt(t) { var x = 0; for (var i = 0; i < t.length; i++) x = (x * 31 + t.charCodeAt(i)) | 0; return x; }
