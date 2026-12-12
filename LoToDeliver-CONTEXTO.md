@@ -249,3 +249,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - 1.41.1: App: "Corregir monto de transferencia" en la ficha (último pago transferencia/mixto). Lee el último registro de dias/D/pagos/PAT (o el guardado en el celular, loc.reg) y agrega uno nuevo igual con los montos corregidos, transferido recalculado y correccion {antes, tPago, nota} (mismos comprobantes). Tablero y visor: el anterior figura "monto corregido después" y el nuevo "✎ monto corregido por el chofer"; la planilla de caja lo anota en Observaciones.
 
 - 1.41.2: Ruta óptima: hora habitual con más peso (PEN_MIN_HABITUAL 1 por minuto, TOL_HABITUAL 25 min; antes 0,35 y 30).
+
+- 1.41.3: Consultas equipo comercial: debajo de la patente va el chofer (el de la sesión de la app; si no abrió, el de Chess).

@@ -1819,7 +1819,9 @@
       var he = c.est ? horaEntrega(r.pat, c) : null, v = vt && vt.mapa ? vt.mapa[x.cod] : null;
       var llegada = c.est ? (he ? 'Visitado a las ' + hhmm(he.t) : 'Visitado') : pr && pr.eta ? (pr.enCliente ? 'El camión está en el cliente' : '~' + hhmm(pr.eta)) : '—';
       var riesgo = !c.est && pr ? { riesgo: 'Podría llegar fuera de su horario', justo: 'Llegaría justo antes de que cierre su horario', antes: 'Llegaría antes de que abra su horario', vencido: 'Su horario de entrega ya pasó' }[pr.riesgo] || '' : '';
-      h += '<div class="cs-ruta"><div class="cs-ruta-cab">' + chapa(r.pat) + '<div><b>' + esc(cam.chofer || '') + '</b></div><span class="cs-est ' + ruta[0] + '">' + ruta[1] + '</span></div>' +
+      // Chofer debajo de la patente: el que abrió la ruta en la app y, si todavía no la abrió, el de la planilla de Chess.
+      var dc = ch && ch.data && ch.data[r.pat], chofer = (ses && (ses.nombre || ses.usuario)) || cam.chofer || (dc && dc.chofer) || '';
+      h += '<div class="cs-ruta"><div class="cs-ruta-cab"><div class="cs-cam">' + chapa(r.pat) + '<span class="cs-chofer">' + (chofer ? esc(chofer) : 'Sin chofer asignado') + '</span></div><span class="cs-est ' + ruta[0] + '">' + ruta[1] + '</span></div>' +
         '<dl class="cs-dl"><dt>Estado del pedido</dt><dd>' + pillEstado(c) + '</dd>' +
         '<dt>' + (c.est ? 'Entrega' : 'Llegada estimada') + '</dt><dd><b class="cs-eta">' + llegada + '</b>' + (riesgo ? '<span class="cs-riesgo">' + riesgo + '</span>' : '') +
           (!c.est && pr && pr.pos ? '<span class="cs-sub">' + (pr.pos === 1 ? 'Es la próxima entrega del camión' : (pr.pos - 1) + ' entregas antes que la suya') + '</span>' : '') + '</dd>' +
