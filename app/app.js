@@ -1177,6 +1177,10 @@
       return '<li class="desc ' + est + '"><div class="d-cab"><b>' + esc(d.nombreCliente || d.cliente) + '</b><span class="pill ' + est + '">' + { pendiente: 'Esperando respuesta', aprobado: 'Aprobado', rechazado: 'Rechazado', sinenviar: 'Sin enviar' }[est] + '</span></div>' +
         '<p>Factura ' + esc(d.factura) + (d.items && d.items.length ? '</p><ul class="d-items">' + d.items.map(function (x) { return '<li>' + esc(x.sku + (x.desc ? ' · ' + x.desc : '')) + ' — <b>' + esc(cantTexto(x)) + '</b></li>'; }).join('') + '</ul><p>' : ' · SKU ' + esc(d.sku) + ' · ' + esc(d.cantidad) + ' u.') + '</p><p class="mot">' + esc(d.motivo) + (d.detalle ? ': ' + esc(d.detalle) : '') + '</p>' +
         (d.monto != null && d.estado !== 'pendiente' ? '<p class="monto">Monto a descontar: <b>$ ' + Number(d.monto).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + '</b></p>' : '') +
+        (verEstimado() && d.estado !== 'rechazado' && d.dia === DIA && d.pat === st.pat && d.items && d.items.length ? (function () {
+          var m = estimarDescuento(d.cliente, d.factura, d.items);
+          return m == null ? '' : '<div class="d-estim"><p>Monto estimado por el sistema: <b>$ ' + m.toLocaleString('es-AR', { maximumFractionDigits: 2 }) + '</b></p><small>' + TXT_ESTIMADO + '</small></div>';
+        })() : '') +
         (d.respuesta ? '<p class="resp"><b>' + esc(d.respondio || 'Modulador') + ':</b> ' + esc(d.respuesta) + '</p>' : '') +
         (d.adjunto && d.id ? '<button type="button" class="btn sec ancho d-pdf" data-pdf="' + esc(d.id) + '">📎 Ver ' + esc(d.adjunto.nombre || 'PDF') + '</button>' : '') +
         '<p class="hora">Pedido a las ' + hhmm(d.tLocal) + (d.tResp ? ' · respondido a las ' + hhmm(d.tResp) : '') + '</p></li>';
@@ -1571,6 +1575,25 @@
     var b = +x.bultos || 0, u = +x.unidades || 0;
     return (b ? b + (b === 1 ? ' bulto' : ' bultos') : '') + (b && u ? ' y ' : '') + (u ? u + (u === 1 ? ' unidad' : ' unidades') : '') || '0';
   }
+  // ---------- monto estimado del descuento (referencia para el chofer desde las 17:00) ----------
+  // Mismo cálculo que el Tablero: bultos y unidades pedidos × precio por bulto de la línea de la factura.
+  // Desde las 17:00 (sábados, desde las 13:00), con la hora del celular.
+  function verEstimado() { var d = new Date(); return d.getHours() >= (d.getDay() === 6 ? 13 : 17); }
+  function estimarDescuento(cod, factura, items) {
+    var c = ruta() && ruta().clientes[cod], fa = c && (c.facturas || []).filter(function (f) { return f.nro === factura; })[0];
+    if (!fa || !items.length) return null;
+    var codDe = function (x) { return String(x || '').split(' - ')[0].trim(); }, total = 0;
+    for (var i = 0; i < items.length; i++) {
+      var x = items[i], lin = (fa.items || []).filter(function (y) { return codDe(y.sku) === codDe(x.sku); })[0];
+      if (!lin) return null;
+      var ppb = lin.ppb || (lin.bultos > 0 ? lin.importe / lin.bultos : 0), upb = upbDe(lin), bu = +x.bultos || 0, un = +x.unidades || 0;
+      if (!ppb && lin.bultos > 0 && !(+lin.importe)) continue; // línea sin cargo: no hay nada que descontar
+      if (!ppb || (un && (!upb || un >= upb))) return null;
+      total += (bu + (un ? un / upb : 0)) * ppb;
+    }
+    return Math.round(total * 100) / 100;
+  }
+  var TXT_ESTIMADO = 'Es un monto estimado que calcula el sistema automáticamente con los precios de la factura. Es solo una referencia: el monto final lo define el modulador.';
   function formDescuento(pre) {
     var lista = clientes();
     var h = '<div class="hoja-cab"><div><h2>Pedido de descuento</h2><p>Lo responde el modulador desde el Tablero.</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
@@ -1579,6 +1602,7 @@
       '<label class="campo">Factura<select name="factura" required></select></label>' +
       '<fieldset class="campo skus"><legend>SKU y cantidad</legend><div id="f-skus"></div>' +
       '<button type="button" class="btn sec ancho" id="b-mas-sku">+ Agregar otro SKU de esta factura</button></fieldset>' +
+      (verEstimado() ? '<div class="d-estim" id="d-estim" hidden><p>Monto estimado del descuento: <b id="d-estim-m"></b></p><small>' + TXT_ESTIMADO + '</small></div>' : '') +
       '<label class="campo">Motivo<select name="motivo" required><option value="">Elegí el motivo</option>' + MOTIVOS_DESC.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join('') + '</select></label>' +
       '<label class="campo">Detalle<textarea name="detalle" rows="2" placeholder="Opcional"></textarea></label>' +
       '<button class="btn prim grande ancho" type="submit">Enviar pedido</button></form>';
@@ -1639,6 +1663,19 @@
     document.getElementById('b-mas-sku').onclick = function () { filaSku().querySelector('.s-sku').focus(); };
     filaSku();
     facturas();
+    // Desde las 17:00: el monto estimado se actualiza a medida que el chofer elige SKU y cantidades.
+    function pintarEstimado() {
+      var box = document.getElementById('d-estim'); if (!box) return;
+      var items = [];
+      Array.prototype.forEach.call($skus.querySelectorAll('.fila-sku'), function (r) {
+        var sku = r.querySelector('.s-sku').value, bu = Number(r.querySelector('.s-bul').value || 0), un = Number(r.querySelector('.s-uni').value || 0);
+        if (sku && bu + un > 0) items.push({ sku: sku, bultos: bu, unidades: un });
+      });
+      var m = items.length ? estimarDescuento(f.cliente.value, f.factura.value, items) : null;
+      box.hidden = m == null;
+      if (m != null) document.getElementById('d-estim-m').textContent = '$ ' + m.toLocaleString('es-AR', { maximumFractionDigits: 2 });
+    }
+    if (verEstimado()) { f.addEventListener('input', pintarEstimado); f.addEventListener('change', pintarEstimado); }
     f.onsubmit = function (ev) {
       ev.preventDefault();
       if (f.motivo.value === 'Otro' && !f.detalle.value.trim()) { avisar('Contá el motivo en el detalle.', true); return; }

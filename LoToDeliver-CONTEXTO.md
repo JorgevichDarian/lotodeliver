@@ -251,3 +251,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - 1.41.2: Ruta óptima: hora habitual con más peso (PEN_MIN_HABITUAL 1 por minuto, TOL_HABITUAL 25 min; antes 0,35 y 30).
 
 - 1.41.3: Consultas equipo comercial: debajo de la patente va el chofer (el de la sesión de la app; si no abrió, el de Chess).
+
+- 1.41.4: App: monto estimado del descuento (estimarDescuento, mismo cálculo que el Tablero) en el formulario y en la lista de pedidos, solo desde las 17:00 (sábados desde las 13:00, hora del celular), con aviso de que es una referencia y el monto final lo define el modulador.

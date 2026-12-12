@@ -375,3 +375,8 @@ legend small{font-weight:400;color:#5b6470}
 .cam-pend{color:#B54708;font-weight:600}
 .cartel-pend.rec{background:#5B3FA8}
 .cam-rec{color:#5B3FA8;font-weight:600}
+/* monto estimado del descuento (desde las 17:00) */
+.d-estim{background:#EEF4FF;border:1px solid #BCD0F5;border-radius:10px;padding:10px 12px;margin:6px 0 10px}
+.d-estim p{margin:0 0 4px;font-size:16px}
+.d-estim b{font:700 20px var(--cond)}
+.d-estim small{display:block;color:#3D4F70;font-size:13px;line-height:1.35}
