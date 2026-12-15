@@ -257,3 +257,4 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - 1.42.0: Bultos entregados sobre ruteados. choferes.js calcBultosDia (facturas sin NC; entregado todo, parcial las facturas entregadas o todo si no las marcó). Tablero, bloque Avance: "Bultos entregados X% n de m" (LTChoferes.bultosHoy). Histórico: bloque con gráfico por día y KPIs; viaja en avisosDias (out[d].bultos, también lee dias/D/visitas; la caché ldAvisosDia se recalcula si no tiene bultos).
 
 - 1.42.1: Bloque Avance: los bultos entregados van como segundo dato grande con su barra (dato-bu / medidor-bu), debajo del avance de clientes.
+- v1.42.2: planilla de caja (imprimir) lista todos los clientes; los no entregados figuran con estado "Pendiente" (o su estado de visita) y sin pago.
