@@ -396,6 +396,10 @@ window.LTUI = (function () {
   }
   // Publica la hoja de ruta camión por camión (rutas/{PAT}) y solo los que cambiaron: con muchos camiones
   // y el detalle de productos, un único envío de todo el día puede tardar más de lo que Firebase espera.
+  // Marca de versión de la hoja de ruta: las reglas de Firebase rechazan publicar o borrar una ruta sin
+  // ella, así un Tablero con una versión vieja no pisa los pendientes ni borra rutas que no salen de Chess.
+  var RUTA_V = 2;
+  function borrarRuta(p) { return fb.patch('dias/' + DIA + '/rutas/' + p, { borrar: true }).then(function () { return fb.del('dias/' + DIA + '/rutas/' + p); }); }
   function alLeerChess(ch, vt, nbReal) {
     if (!fb || !fb.sesion() || !esModulador() || publicando || !ch || !ch.data) return;
     if (ch.dia && ch.dia !== DIA) return; // lectura de Chess de otro día
@@ -410,7 +414,7 @@ window.LTUI = (function () {
     var ok = Object.assign({}, previas), fallas = [];
     Object.keys(ok).forEach(function (p) { if (!rutas[p]) delete ok[p]; });
     function uno(p, intento) {
-      var r = Object.assign({}, rutas[p], { at: fb.AHORA });
+      var r = Object.assign({}, rutas[p], { v: RUTA_V, at: fb.AHORA });
       return fb.put('dias/' + DIA + '/rutas/' + p, r).then(function () { ok[p] = firmas[p]; }, function (e) {
         if (intento < 2) return new Promise(function (res) { setTimeout(res, 2000 * intento); }).then(function () { return uno(p, intento + 1); });
         fallas.push(p + ' (' + e.message + ')');
@@ -421,7 +425,7 @@ window.LTUI = (function () {
     function hilo() { var p = cola.shift(); return p ? uno(p, 1).then(hilo) : Promise.resolve(); }
     for (var i = 0; i < 3; i++) trabajos.push(hilo());
     Promise.all(trabajos).then(function () {
-      return Promise.all(sobran.map(function (p) { return fb.del('dias/' + DIA + '/rutas/' + p).then(null, function () { /* se reintenta en la próxima lectura */ }); }));
+      return Promise.all(sobran.map(function (p) { return borrarRuta(p).then(null, function () { /* se reintenta en la próxima lectura */ }); }));
     }).then(function () {
       st.pub = { dia: DIA, firmas: ok, at: Date.now(), n: pats.length - fallas.length };
       guardar('ldTabPublicado', st.pub);
@@ -1042,7 +1046,7 @@ window.LTUI = (function () {
     var cl = Object.assign({}, prev.clientes || {}), maxN = Object.keys(cl).reduce(function (a, c) { return Math.max(a, cl[c].n || 0); }, 0);
     cods.sort(function (a, c) { return (base.clientes[a].n || 0) - (base.clientes[c].n || 0); }).forEach(function (c, i) { var o = Object.assign({}, base.clientes[c]); o.desde = p; o.n = maxN + i + 1; cl[c] = o; });
     var ruta = { pat: patBase(p), chofer: base.chofer || prev.chofer || '', cargas: prev.cargas || base.cargas || [], clientes: cl, paradas: null,
-      recarga: prev.recarga || { desde: p, por: quienSoy(), t: fb.AHORA }, at: fb.AHORA };
+      recarga: prev.recarga || { desde: p, por: quienSoy(), t: fb.AHORA }, v: RUTA_V, at: fb.AHORA };
     var quitar = {}; cods.forEach(function (c) { quitar[c] = null; });
     fb.put('dias/' + DIA + '/rutas/' + key, ruta).then(function () { return fb.patch('dias/' + DIA + '/rutas/' + p + '/clientes', quitar); })
       .then(function () { recAbierto = key; pintarCamiones(); if (listo) listo(); if (api.alCambiar) api.alCambiar(); }, function (e) { alert('No se pudo pasar a recarga: ' + e.message); if (b) b.disabled = false; });
@@ -1099,9 +1103,9 @@ window.LTUI = (function () {
   function unirPend(pat) {
     if (!fb || !fb.sesion() || !esModulador() || DIA !== LTFirebase.dia()) return Promise.resolve();
     var act = st.rutas && st.rutas[pat], r = conPend(pat, act);
-    if (!r) return act ? fb.del('dias/' + DIA + '/rutas/' + pat) : Promise.resolve(); // solo tenía pendientes y se descartaron todos
+    if (!r) return act ? borrarRuta(pat) : Promise.resolve(); // solo tenía pendientes y se descartaron todos
     if (act && clavesCli(act) === clavesCli(r)) return Promise.resolve();
-    r.at = fb.AHORA;
+    r.v = RUTA_V; r.at = fb.AHORA;
     return fb.put('dias/' + DIA + '/rutas/' + pat, r);
   }
   function curarPend() {

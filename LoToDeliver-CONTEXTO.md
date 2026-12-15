@@ -259,3 +259,4 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - 1.42.1: Bloque Avance: los bultos entregados van como segundo dato grande con su barra (dato-bu / medidor-bu), debajo del avance de clientes.
 - v1.42.2: planilla de caja (imprimir) lista todos los clientes; los no entregados figuran con estado "Pendiente" (o su estado de visita) y sin pago.
 - v1.43.0: pendientes de días anteriores unificados en la ruta del camión (store dias/HOY/pendientes/{PAT}, cliente con pend=día origen, cartel por cliente). Descartar por cliente desde la pestaña Tablero (pendientes/{PAT}/descartados). Migra las -PEND de hoy sin visitas. Regla nueva: dias/$dia/pendientes/$pat write modulador.
+- v1.43.1: rutas con marca v:2 (RUTA_V). Regla rutas/$pat: escribir exige v>=2 (salvo rutas sin v de días <= 2026-12-15) y borrar exige borrar:true antes (borrarRuta). Versiones viejas no pueden pisar ni borrar rutas.
