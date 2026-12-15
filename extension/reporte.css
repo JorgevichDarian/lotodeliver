@@ -781,6 +781,7 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .rm-check{border-top:3px solid #11663A}
 /* Histórico: clientes avisados */
 .h-graf .b-av{fill:#25A35A}
+.h-graf .b-bu{fill:#1F6FD1}
 .h-graf .b-au{fill:#C2410C;opacity:.85}
 /* Camiones hoy: que la tabla no se salga de la tarjeta */
 .ch-scroll{overflow-x:auto;max-width:100%}

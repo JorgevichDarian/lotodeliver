@@ -1214,6 +1214,11 @@
       '<p class="dato"><b>' + avance + '%</b> <span>' + tot.h + ' de ' + tot.t + ' clientes visitados</span></p>' +
       '<div class="medidor"><i style="width:' + avance + '%"></i></div>' +
       '<p class="pie">Faltan ' + Math.max(0, tot.t - tot.h) + ' clientes</p>' +
+      (function () {
+        var bu = modoApp() && window.LTChoferes && LTChoferes.bultosHoy ? LTChoferes.bultosHoy() : null;
+        if (!bu || !bu.tot) return '';
+        return '<p class="pie bultos-av" title="Bultos de los clientes entregados (en las entregas parciales, los de las facturas entregadas) sobre los bultos de las hojas de ruta del día">Bultos entregados <b>' + pct(bu.ent, bu.tot) + '</b> ' + nfB(bu.ent) + ' de ' + nfB(bu.tot) + ' bultos ruteados</p>';
+      })() +
       (modoApp() ? (function () {
         var f = cumplimientoFlota();
         return '<p class="pie opt-flota ' + nivelCump(f) + '" title="Visitas hechas en el orden de la ruta óptima calculada en la app, sobre las visitas hechas después de calcularla">Cumplimiento ruta óptima <b>' + pct(f.ok, f.n) + '</b> ' +
@@ -1422,6 +1427,38 @@
     });
     return g + '</svg>';
   }
+  function nfB(n) { return (Math.round(+n * 10) / 10).toLocaleString('es-AR'); }
+  // Bultos entregados sobre los ruteados por día (de la app de choferes; viene junto con los avisos).
+  function graficoBultos(dias) {
+    var W = Math.max(640, dias.length * 34), H = 200, pad = { l: 40, r: 10, t: 22, b: 34 };
+    var bw = (W - pad.l - pad.r) / dias.length, y = function (v) { return pad.t + (1 - v) * (H - pad.t - pad.b); };
+    var g = '<svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" class="h-graf" role="img" aria-label="Bultos entregados por día">';
+    [0, 0.25, 0.5, 0.75, 1].forEach(function (v) {
+      g += '<line x1="' + pad.l + '" x2="' + (W - pad.r) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="h-grid"/><text x="' + (pad.l - 6) + '" y="' + (y(v) + 4) + '" class="h-eje" text-anchor="end">' + Math.round(v * 100) + '%</text>';
+    });
+    dias.forEach(function (d, i) {
+      var b = d.av && d.av.bultos, x = pad.l + i * bw + bw * 0.18, w = bw * 0.64;
+      if (dias.length <= 16 || i % Math.ceil(dias.length / 16) === 0) g += '<text x="' + (x + w / 2) + '" y="' + (H - 12) + '" class="h-eje" text-anchor="middle">' + d.fecha.slice(8, 10) + '/' + d.fecha.slice(5, 7) + '</text>';
+      if (!b || !b.tot) { g += '<text x="' + (x + w / 2) + '" y="' + (y(0) - 5) + '" class="h-eje" text-anchor="middle">–</text>'; return; }
+      var v = Math.min(1, b.ent / b.tot);
+      g += '<rect x="' + x + '" y="' + y(v) + '" width="' + w + '" height="' + (y(0) - y(v)) + '" class="b-bu" rx="2"><title>' + d.fecha + ': ' + Math.round(v * 100) + '% de bultos entregados (' + nfB(b.ent) + ' de ' + nfB(b.tot) + ')</title></rect>';
+      if (dias.length <= 20) g += '<text x="' + (x + w / 2) + '" y="' + (y(v) - 4) + '" class="h-eje" text-anchor="middle">' + Math.round(v * 100) + '%</text>';
+    });
+    return g + '</svg>';
+  }
+  function bloqueBultos(fechas) {
+    if (!modoApp() || !hav) return '';
+    var dias = fechas.map(function (f) { return { fecha: f, av: hav[f] }; }), t = { tot: 0, ent: 0 };
+    var con = dias.filter(function (d) { return d.av && d.av.bultos && d.av.bultos.tot; });
+    if (!con.length) return '';
+    con.forEach(function (d) { t.tot += d.av.bultos.tot; t.ent += d.av.bultos.ent; });
+    var ult = con[con.length - 1].av.bultos;
+    return '<section class="h-bloque"><div class="h-kpis"><div class="cifra"><b>' + pct(t.ent, t.tot) + '</b><span>bultos entregados en el período, ' + nfB(t.ent) + ' de ' + nfB(t.tot) + ' ruteados</span></div>' +
+      '<div class="cifra"><b>' + pct(ult.ent, ult.tot) + '</b><span>último día (' + con[con.length - 1].fecha.slice(8, 10) + '/' + con[con.length - 1].fecha.slice(5, 7) + '): ' + nfB(ult.ent) + ' de ' + nfB(ult.tot) + '</span></div>' +
+      '<div class="cifra"><b>' + nfB(Math.round(t.tot / con.length)) + '</b><span>bultos ruteados por día en promedio</span></div></div>' +
+      '<h3>Bultos entregados sobre los ruteados del día</h3><div class="h-scroll">' + graficoBultos(dias) + '</div>' +
+      '<p class="h-nota">Entregado cuenta todos los bultos del cliente; entrega parcial, los de las facturas entregadas; no entregado y rechazado, ninguno. "–": día sin datos de la app de choferes.</p></section>';
+  }
   function bloqueAvisos(fechas) {
     if (!modoApp()) return '';
     if (!hav) return '<section class="h-bloque"><h3>Clientes avisados</h3><p class="h-vacio">' + (havLeyendo ? 'Calculando los avisos de cada día…' : 'Entrá con tu usuario en la pestaña App choferes para ver los avisos.') + '</p></section>';
@@ -1507,7 +1544,7 @@
         (ult ? '<div class="cifra"><b>' + pct(ult.ok, ult.pedidos) + '</b><span>último día guardado (' + ult.fecha.slice(8, 10) + '/' + ult.fecha.slice(5, 7) + ')</span></div>' : '') +
         '<div class="cifra"><b>' + dias.length + '</b><span>días con datos</span></div></div>' +
         '<h3>OT diario de la flota</h3><div class="h-scroll">' + graficoOT(dias) + '</div><p class="h-nota">Verde: 90% o más. Ámbar: de 75% a 89%. Rojo: menos de 75%.</p></section>';
-      h += bloqueAvisos(dias.map(function (d) { return d.fecha; }));
+      h += bloqueBultos(dias.map(function (d) { return d.fecha; })) + bloqueAvisos(dias.map(function (d) { return d.fecha; }));
       var cams = Object.keys(porCam).map(function (k) { return porCam[k]; }).sort(function (a, b) { return (a.pedidos ? a.ok / a.pedidos : 0) - (b.pedidos ? b.ok / b.pedidos : 0); });
       h += '<div class="h-dos"><section class="h-bloque"><h3>OT por camión</h3><table class="cli"><thead><tr><th>Camión</th><th>Chofer</th><th class="n">Días</th><th class="n">Pedidos</th><th class="n">Fuera de ventana</th><th class="n">OT</th></tr></thead><tbody>' +
         cams.map(function (c) { return '<tr><td>' + chapa(c.patente) + '</td><td>' + esc(c.chofer) + '</td><td class="n">' + c.dias + '</td><td class="n">' + c.pedidos + '</td><td class="n">' + (c.fuera + c.vencido) + '</td><td class="n"><b>' + pct(c.ok, c.pedidos) + '</b></td></tr>'; }).join('') +

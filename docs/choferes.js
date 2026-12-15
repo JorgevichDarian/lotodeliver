@@ -1386,17 +1386,40 @@ window.LTUI = (function () {
     });
     return r;
   }
+  // ---------- bultos entregados sobre los ruteados ----------
+  // Bultos de un cliente: los de sus facturas (sin notas de crédito). Entregado cuenta todo; parcial cuenta las
+  // facturas entregadas (si el chofer marcó cuáles; si no, todo); no entregado y rechazado, nada.
+  function esNC(f) { return /NOTA\s*(DE\s*)?CR[EÉ]D|N\.?\s*CR[EÉ]D|^N\.?C\.?[\s\-]|CREDITO/i.test(String(f.nro || '')) || +f.importe < 0; }
+  function bultosFact(f) { return (f.items || []).reduce(function (a, i) { return a + (+i.bultos || 0); }, 0); }
+  function calcBultosDia(rutas, visitas) {
+    var r = { tot: 0, ent: 0 };
+    Object.keys(rutas || {}).forEach(function (pat) {
+      var cl = (rutas[pat] || {}).clientes || {}, vs = (visitas && visitas[pat]) || {};
+      Object.keys(cl).forEach(function (cod) {
+        if (/^BROMA-/.test(cod)) return;
+        var fs = (cl[cod].facturas || []).filter(function (f) { return !esNC(f); }), b = fs.reduce(function (a, f) { return a + bultosFact(f); }, 0), v = vs[cod];
+        r.tot += b;
+        if (!v) return;
+        if (v.estado === 'entregado') r.ent += b;
+        else if (v.estado === 'parcial') r.ent += v.entregadas && v.entregadas.length ? fs.filter(function (f) { return v.entregadas.indexOf(f.nro) >= 0; }).reduce(function (a, f) { return a + bultosFact(f); }, 0) : b;
+      });
+    });
+    r.tot = Math.round(r.tot * 100) / 100; r.ent = Math.round(r.ent * 100) / 100;
+    return r;
+  }
   function avisosDias(fechas) {
     var hoy = LTFirebase.dia(), cache = leer('ldAvisosDia', {}), out = {};
-    var pend = fechas.filter(function (d) { if (d < hoy && cache[d]) { out[d] = cache[d]; return false; } return true; });
+    var pend = fechas.filter(function (d) { if (d < hoy && cache[d] && (cache[d].sinApp || cache[d].bultos)) { out[d] = cache[d]; return false; } return true; });
     var i = 0;
     function uno() {
       var d = pend[i++]; if (!d) return Promise.resolve();
-      if (d === DIA && st.rutas) { out[d] = calcAvisosDia(st.rutas, st.sesiones, st.avAuto); return uno(); }
+      if (d === DIA && st.rutas) { out[d] = calcAvisosDia(st.rutas, st.sesiones, st.avAuto); out[d].bultos = calcBultosDia(st.rutas, st.visitas); return uno(); }
       return Promise.all([fb.get('dias/' + d + '/sesiones'), fb.get('dias/' + d + '/avisosAuto')]).then(function (r) {
         if (!r[0]) { out[d] = null; if (d < hoy) cache[d] = { sinApp: true }; return; } // día sin app de choferes
-        return fb.get('dias/' + d + '/rutas').then(function (rutas) {
+        return Promise.all([fb.get('dias/' + d + '/rutas'), fb.get('dias/' + d + '/visitas')]).then(function (x) {
+          var rutas = x[0];
           out[d] = rutas ? calcAvisosDia(rutas, r[0], r[1]) : null;
+          if (out[d]) out[d].bultos = calcBultosDia(rutas, x[1]);
           if (d < hoy && out[d]) cache[d] = out[d];
         });
       }).then(null, function () { out[d] = null; }).then(uno);
@@ -2227,6 +2250,7 @@ window.LTUI = (function () {
     },
     // Paradas fijas del camión (control bromatológico) con la ciudad que habilita y si ya pasó.
     avisoAutoDe: function (pat) { return avisoAutoDe(pat); },
+    bultosHoy: function () { return st.rutas ? calcBultosDia(st.rutas, st.visitas) : null; },
     avisosDias: function (fechas) { return fb && fb.sesion() ? avisosDias(fechas) : Promise.resolve({}); },
     checklistDe: function (pat) { var c = checkDe(pat); return c ? { ok: c.ok, crit: !!(c.criticos && c.criticos.length), texto: textoCheck(c), detalle: detalleCheck(c) } : null; },
     checklistCierreDe: function (pat) { var c = (st.checkC || {})[pat]; return c ? { ok: c.ok, crit: !!(c.criticos && c.criticos.length), texto: textoCheck(c).replace(/^Checklist/, 'Cierre'), detalle: 'Checklist de cierre. ' + detalleCheck(c) } : null; },
