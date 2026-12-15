@@ -885,3 +885,8 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .dlg-pie{display:flex;justify-content:space-between;align-items:center;padding-top:8px}
 .ch-us-vend{margin-left:6px;max-width:220px}
 .ch-us-pats{margin-left:6px;width:200px;text-transform:uppercase}
+/* Pendiente de un día anterior, dentro de la ruta del camión */
+.chip-pend{display:inline-block;vertical-align:1px;margin-left:6px;background:#B54708;color:#fff;font:700 10.5px/1 var(--cond, inherit);letter-spacing:.06em;text-transform:uppercase;padding:3px 6px;border-radius:3px;white-space:nowrap}
+.pend-desc{margin-left:6px;font:600 12px/1 inherit;padding:3px 8px;border:1px solid #D0D5DD;border-radius:6px;background:#fff;color:#B42318;cursor:pointer}
+.pend-desc:hover{background:#FEF3F2;border-color:#FDA29B}
+.pend-desc:disabled{opacity:.5;cursor:default}

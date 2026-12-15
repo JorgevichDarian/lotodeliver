@@ -600,7 +600,7 @@
       var vis = c.vis, ll = usarOpt && st.opt.res.llegadas[c.codigo];
       return '<li><button type="button" class="cli' + (c.parada ? ' parada' : '') + (vis ? ' hecho ' + vis.estado : '') + (usarOpt && i === 0 ? ' prox' : '') + '" data-cod="' + esc(c.codigo) + '">' +
         '<span class="n' + (usarOpt ? ' opt' : '') + '">' + (vis ? (vis.estado === 'modulado' ? '✕' : '✓') : usarOpt ? i + 1 : (c.n || '·')) + '</span>' +
-        '<span class="cli-txt"><b>' + esc(c.nombre) + '</b><span>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</span>' +
+        '<span class="cli-txt"><b>' + esc(c.nombre) + (c.pend ? '<span class="chip-pend">Pendiente' + (typeof c.pend === 'string' ? ' ' + fechaCorta(c.pend) : '') + '</span>' : '') + '</b><span>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</span>' +
         (vis ? '<span class="cli-est">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + (vis.rechazadas && vis.rechazadas.length ? ': ' + vis.rechazadas.length + (vis.rechazadas.length === 1 ? ' factura rechazada' : ' facturas rechazadas') : '') + ' · ' + hhmm(vis.tLocal) + (st.local[c.codigo] ? ' · sin enviar' : '') + '</span>' + (conPagoPendiente(c.codigo) ? '<span class="cli-pp">⏳ Pago pendiente</span>' : '')
           : '<span class="cli-ven">' + esc(c.ventana || 'Sin ventana') + '</span>' + (!c.vis && (c.facturas || []).length ? '<span class="cli-cobrar">A cobrar ' + plata(totalCobrar(c)) + '</span>' : '') + (!c.vis && avisoDe(c.codigo) ? '<span class="cli-av">Avisado ' + hhmm(avisoDe(c.codigo).tLocal) + (avisoDe(c.codigo).vend && !avisoDe(c.codigo).veces ? ' por el vendedor' : '') + '</span>' : '') + (st.checkin && st.checkin.cod === c.codigo ? '<span class="cli-ci">En el cliente <b class="reloj-ci" data-t="' + st.checkin.tIn + '">' + reloj(st.checkin.tIn) + '</b></span>' : '') + lineaNC(c.codigo) + (usarOpt ? lineaLlegada(c, ll) : '')) +
         '</span><span class="cod">' + esc(c.codigo) + '</span></button></li>';
@@ -804,7 +804,7 @@
     if (ruta() && paradasDeRuta(ruta())[cod]) return fichaParada(cod);
     var c = ruta().clientes[cod], vis = visita(cod);
     var facts = c.facturas || [];
-    var h = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>' + esc(c.nombre) + '</h2><p>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</p>' +
+    var h = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>' + esc(c.nombre) + (c.pend ? ' <span class="chip-pend">Pendiente' + (typeof c.pend === 'string' ? ' del ' + fechaCorta(c.pend) : '') + '</span>' : '') + '</h2><p>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</p>' +
       '<p class="ven">Ventana: <b>' + esc(c.ventana || 'Sin ventana') + '</b>' + (c.pago ? ' · Pago pendiente: <b>' + esc(c.pago) + '</b>' : '') + '</p>' +
       (st.hab && st.hab[cod] ? '<p class="ven hab">Suele recibir cerca de las <b>' + ('0' + Math.floor(st.hab[cod].m / 60)).slice(-2) + ':' + ('0' + Math.round(st.hab[cod].m % 60)).slice(-2) + '</b> <small>(últimas ' + st.hab[cod].n + ' entregas)</small></p>' : '') + '</div>' +
       '<button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';

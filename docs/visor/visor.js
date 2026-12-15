@@ -346,7 +346,7 @@
             (x.cobroPendiente ? ' <span class="cp-cobro">✓ cobro del pago pendiente</span>' : '') +
             (x.correccion ? ' <span class="cp-cobro">✎ monto corregido por el chofer' + (x.correccion.antes != null ? ' (antes ' + plata(x.correccion.antes) + ')' : '') + (x.correccion.nota ? ': ' + esc(x.correccion.nota) : '') + '</span>' : '') + '</div>';
         }).join('') : '<span class="ch-sub">' + (ent ? '⚠ Sin registrar' : 'Sin registrar') + '</span>';
-        return '<tr class="' + (ent && !ps.length ? 'cp-falta' : '') + '"><td class="n">' + (c.n || '') + '</td><td><b>' + esc(cod) + '</b> ' + esc(c.nombre || '') + '<br><span class="ch-sub">' + esc(c.localidad || '') + '</span></td>' +
+        return '<tr class="' + (ent && !ps.length ? 'cp-falta' : '') + '"><td class="n">' + (c.n || '') + '</td><td><b>' + esc(cod) + '</b> ' + esc(c.nombre || '') + (c.pend ? ' <span class="chip-pend">Pendiente' + (typeof c.pend === 'string' ? ' ' + c.pend.split('-').reverse().slice(0, 2).join('/') : '') + '</span>' : '') + '<br><span class="ch-sub">' + esc(c.localidad || '') + '</span></td>' +
           '<td><span class="cp-est ' + esc(v ? v.estado : 'pend') + '">' + esc(v ? EST_VIS[v.estado] || v.estado : 'Pendiente') + '</span></td><td class="n">' + plata(totalCli(D, pat, c, cod)) + '</td><td>' + pagoTxt + '</td></tr>';
       }).join('');
       return '<details class="ch-card cp-cam" data-cam="' + esc(pat) + '"' + (cp.abiertos[pat] || (coinciCli && coinciCli.length) ? ' open' : '') + '><summary>' + chapa(pat) + '<span class="cp-chofer">' + esc(chofer) + (r.cargas && r.cargas.length ? '<small>' + (r.cargas.length > 1 ? 'Cargas ' : 'Carga ') + esc(r.cargas.join(', ')) + '</small>' : '') + '</span>' +
@@ -380,7 +380,7 @@
       var c = cl[cod], v = D.visitas[pat] && D.visitas[pat][cod], ps = pagosDeCli(D, pat, cod), x = ps[ps.length - 1];
       var ent = v && (v.estado === 'entregado' || v.estado === 'parcial');
       if (!ent && !x) { // no entregado: va igual al detalle, con su estado (sin visita = Pendiente)
-        filas.push('<tr class="noent"><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : 'Pendiente') + '</td><td class="n">' + p0(totalCli(D, pat, c, cod)) + '</td><td>—</td><td></td><td></td><td></td></tr>');
+        filas.push('<tr class="noent"><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + (c.pend ? ' <small>(pendiente' + (typeof c.pend === 'string' ? ' del ' + c.pend.split('-').reverse().slice(0, 2).join('/') : '') + ')</small>' : '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : 'Pendiente') + '</td><td class="n">' + p0(totalCli(D, pat, c, cod)) + '</td><td>—</td><td></td><td></td><td></td></tr>');
         return;
       }
       var cobrar = totalCli(D, pat, c, cod);
@@ -398,7 +398,7 @@
         if (x.cobroPendiente) notas.push(cod + ': quedó como pago pendiente y se cobró a las ' + hhmm(x.tLocal) + ' (' + (MET_PAGO[x.metodo] || x.metodo).toLowerCase() + ').');
         if (x.correccion) notas.push(cod + ': el chofer corrigió el monto de transferencia a las ' + hhmm(x.tLocal) + (x.correccion.antes != null ? ' (antes ' + plata(x.correccion.antes) + ')' : '') + (x.correccion.nota ? ': ' + x.correccion.nota : '') + '.');
       }
-      filas.push('<tr' + (!x ? ' class="falta"' : '') + '><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : '') + '</td><td class="n">' + p0(cobrar) + '</td>' +
+      filas.push('<tr' + (!x ? ' class="falta"' : '') + '><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + (c.pend ? ' <small>(pendiente' + (typeof c.pend === 'string' ? ' del ' + c.pend.split('-').reverse().slice(0, 2).join('/') : '') + ')</small>' : '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : '') + '</td><td class="n">' + p0(cobrar) + '</td>' +
         '<td>' + (x ? esc(MET_PAGO[x.metodo] || x.metodo) : '<b>SIN REGISTRAR</b>') + '</td><td class="n">' + (x && x.efectivo != null ? p0(x.efectivo) : '') + '</td>' +
         '<td class="n">' + (x && x.transferido ? p0(x.transferido) + (compsDe(x).length > 1 ? '<br><small>' + compsDe(x).length + ' transferencias</small>' : '') : x && compsDe(x).length ? '<small>sin monto</small>' : '') + '</td><td class="n">' + (x && x.aFavor ? p0(x.aFavor) : '') + '</td></tr>');
     });
@@ -421,7 +421,7 @@
       '.firma{margin-top:44px;border-top:1px solid #111;text-align:center;font-size:9pt;padding-top:3px}.liq{border:1.5px solid #111;margin-top:12px;padding:7px 10px;font-weight:bold}' +
       '.nota{font-size:7.5pt;color:#555;margin-top:6px}@media screen{html{background:#e5e7eb}body{background:#fff;margin:16px auto;padding:12mm;width:210mm;max-width:none;min-height:297mm;box-shadow:0 2px 12px rgba(0,0,0,.2)}}</style></head><body>' +
       '<div class="cab"><img src="' + logo + '" alt=""><div class="t"><h1>DISTRIBUIDORA LOGÍSTICA TOTAL SRL</h1><h2>Patagonia Argentina</h2></div><div class="caja">CAJA</div></div>' +
-      '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(patBase(pat)) + (/-PEND$/.test(pat) ? ' (Pendientes)' : /-REC$/.test(pat) ? ' (Recarga)' : '') + '</div></div>' +
+      '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + (r.cargasPend && r.cargasPend.length ? ' · pendientes: ' + esc(r.cargasPend.join(', ')) : '') + '</div><div><b>Patente:</b> ' + esc(patBase(pat)) + (/-PEND$/.test(pat) ? ' (Pendientes)' : /-REC$/.test(pat) ? ' (Recarga)' : '') + '</div></div>' +
       '<h3>Detalle de pago por cliente</h3><table class="det"><colgroup><col class="cod"><col><col class="ent"><col class="imp"><col class="pag"><col class="ef"><col class="tr"><col class="fav"></colgroup><thead><tr><th>N° cliente</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago</th><th class="n">Efectivo</th><th class="n">Transf. declarada</th><th class="n">A favor</th></tr></thead><tbody>' +
       (filas.join('') || '<tr><td colspan="8">Sin clientes.</td></tr>') + '</tbody></table>' +
       lista('Transferencias', trans, 'Importe') + '<div class="cols">' + lista('Cuenta corriente', cc, 'A cobrar') + lista('Pago pendiente', pend, 'A cobrar') + '</div>' +

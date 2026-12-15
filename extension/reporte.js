@@ -846,12 +846,42 @@
   function listaClientes0(pat) {
     var nbCli = (nb && nb.cli && nb.cli.p && nb.cli.p[pat]) || {};
     var dc = ch && ch.data && ch.data[pat];
-    if (dc) return cruzar(dc, nbCli);
+    if (dc) return cruzar(dc, nbCli).concat(pendientesCh(pat, dc, nbCli));
     return Object.keys(nbCli).map(function (id) {
       var x = nbCli[id];
-      return { codigo: id.indexOf('N:') ? id : '', cliente: (id.indexOf('N:') ? id + ' - ' : '') + x.nombre, domicilio: x.domicilio, nbEstado: x.estado, motivos: x.motivo ? [x.motivo] : [], horaNb: x.hora || null, seq: x.seq != null ? x.seq : null, n: x.n != null ? x.n : null, demora: x.demora != null ? x.demora : null, enCliente: x.enCliente || null, aviso: x.aviso || null, patAuto: x.patAuto || null, optPos: x.optPos || null, nc: x.nc || null, leidoNextbyn: true, est: estadoNextbyn(x.estado) };
+      return { codigo: id.indexOf('N:') ? id : '', cliente: (id.indexOf('N:') ? id + ' - ' : '') + x.nombre, domicilio: x.domicilio, nbEstado: x.estado, motivos: x.motivo ? [x.motivo] : [], horaNb: x.hora || null, seq: x.seq != null ? x.seq : null, n: x.n != null ? x.n : null, demora: x.demora != null ? x.demora : null, enCliente: x.enCliente || null, aviso: x.aviso || null, patAuto: x.patAuto || null, optPos: x.optPos || null, nc: x.nc || null, leidoNextbyn: true, est: estadoNextbyn(x.estado), pendOrigen: x.pend || null };
     });
   }
+  // Pendientes de días anteriores que el Tablero sumó a la ruta del camión: no están en la planilla de
+  // Chess de hoy, así que se arman con lo que se publicó en la hoja de ruta (facturas, importe, bultos).
+  function pendientesCh(pat, dc, nbCli) {
+    var pc = window.LTChoferes && LTChoferes.pendClientes ? LTChoferes.pendClientes(pat) : {}, ya = {};
+    dc.clientes.forEach(function (c) { var k = (/^\s*(\d+)/.exec(c.cliente) || [])[1]; if (k) ya[k] = 1; });
+    var l = Object.keys(pc).filter(function (k) { return !ya[k]; }).map(function (k) {
+      var x = pc[k], items = [];
+      (x.facturas || []).forEach(function (f) { (f.items || []).forEach(function (it) { items.push({ articulo: it.sku, bultos: it.bultos, importe: it.importe }); }); });
+      return { cliente: k + ' - ' + (x.nombre || ''), domicilio: x.domicilio || '', localidad: x.localidad || '', comprobantes: (x.facturas || []).map(function (f) { return f.nro; }),
+        importe: +x.importe || 0, bultos: items.reduce(function (a, it) { return a + (+it.bultos || 0); }, 0), cajones: +x.cajones || 0, items: items, motivos: [] };
+    });
+    return cruzar({ clientes: l }, nbCli).map(function (c) { c.pendOrigen = pc[c.codigo].pend; return c; });
+  }
+  // Cartel "Pendiente dd/mm" del cliente y, para el modulador, el botón para descartarlo.
+  function chipPend(pat, c) {
+    var o = c.pendOrigen;
+    if (!o) return '';
+    var f = typeof o === 'string' ? o.split('-').reverse().slice(0, 2).join('/') : '';
+    var puede = !conTodoElDetalle && !c.est && window.LTChoferes && LTChoferes.puedeDescartarPend && LTChoferes.puedeDescartarPend();
+    return ' <span class="chip-pend" title="Quedó sin visita en el reparto' + (f ? ' del ' + f : '') + ' y volvió hoy en esta ruta">Pendiente' + (f ? ' ' + f : '') + '</span>' +
+      (puede ? ' <button type="button" class="pend-desc" data-pend-desc="' + esc(pat + '|' + c.codigo) + '" title="Saca este cliente del reparto de hoy y no se vuelve a traer (por ejemplo, si fue un error por falta de información)">Descartar</button>' : '');
+  }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-pend-desc]');
+    if (!b || !window.LTChoferes) return;
+    ev.stopPropagation(); ev.preventDefault();
+    var x = b.getAttribute('data-pend-desc').split('|');
+    b.disabled = true;
+    LTChoferes.descartarPendCli(x[0], x[1]).then(function (ok) { if (!ok) b.disabled = false; });
+  }, true);
   function pct(a, b) { return b ? Math.round((a / b) * 100) + '%' : '—'; }
 
   // Mini línea del día de un cliente: ventana(s) sombreada(s) y la hora de entrega.
@@ -1088,13 +1118,13 @@
       ordenarClientes(pat, lista, ahora);
       return '<div class="dres"><span>' + msg + '</span><span>Clientes <b>' + lista.length + '</b></span><span>Entregados <b>' + lista.filter(function (c) { return c.est === 'entregado'; }).length + '</b></span>' + resumenOT(otDeCamion(pat, ahora)) + resumenOptimo(pat) + resumenDemora(lista) + resumenAvisos(lista) + resumenRiesgo(pat, ahora) + avisoOT() + '</div>' +
         '<div class="tabla-cli"><table class="cli"><thead><tr><th>Estado</th><th>Cliente</th><th class="h-ot">Ventana y entrega</th><th class="h-dem">Demora</th><th class="h-pago">Pago pendiente</th><th class="h-dom">Domicilio</th></tr></thead><tbody>' +
-        lista.map(function (c) { var r = evaluarOT(pat, c, ahora); return '<tr><td>' + pillEstado(c) + '</td><td><b>' + esc(c.cliente) + '</b>' + posOptimo(c) + chipAviso(c) + notaVentana(r) + '</td><td class="h-ot">' + lineaCliente(r, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        lista.map(function (c) { var r = evaluarOT(pat, c, ahora); return '<tr><td>' + pillEstado(c) + '</td><td><b>' + esc(c.cliente) + '</b>' + chipPend(pat, c) + posOptimo(c) + chipAviso(c) + notaVentana(r) + '</td><td class="h-ot">' + lineaCliente(r, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td></tr>'; }).join('') + '</tbody></table></div>';
     }
 
     // Con Chess: cruza cada cliente con su estado en Nextbyn.
-    var cs = sinRecarga(pat, cruzar(dc, nbCli));
+    var cs = listaClientes(pat); // con los pendientes de días anteriores y sin lo que pasó a la recarga
     // Totales de lo que queda en el camión (sin lo que pasó a la recarga).
-    var sumaCs = function (k) { return cs.length === dc.clientes.length ? +dc[k] || 0 : cs.reduce(function (a, c) { return a + (+c[k] || 0); }, 0); };
+    var sumaCs = function (k) { return cs.length === dc.clientes.length && !cs.some(function (c) { return c.pendOrigen; }) ? +dc[k] || 0 : cs.reduce(function (a, c) { return a + (+c[k] || 0); }, 0); };
     ordenarClientes(pat, cs, ahora);
     var nRe = cs.filter(function (c) { return c.est === 'rechazado' || c.est === 'parcial'; }).length;
     var nEnt = cs.filter(function (c) { return c.est === 'entregado'; }).length;
@@ -1109,7 +1139,7 @@
       var k = pat + '|' + c.cliente, abierto = !!clientesAbiertos[k], rOT = evaluarOT(pat, c, ahora);
       h += '<tr class="cl" data-cl="' + esc(k) + '"><td>' + pillEstado(c) +
         (motivosVisibles(c).length ? '<span class="motivo">' + esc(motivosVisibles(c).join(', ')) + '</span>' : '') +
-        '</td><td><span class="car' + (abierto ? ' rot' : '') + '">▸</span><b>' + esc(c.cliente) + '</b>' + posOptimo(c) + chipAviso(c) + notaVentana(rOT) + '</td><td class="h-ot">' + lineaCliente(rOT, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td><td class="h-loc">' + esc(c.localidad) +
+        '</td><td><span class="car' + (abierto ? ' rot' : '') + '">▸</span><b>' + esc(c.cliente) + '</b>' + chipPend(pat, c) + posOptimo(c) + chipAviso(c) + notaVentana(rOT) + '</td><td class="h-ot">' + lineaCliente(rOT, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td><td class="h-loc">' + esc(c.localidad) +
         '</td><td class="h-comp" style="font-size:13px">' + esc(c.comprobantes.join(', ')) + '</td><td class="n">' + plata(c.importe) + '</td><td class="n">' + num(c.bultos) + '</td><td class="n">' + num(c.cajones) + '</td></tr>';
       if (abierto || conTodoElDetalle) {
         // Para el visor externo van todos los detalles, cerrados: los abre él tocando el cliente.

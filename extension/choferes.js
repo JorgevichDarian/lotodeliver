@@ -177,10 +177,10 @@ window.LTUI = (function () {
     oyentes = [
       fb.escuchar('dias/' + DIA, function (v) {
         v = v || {};
-        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), ca = cambio('avAuto', v.avisosAuto), ck = cambio('check', v.checklist) | cambio('checkC', v.checklistCierre), cg = cambio('gps', v.gps), cnr = cambio('nr', v.noruteados), cpg = cambio('pagos', v.pagos);
+        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), ca = cambio('avAuto', v.avisosAuto), ck = cambio('check', v.checklist) | cambio('checkC', v.checklistCierre), cg = cambio('gps', v.gps), cnr = cambio('nr', v.noruteados), cpg = cambio('pagos', v.pagos), cpd = cambio('pend', v.pendientes);
         st.diaOk = true;
         var cr = cambio('rutas', v.rutas); if (cr) st.rutas = v.rutas || {};
-        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.avAuto = v.avisosAuto || {}; st.check = v.checklist || {}; st.checkC = v.checklistCierre || {}; st.gps = v.gps || {}; st.nr = v.noruteados || {}; st.pagos = v.pagos || {};
+        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.avAuto = v.avisosAuto || {}; st.check = v.checklist || {}; st.checkC = v.checklistCierre || {}; st.gps = v.gps || {}; st.nr = v.noruteados || {}; st.pagos = v.pagos || {}; st.pend = v.pendientes || {};
         if (cn) { pintarBadge(); pintarNC(); }
         if (cv) { pintarBadge(); pintarRechazos(); }
         if (cc) { pintarBadge(); pintarComodatos(); }
@@ -192,7 +192,8 @@ window.LTUI = (function () {
         if (cpg || cv || cr) pintarPagos();
         setTimeout(capturarNR, 0);
         setTimeout(traerPendientes, 0);
-        if (cv || cs || co || cn || cr || ca || ck) avisarCambio();
+        if (cpd || cr) setTimeout(curarPend, 0);
+        if (cv || cs || co || cn || cr || ca || ck || cpd) avisarCambio();
         if (ck) { pintarCamiones(); pintarBadge(); }
       }, err),
       fb.escuchar('descuentos', function (v) { st.desc = v || {}; st.descOk = true; pintarBadge(); pintarDescuentos(); if (api.alCambiar) api.alCambiar(); }, err, '&orderBy=' + encodeURIComponent('"dia"') + '&equalTo=' + encodeURIComponent('"' + DIA + '"')),
@@ -302,7 +303,7 @@ window.LTUI = (function () {
           patAuto: pat,
           aviso: s && s.avisos && s.avisos[cod] ? { t: s.avisos[cod].tLocal, hora: s.avisos[cod].hora, veces: s.avisos[cod].veces || 1 } : null,
           nc: !v && st.nc[pat] && st.nc[pat][cod] ? { estado: st.nc[pat][cod].estado, motivo: st.nc[pat][cod].motivo, nota: st.nc[pat][cod].nota || '', t: st.nc[pat][cod].tLocal } : null,
-          motivo: v ? [v.motivo, v.nota].filter(Boolean).join(': ') : '', fuente: 'app',
+          motivo: v ? [v.motivo, v.nota].filter(Boolean).join(': ') : '', fuente: 'app', pend: x.pend || null,
         };
         n++;
       });
@@ -388,6 +389,9 @@ window.LTUI = (function () {
       out[pat] = { pat: pat, chofer: String(dc.chofer || '').replace(/^\d+\s*-\s*/, ''), clientes: clientes, paradas: paradasRuta(clientes),
         cargas: (dc.planillas || []).filter(function (x) { return x != null && x !== ''; }).map(String) }; // números de carga (planillas) de Chess
     });
+    // Pendientes de días anteriores: van dentro de la ruta del camión (aunque hoy no tenga planilla en Chess).
+    Object.keys(st.pend || {}).forEach(function (p) { if (!out[p] && !tipoDer(p)) out[p] = null; });
+    Object.keys(out).forEach(function (p) { var r = conPend(p, out[p]); if (r) out[p] = r; else delete out[p]; });
     return out;
   }
   // Publica la hoja de ruta camión por camión (rutas/{PAT}) y solo los que cambiaron: con muchos camiones
@@ -399,7 +403,7 @@ window.LTUI = (function () {
     if (!pats.length) return;
     var firmas = {}; pats.forEach(function (p) { firmas[p] = JSON.stringify(rutas[p]); });
     var previas = st.pub.dia === DIA && st.pub.firmas ? st.pub.firmas : {};
-    var cambian = pats.filter(function (p) { return previas[p] !== firmas[p] || !(st.rutas && st.rutas[p]); });
+    var cambian = pats.filter(function (p) { return previas[p] !== firmas[p] || !(st.rutas && st.rutas[p]) || clavesCli(rutas[p]) !== clavesCli(st.rutas[p]); });
     var sobran = Object.keys(st.rutas || {}).filter(function (p) { return !rutas[p] && !tipoDer(p); }); // pendientes y recargas no salen de Chess
     if (!cambian.length && !sobran.length) return;
     publicando = true; st.pubProg = { hechos: 0, total: cambian.length + sobran.length }; pintarCamiones();
@@ -1059,14 +1063,75 @@ window.LTUI = (function () {
   }
 
   // ---------- planillas pendientes ----------
-  // Un reparto de días anteriores que quedó con clientes sin visita registrada (ni entrega ni rechazo)
-  // vuelve hoy como otro reparto: dias/HOY/rutas/{PAT}-PEND, con el cartel "Pendientes". Lo arma el
-  // Tablero (modulador) una vez por día, cuando ya está publicada la hoja de ruta de hoy. No se traen:
-  // los clientes con "no volver" del modulador, ni los que tienen todas sus facturas en una ruta de hoy.
-  // La ruta de origen queda marcada (arrastrada) para no traerla dos veces; si la planilla de hoy vuelve
-  // a quedar con pendientes, mañana se trae de nuevo. "Descartar" la borra de hoy y lo anota en el origen.
-  var DIAS_PEND = 7, pendScan = { dia: '', corriendo: false, t: 0 };
+  // Los clientes de días anteriores que quedaron sin visita registrada (ni entrega ni rechazo) vuelven hoy
+  // dentro de la ruta del mismo camión, cada uno con su cartel "Pendiente dd/mm". Se guardan aparte en
+  // dias/HOY/pendientes/{PAT} (para que no se pierdan cuando la ruta se vuelve a publicar desde Chess) y se
+  // suman a rutas/{PAT}. Lo arma el Tablero (modulador) una vez por día, cuando ya está publicada la hoja de
+  // ruta de hoy. No se traen: los clientes con "no volver" del modulador, ni los que tienen todas sus
+  // facturas en una ruta de hoy. La ruta de origen queda marcada (arrastrada) para no traerla dos veces.
+  // Cada pendiente se puede descartar desde la pestaña Tablero (queda anotado en pendientes/{PAT}/descartados).
+  var DIAS_PEND = 7, pendScan = { dia: '', corriendo: false, t: 0 }, unirT = {};
   function diaMenos(d, n) { var x = d.split('-'), t = new Date(+x[0], +x[1] - 1, +x[2] - n); return t.getFullYear() + '-' + ('0' + (t.getMonth() + 1)).slice(-2) + '-' + ('0' + t.getDate()).slice(-2); }
+  function clavesCli(r) { return JSON.stringify(Object.keys((r && r.clientes) || {}).sort()); }
+  function ddmm(d) { return String(d || '').split('-').reverse().slice(0, 2).join('/'); }
+  function chipPend(c) { return c && c.pend ? ' <span class="chip-pend" title="Quedó sin visita en el reparto' + (typeof c.pend === 'string' ? ' del ' + ddmm(c.pend) : '') + '">Pendiente' + (typeof c.pend === 'string' ? ' ' + ddmm(c.pend) : '') + '</span>' : ''; }
+  function pendDe(pat) { var P = st.pend && st.pend[pat]; return P && P.clientes ? P : null; }
+  // Ruta del camión con sus pendientes: los de Chess primero y después los pendientes, por día de origen.
+  function conPend(pat, r) {
+    var P = pendDe(pat), base = {};
+    Object.keys((r && r.clientes) || {}).forEach(function (c) { if (!r.clientes[c].pend) base[c] = r.clientes[c]; });
+    if (!P) return r ? Object.assign({}, r, { clientes: base }) : null;
+    var enRec = (st.rutas && st.rutas[pat + SUF_REC] && st.rutas[pat + SUF_REC].clientes) || {}, desc = P.descartados || {}, cl = Object.assign({}, base), n = 0;
+    Object.keys(base).forEach(function (c) { n = Math.max(n, +base[c].n || 0); });
+    var cods = Object.keys(P.clientes).filter(function (c) { return !base[c] && !enRec[c] && !desc[c]; }).sort(function (a, b) {
+      var x = P.clientes[a], y = P.clientes[b];
+      return String(x.origen || '').localeCompare(String(y.origen || '')) || (x.n || 0) - (y.n || 0);
+    });
+    if (!cods.length && !(r && Object.keys(base).length)) return null;
+    cods.forEach(function (c) { var o = Object.assign({}, P.clientes[c]); o.pend = o.origen || true; o.n = ++n; cl[c] = o; });
+    var out = Object.assign({ pat: pat, chofer: P.chofer || '', cargas: [] }, r || {}, { clientes: cl, paradas: paradasRuta(cl) });
+    var cp = (P.cargas || []).filter(function (x) { return (out.cargas || []).indexOf(x) < 0; });
+    if (cods.length && cp.length) out.cargasPend = cp; else delete out.cargasPend;
+    return out;
+  }
+  // Vuelve a armar rutas/{PAT} con los pendientes (al traerlos, al descartar uno, o si otro Tablero con una
+  // versión vieja publicó la ruta sin ellos).
+  function unirPend(pat) {
+    if (!fb || !fb.sesion() || !esModulador() || DIA !== LTFirebase.dia()) return Promise.resolve();
+    var act = st.rutas && st.rutas[pat], r = conPend(pat, act);
+    if (!r) return act ? fb.del('dias/' + DIA + '/rutas/' + pat) : Promise.resolve(); // solo tenía pendientes y se descartaron todos
+    if (act && clavesCli(act) === clavesCli(r)) return Promise.resolve();
+    r.at = fb.AHORA;
+    return fb.put('dias/' + DIA + '/rutas/' + pat, r);
+  }
+  function curarPend() {
+    if (!fb || !fb.sesion() || !esModulador() || DIA !== LTFirebase.dia() || !st.rutas || publicando) return;
+    Object.keys(st.pend || {}).forEach(function (pat) {
+      var r = conPend(pat, st.rutas[pat]);
+      if (r && st.rutas[pat] && clavesCli(r) === clavesCli(st.rutas[pat])) return;
+      if (!r && !st.rutas[pat]) return;
+      if (Date.now() - (unirT[pat] || 0) < 6e4) return;
+      unirT[pat] = Date.now();
+      unirPend(pat).then(null, function (e) { st.error = 'No se pudieron sumar los pendientes de ' + pat + ': ' + e.message; pintar(); });
+    });
+  }
+  // Planillas {PAT}-PEND de versiones anteriores (sin visitas ni pagos cargados): pasan a la ruta del camión.
+  function migrarPend(hoy) {
+    var ks = Object.keys(st.rutas || {}).filter(function (k) { return esPend(k) && !Object.keys(st.visitas[k] || {}).length && !Object.keys(st.pagos[k] || {}).length; });
+    return ks.reduce(function (cad, k) {
+      return cad.then(function () {
+        var r = st.rutas[k], pat = patBase(k), prev = pendDe(pat) || {}, cl = Object.assign({}, prev.clientes || {});
+        Object.keys(r.clientes || {}).forEach(function (c) { if (!/^BROMA-/.test(c)) cl[c] = Object.assign({}, r.clientes[c]); });
+        var orig = (r.pendientes && r.pendientes.origenes) || [];
+        var P = { pat: pat, chofer: r.chofer || prev.chofer || '', clientes: cl, cargas: (prev.cargas || []).concat((r.cargas || []).filter(function (c) { return (prev.cargas || []).indexOf(c) < 0; })), origenes: (prev.origenes || []).concat(orig), descartados: prev.descartados || null, t: fb.AHORA };
+        return fb.put('dias/' + hoy + '/pendientes/' + pat, P).then(function () {
+          st.pend = Object.assign({}, st.pend); st.pend[pat] = P;
+          return Promise.all(orig.map(function (o) { return fb.patch('dias/' + o.dia + '/rutas/' + o.ruta + '/arrastrada', { a: hoy, ruta: pat, pend: true }).then(null, function () {}); }));
+        }).then(function () { return fb.patch('dias/' + hoy + '/rutas/' + k, { borrar: true }); }).then(function () { return fb.del('dias/' + hoy + '/rutas/' + k); })
+          .then(function () { return unirPend(pat); });
+      });
+    }, Promise.resolve());
+  }
   function traerPendientes() {
     var hoy = LTFirebase.dia();
     if (!fb || !fb.sesion() || !esModulador() || !st.diaOk || DIA !== hoy || pendScan.corriendo || pendScan.dia === hoy || Date.now() - pendScan.t < 5 * 6e4) return;
@@ -1074,18 +1139,20 @@ window.LTUI = (function () {
     if (!normales.length) return; // se espera a que esté publicada la hoja de ruta de hoy
     pendScan.corriendo = true; pendScan.t = Date.now();
     var factHoy = {};
-    normales.forEach(function (p) { var cl = st.rutas[p].clientes || {}; Object.keys(cl).forEach(function (c) { (cl[c].facturas || []).forEach(function (f) { if (f.nro && f.nro !== 'Sin número') factHoy[f.nro] = 1; }); }); });
+    normales.forEach(function (p) { var cl = st.rutas[p].clientes || {}; Object.keys(cl).forEach(function (c) { if (!cl[c].pend) (cl[c].facturas || []).forEach(function (f) { if (f.nro && f.nro !== 'Sin número') factHoy[f.nro] = 1; }); }); });
     var dias = []; for (var i = DIAS_PEND; i >= 1; i--) dias.push(diaMenos(hoy, i));
-    Promise.all(dias.map(function (d) { var b = 'dias/' + d + '/'; return Promise.all([fb.get(b + 'rutas'), fb.get(b + 'visitas'), fb.get(b + 'noconcretadas')]); })).then(function (res) {
+    migrarPend(hoy).then(function () {
+      return Promise.all(dias.map(function (d) { var b = 'dias/' + d + '/'; return Promise.all([fb.get(b + 'rutas'), fb.get(b + 'visitas'), fb.get(b + 'noconcretadas')]); }));
+    }).then(function (res) {
       var nuevas = {}, marcas = [], porDia = {};
       res.forEach(function (r, i) { porDia[dias[i]] = r[0] || {}; });
-      // Ya se trajo si la planilla de destino sigue existiendo (o se descartó). Si alguien la borró (por
-      // ejemplo, un Tablero con una versión vieja que borraba las rutas que no salen de Chess), se trae de nuevo.
+      // Ya se trajo si el destino sigue existiendo (o se descartó). Si alguien lo borró (por ejemplo, un
+      // Tablero con una versión vieja que borraba las rutas que no salen de Chess), se trae de nuevo.
       function yaTraida(a) {
         if (!a) return false;
         if (a.descartada) return true;
-        if (a.a === hoy) return !!(st.rutas && st.rutas[a.ruta]);
-        return porDia[a.a] ? !!porDia[a.a][a.ruta] : true;
+        if (a.a === hoy) return a.pend ? !!pendDe(a.ruta) : !!(st.rutas && st.rutas[a.ruta]);
+        return porDia[a.a] && !a.pend ? !!porDia[a.a][a.ruta] : true;
       }
       res.forEach(function (r, i) {
         var d = dias[i], rutas = r[0] || {}, vis = r[1] || {}, nc = r[2] || {};
@@ -1100,34 +1167,48 @@ window.LTUI = (function () {
             return !(fs.length && fs.every(function (f) { return factHoy[f]; })); // ya volvió a rutearse hoy
           });
           if (!pend.length) return;
-          var pat = patBase(ru.pat || k), key = pat + SUF_PEND;
-          var x = nuevas[key] || (nuevas[key] = { pat: pat, chofer: '', clientes: {}, cargas: [], origenes: [] });
+          var pat = patBase(ru.pat || k);
+          var x = nuevas[pat] || (nuevas[pat] = { chofer: '', clientes: {}, cargas: [], origenes: [] });
           if (ru.chofer) x.chofer = ru.chofer;
-          (ru.cargas || []).forEach(function (c) { if (x.cargas.indexOf(c) < 0) x.cargas.push(c); });
-          pend.forEach(function (c) { var o = Object.assign({}, cl[c]); o.origen = (x.clientes[c] && x.clientes[c].origen) || cl[c].origen || d; x.clientes[c] = o; });
+          pend.forEach(function (c) {
+            var o = Object.assign({}, cl[c]); delete o.pend; o.origen = (x.clientes[c] && x.clientes[c].origen) || cl[c].origen || d; x.clientes[c] = o;
+            (ru.cargas || []).forEach(function (cg) { if (x.cargas.indexOf(cg) < 0) x.cargas.push(cg); });
+          });
           x.origenes.push({ dia: d, ruta: k, n: pend.length });
-          marcas.push({ dia: d, ruta: k, key: key });
+          marcas.push({ dia: d, ruta: k, pat: pat });
         });
       });
-      var keys = Object.keys(nuevas);
-      return keys.reduce(function (cad, key) {
+      return Object.keys(nuevas).reduce(function (cad, pat) {
         return cad.then(function () {
-          var x = nuevas[key], prev = (st.rutas && st.rutas[key]) || {}, cl = Object.assign({}, prev.clientes || {}, x.clientes);
-          var orden = Object.keys(cl).sort(function (a, b) { return String(cl[a].origen || '').localeCompare(String(cl[b].origen || '')) || (cl[a].n || 0) - (cl[b].n || 0); });
-          orden.forEach(function (c, i) { cl[c].n = i + 1; });
-          var po = (prev.pendientes && prev.pendientes.origenes) || [], origenes = po.concat(x.origenes);
-          var diasO = []; orden.forEach(function (c) { if (diasO.indexOf(cl[c].origen) < 0) diasO.push(cl[c].origen); }); diasO.sort();
-          var cargas = (prev.cargas || []).concat(x.cargas.filter(function (c) { return (prev.cargas || []).indexOf(c) < 0; }));
-          var ruta = { pat: x.pat, chofer: x.chofer || prev.chofer || '', clientes: cl, paradas: null, cargas: cargas, pendientes: { dias: diasO, origenes: origenes, t: fb.AHORA }, at: fb.AHORA };
-          return fb.put('dias/' + hoy + '/rutas/' + key, ruta).then(function () {
-            return Promise.all(marcas.filter(function (m) { return m.key === key; }).map(function (m) {
-              return fb.put('dias/' + m.dia + '/rutas/' + m.ruta + '/arrastrada', { a: hoy, ruta: key, t: fb.AHORA });
+          var x = nuevas[pat], prev = pendDe(pat) || {};
+          var P = { pat: pat, chofer: x.chofer || prev.chofer || '', clientes: Object.assign({}, prev.clientes || {}, x.clientes),
+            cargas: (prev.cargas || []).concat(x.cargas.filter(function (c) { return (prev.cargas || []).indexOf(c) < 0; })),
+            origenes: (prev.origenes || []).concat(x.origenes), descartados: prev.descartados || null, t: fb.AHORA };
+          return fb.put('dias/' + hoy + '/pendientes/' + pat, P).then(function () {
+            st.pend = Object.assign({}, st.pend); st.pend[pat] = P;
+            return Promise.all(marcas.filter(function (m) { return m.pat === pat; }).map(function (m) {
+              return fb.put('dias/' + m.dia + '/rutas/' + m.ruta + '/arrastrada', { a: hoy, ruta: pat, pend: true, t: fb.AHORA });
             }));
-          });
+          }).then(function () { return unirPend(pat); });
         });
       }, Promise.resolve()).then(function () { pendScan.dia = hoy; });
-    }).then(null, function (e) { st.error = 'No se pudieron traer las planillas pendientes: ' + e.message + '. Se reintenta en unos minutos.'; pintar(); })
+    }).then(null, function (e) { st.error = 'No se pudieron traer los pendientes: ' + e.message + '. Se reintenta en unos minutos.'; pintar(); })
       .then(function () { pendScan.corriendo = false; });
+  }
+  // Descarta un cliente pendiente (por ejemplo, si fue un error por falta de información): sale de la
+  // ruta de hoy y no se vuelve a traer.
+  function descartarPendCli(pat, cod) {
+    var P = pendDe(pat), x = P && P.clientes[cod];
+    if (!x || !esModulador()) return Promise.resolve(false);
+    var v = st.visitas[pat] && st.visitas[pat][cod];
+    if (!confirm('¿Descartás el pendiente ' + cod + ' ' + (x.nombre || '') + ' de ' + pat + (x.origen ? ' (del ' + String(x.origen).split('-').reverse().slice(0, 2).join('/') + ')' : '') + '?\n' +
+      (v ? 'Ojo: ya tiene una visita cargada hoy.\n' : '') + 'Sale del reparto de hoy y no se vuelve a traer.')) return Promise.resolve(false);
+    var por = (st.perfil && st.perfil.nombre) || fb.sesion().usuario, marca = { por: por, t: fb.AHORA };
+    return fb.put('dias/' + DIA + '/pendientes/' + pat + '/descartados/' + cod, marca).then(function () {
+      var d = Object.assign({}, P.descartados); d[cod] = marca;
+      st.pend = Object.assign({}, st.pend); st.pend[pat] = Object.assign({}, P, { descartados: d });
+      return unirPend(pat);
+    }).then(function () { return true; }, function (e) { alert('No se pudo descartar: ' + e.message); return false; });
   }
   function descartarPend(key, b) {
     var r = st.rutas && st.rutas[key];
@@ -1849,7 +1930,7 @@ window.LTUI = (function () {
       var c = cl[cod], v = D.visitas[pat] && D.visitas[pat][cod], ps = pagosDeCli(D, pat, cod), x = ps[ps.length - 1];
       var ent = v && (v.estado === 'entregado' || v.estado === 'parcial');
       if (!ent && !x) { // no entregado: va igual al detalle, con su estado (sin visita = Pendiente)
-        filas.push('<tr class="noent"><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : 'Pendiente') + '</td><td class="n">' + p0(totalCli(D, c, cod)) + '</td><td>—</td><td></td><td></td><td></td></tr>');
+        filas.push('<tr class="noent"><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + (c.pend ? ' <small>(pendiente' + (typeof c.pend === 'string' ? ' del ' + ddmm(c.pend) : '') + ')</small>' : '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : 'Pendiente') + '</td><td class="n">' + p0(totalCli(D, c, cod)) + '</td><td>—</td><td></td><td></td><td></td></tr>');
         return;
       }
       var cobrar = totalCli(D, c, cod);
@@ -1868,7 +1949,7 @@ window.LTUI = (function () {
         if (x.cobroPendiente) notas.push(cod + ': quedó como pago pendiente y se cobró a las ' + hhmm(x.tLocal) + ' (' + (MET_PAGO[x.metodo] || x.metodo).toLowerCase() + ').');
         if (x.correccion) notas.push(cod + ': el chofer corrigió el monto de transferencia a las ' + hhmm(x.tLocal) + (x.correccion.antes != null ? ' (antes ' + plata(x.correccion.antes) + ')' : '') + (x.correccion.nota ? ': ' + x.correccion.nota : '') + '.');
       }
-      filas.push('<tr' + (!x ? ' class="falta"' : '') + '><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : '') + '</td><td class="n">' + p0(cobrar) + '</td>' +
+      filas.push('<tr' + (!x ? ' class="falta"' : '') + '><td>' + esc(cod) + '</td><td>' + esc(c.nombre || '') + (c.pend ? ' <small>(pendiente' + (typeof c.pend === 'string' ? ' del ' + ddmm(c.pend) : '') + ')</small>' : '') + '</td><td>' + esc(v ? EST_VIS[v.estado] || v.estado : '') + '</td><td class="n">' + p0(cobrar) + '</td>' +
         '<td>' + (x ? esc(MET_PAGO[x.metodo] || x.metodo) : '<b>SIN REGISTRAR</b>') + '</td><td class="n">' + (x && x.efectivo != null ? p0(x.efectivo) : '') + '</td>' +
         // Monto declarado de transferencia (suma de los comprobantes que cargó el chofer).
         '<td class="n">' + (x && x.transferido ? p0(x.transferido) + (compsDe(x).length > 1 ? '<br><small>' + compsDe(x).length + ' transferencias</small>' : '') : x && compsDe(x).length ? '<small>sin monto</small>' : '') + '</td><td class="n">' + (x && x.aFavor ? p0(x.aFavor) : '') + '</td></tr>');
@@ -1892,7 +1973,7 @@ window.LTUI = (function () {
       '.firma{margin-top:44px;border-top:1px solid #111;text-align:center;font-size:9pt;padding-top:3px}.liq{border:1.5px solid #111;margin-top:12px;padding:7px 10px;font-weight:bold}' +
       '.nota{font-size:7.5pt;color:#555;margin-top:6px}@media screen{html{background:#e5e7eb}body{background:#fff;margin:16px auto;padding:12mm;width:210mm;max-width:none;min-height:297mm;box-shadow:0 2px 12px rgba(0,0,0,.2)}}</style></head><body>' +
       '<div class="cab"><img src="' + logo + '" alt=""><div class="t"><h1>DISTRIBUIDORA LOGÍSTICA TOTAL SRL</h1><h2>Patagonia Argentina</h2></div><div class="caja">CAJA</div></div>' +
-      '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + '</div><div><b>Patente:</b> ' + esc(patBase(pat)) + (esPend(pat) ? ' (Pendientes)' : esRec(pat) ? ' (Recarga)' : '') + '</div></div>' +
+      '<div class="datos"><div><b>Chofer:</b> ' + esc(chofer) + '</div><div><b>Fecha:</b> ' + fecha + '</div><div><b>Planillas:</b> ' + esc((r.cargas || []).join(', ')) + (r.cargasPend && r.cargasPend.length ? ' · pendientes: ' + esc(r.cargasPend.join(', ')) : '') + '</div><div><b>Patente:</b> ' + esc(patBase(pat)) + (esPend(pat) ? ' (Pendientes)' : esRec(pat) ? ' (Recarga)' : '') + '</div></div>' +
       '<h3>Detalle de pago por cliente</h3><table class="det"><colgroup><col class="cod"><col><col class="ent"><col class="imp"><col class="pag"><col class="ef"><col class="tr"><col class="fav"></colgroup><thead><tr><th>N° cliente</th><th>Cliente</th><th>Entrega</th><th class="n">A cobrar</th><th>Pago</th><th class="n">Efectivo</th><th class="n">Transf. declarada</th><th class="n">A favor</th></tr></thead><tbody>' +
       (filas.join('') || '<tr><td colspan="8">Sin clientes.</td></tr>') + '</tbody></table>' +
       lista('Transferencias', trans, 'Importe') +
@@ -1952,7 +2033,7 @@ window.LTUI = (function () {
             (x.cobroPendiente ? ' <span class="cp-cobro">✓ cobro del pago pendiente</span>' : '') +
             (x.correccion ? ' <span class="cp-cobro">✎ monto corregido por el chofer' + (x.correccion.antes != null ? ' (antes ' + plata(x.correccion.antes) + ')' : '') + (x.correccion.nota ? ': ' + esc(x.correccion.nota) : '') + '</span>' : '') + '</div>';
         }).join('') : '<span class="ch-sub">' + (ent ? '⚠ Sin registrar' : 'Sin registrar') + '</span>';
-        return '<tr class="' + (ent && !ps.length ? 'cp-falta' : '') + '"><td class="n">' + (c.n || '') + '</td><td><b>' + esc(cod) + '</b> ' + esc(c.nombre || '') + '<br><span class="ch-sub">' + esc(c.localidad || '') + '</span></td>' +
+        return '<tr class="' + (ent && !ps.length ? 'cp-falta' : '') + '"><td class="n">' + (c.n || '') + '</td><td><b>' + esc(cod) + '</b> ' + esc(c.nombre || '') + chipPend(c) + '<br><span class="ch-sub">' + esc(c.localidad || '') + '</span></td>' +
           '<td><span class="cp-est ' + esc(v ? v.estado : 'pend') + '">' + esc(est) + '</span></td><td class="n">' + plata(totalCli(D, c, cod)) + '</td><td>' + pagoTxt + '</td></tr>';
       }).join('');
       return '<details class="ch-card cp-cam" data-cam="' + esc(pat) + '"' + (abierto ? ' open' : '') + '><summary>' + chapa(pat) + '<span class="cp-chofer">' + esc(chofer) + (r.cargas && r.cargas.length ? '<small>' + (r.cargas.length > 1 ? 'Cargas ' : 'Carga ') + esc(r.cargas.join(', ')) + '</small>' : '') + '</span>' +
@@ -2213,6 +2294,11 @@ window.LTUI = (function () {
     conSesion: function () { return !!(fb && fb.sesion()); },
     listo: function () { return !!(api.activo() && st.rutas); },
     datosNb: datosNb,
+    // Pendientes de días anteriores dentro de la ruta del camión.
+    pendCli: function (pat, cod) { var r = st.rutas && st.rutas[pat], c = r && r.clientes && r.clientes[cod]; return c && c.pend ? c.pend : null; },
+    pendClientes: function (pat) { var r = st.rutas && st.rutas[pat], out = {}; Object.keys((r && r.clientes) || {}).forEach(function (c) { if (r.clientes[c].pend) out[c] = r.clientes[c]; }); return out; },
+    puedeDescartarPend: function () { return !!(fb && fb.sesion() && esModulador() && DIA === LTFirebase.dia()); },
+    descartarPendCli: descartarPendCli,
     gps: function () { return st.gps; },
     alLeerChess: alLeerChess,
     // El Tablero eligió el día de entrega: hoja de ruta, visitas y GPS de ese día.

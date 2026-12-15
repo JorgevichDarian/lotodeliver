@@ -148,6 +148,7 @@
         var x = idx[cod] || (idx[cod] = { cod: cod, nombre: '', rutas: [], nr: [] });
         if (!x.nombre) x.nombre = cl[cod].nombre || '';
         if (!x.vend && cl[cod].vend) x.vend = cl[cod].vend;
+        if (cl[cod].pend) x.pend = cl[cod].pend;
         x.rutas.push({ pat: pat, c: cl[cod] });
       });
     });
@@ -250,7 +251,7 @@
       var er = estadoRuta(r.pat), e = etasDe(r.pat, cache)[x.cod];
       eta = er.k === 'cerrada' ? '' : er.k === 'espera' ? '<span class="v-pill eta sin">ETA: sin salir</span>' : e ? '<span class="v-pill eta">ETA: ' + hhmm(e.eta) + '</span>' : '';
     }
-    return '<li><button type="button" class="v-op" data-cli="' + esc(x.cod) + '"><span class="v-op-txt"><b>' + esc(x.cod) + '</b> ' + esc(x.nombre) + (r && !st.vend && x.vend ? '<small>' + esc(x.vend.n) + '</small>' : '') + '</span>' +
+    return '<li><button type="button" class="v-op" data-cli="' + esc(x.cod) + '"><span class="v-op-txt"><b>' + esc(x.cod) + '</b> ' + esc(x.nombre) + (x.pend ? ' <span class="chip-pend">Pendiente</span>' : '') + (r && !st.vend && x.vend ? '<small>' + esc(x.vend.n) + '</small>' : '') + '</span>' +
       '<span class="v-pills">' + (s ? '<span class="v-pill ' + s.k + '">' + esc(s.txt) + '</span>' : x.nr.length ? '<span class="v-pill nr">No ruteado</span>' : '') + eta + '</span></button></li>';
   }
   function ordenCartera(x, cache) {
