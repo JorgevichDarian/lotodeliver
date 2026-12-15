@@ -1213,12 +1213,15 @@
       '<div class="grupo g-avance"><h2>Avance</h2>' +
       '<p class="dato"><b>' + avance + '%</b> <span>' + tot.h + ' de ' + tot.t + ' clientes visitados</span></p>' +
       '<div class="medidor"><i style="width:' + avance + '%"></i></div>' +
-      '<p class="pie">Faltan ' + Math.max(0, tot.t - tot.h) + ' clientes</p>' +
+      // Bultos entregados sobre los ruteados, con el mismo formato que el avance de clientes.
       (function () {
         var bu = modoApp() && window.LTChoferes && LTChoferes.bultosHoy ? LTChoferes.bultosHoy() : null;
         if (!bu || !bu.tot) return '';
-        return '<p class="pie bultos-av" title="Bultos de los clientes entregados (en las entregas parciales, los de las facturas entregadas) sobre los bultos de las hojas de ruta del día">Bultos entregados <b>' + pct(bu.ent, bu.tot) + '</b> ' + nfB(bu.ent) + ' de ' + nfB(bu.tot) + ' bultos ruteados</p>';
+        var pb = Math.min(100, Math.round(bu.ent / bu.tot * 100));
+        return '<p class="dato dato-bu" title="Bultos de los clientes entregados (en las entregas parciales, los de las facturas entregadas) sobre los bultos de las hojas de ruta del día"><b>' + pb + '%</b> <span>' + nfB(bu.ent) + ' de ' + nfB(bu.tot) + ' bultos entregados</span></p>' +
+          '<div class="medidor medidor-bu"><i style="width:' + pb + '%"></i></div>';
       })() +
+      '<p class="pie">Faltan ' + Math.max(0, tot.t - tot.h) + ' clientes</p>' +
       (modoApp() ? (function () {
         var f = cumplimientoFlota();
         return '<p class="pie opt-flota ' + nivelCump(f) + '" title="Visitas hechas en el orden de la ruta óptima calculada en la app, sobre las visitas hechas después de calcularla">Cumplimiento ruta óptima <b>' + pct(f.ok, f.n) + '</b> ' +

@@ -255,3 +255,5 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - 1.41.4: App: monto estimado del descuento (estimarDescuento, mismo cálculo que el Tablero) en el formulario y en la lista de pedidos, solo desde las 17:00 (sábados desde las 13:00, hora del celular), con aviso de que es una referencia y el monto final lo define el modulador.
 
 - 1.42.0: Bultos entregados sobre ruteados. choferes.js calcBultosDia (facturas sin NC; entregado todo, parcial las facturas entregadas o todo si no las marcó). Tablero, bloque Avance: "Bultos entregados X% n de m" (LTChoferes.bultosHoy). Histórico: bloque con gráfico por día y KPIs; viaja en avisosDias (out[d].bultos, también lee dias/D/visitas; la caché ldAvisosDia se recalcula si no tiene bultos).
+
+- 1.42.1: Bloque Avance: los bultos entregados van como segundo dato grande con su barra (dato-bu / medidor-bu), debajo del avance de clientes.
