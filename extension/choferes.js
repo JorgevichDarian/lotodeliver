@@ -415,6 +415,8 @@ window.LTUI = (function () {
     Object.keys(ok).forEach(function (p) { if (!rutas[p]) delete ok[p]; });
     function uno(p, intento) {
       var r = Object.assign({}, rutas[p], { v: RUTA_V, at: fb.AHORA });
+      var vieja = st.rutas && st.rutas[p];
+      if (vieja && vieja.arrastrada) r.arrastrada = vieja.arrastrada; // si se republica un día anterior, no se pierde la marca de pendientes ya traídos
       return fb.put('dias/' + DIA + '/rutas/' + p, r).then(function () { ok[p] = firmas[p]; }, function (e) {
         if (intento < 2) return new Promise(function (res) { setTimeout(res, 2000 * intento); }).then(function () { return uno(p, intento + 1); });
         fallas.push(p + ' (' + e.message + ')');
@@ -1106,6 +1108,7 @@ window.LTUI = (function () {
     if (!r) return act ? borrarRuta(pat) : Promise.resolve(); // solo tenía pendientes y se descartaron todos
     if (act && clavesCli(act) === clavesCli(r)) return Promise.resolve();
     r.v = RUTA_V; r.at = fb.AHORA;
+    if (act && act.arrastrada) r.arrastrada = act.arrastrada;
     return fb.put('dias/' + DIA + '/rutas/' + pat, r);
   }
   function curarPend() {
@@ -1128,7 +1131,8 @@ window.LTUI = (function () {
         Object.keys(r.clientes || {}).forEach(function (c) { if (!/^BROMA-/.test(c)) cl[c] = Object.assign({}, r.clientes[c]); });
         var orig = (r.pendientes && r.pendientes.origenes) || [];
         var P = { pat: pat, chofer: r.chofer || prev.chofer || '', clientes: cl, cargas: (prev.cargas || []).concat((r.cargas || []).filter(function (c) { return (prev.cargas || []).indexOf(c) < 0; })), origenes: (prev.origenes || []).concat(orig), descartados: prev.descartados || null, t: fb.AHORA };
-        return fb.put('dias/' + hoy + '/pendientes/' + pat, P).then(function () {
+        var Pm = Object.assign({}, P); delete Pm.descartados;
+        return fb.patch('dias/' + hoy + '/pendientes/' + pat, Pm).then(function () {
           st.pend = Object.assign({}, st.pend); st.pend[pat] = P;
           return Promise.all(orig.map(function (o) { return fb.patch('dias/' + o.dia + '/rutas/' + o.ruta + '/arrastrada', { a: hoy, ruta: pat, pend: true }).then(null, function () {}); }));
         }).then(function () { return fb.patch('dias/' + hoy + '/rutas/' + k, { borrar: true }); }).then(function () { return fb.del('dias/' + hoy + '/rutas/' + k); })
@@ -1152,6 +1156,10 @@ window.LTUI = (function () {
       res.forEach(function (r, i) { porDia[dias[i]] = r[0] || {}; });
       // Ya se trajo si el destino sigue existiendo (o se descartó). Si alguien lo borró (por ejemplo, un
       // Tablero con una versión vieja que borraba las rutas que no salen de Chess), se trae de nuevo.
+      function origenAnotado(d, k, pat) {
+        var P = st.pend && st.pend[patBase(pat)];
+        return !!(P && (P.origenes || []).some(function (o) { return o && o.dia === d && o.ruta === k; }));
+      }
       function yaTraida(a) {
         if (!a) return false;
         if (a.descartada) return true;
@@ -1162,7 +1170,7 @@ window.LTUI = (function () {
         var d = dias[i], rutas = r[0] || {}, vis = r[1] || {}, nc = r[2] || {};
         Object.keys(rutas).sort().forEach(function (k) {
           var ru = rutas[k];
-          if (!ru || yaTraida(ru.arrastrada)) return;
+          if (!ru || yaTraida(ru.arrastrada) || origenAnotado(d, k, ru.pat || k)) return;
           var cl = ru.clientes || {}, v = vis[k] || {}, n = nc[k] || {};
           var pend = Object.keys(cl).filter(function (c) {
             if (/^BROMA-/.test(c) || v[c]) return false;
@@ -1184,14 +1192,17 @@ window.LTUI = (function () {
       });
       return Object.keys(nuevas).reduce(function (cad, pat) {
         return cad.then(function () {
-          var x = nuevas[pat], prev = pendDe(pat) || {};
-          var P = { pat: pat, chofer: x.chofer || prev.chofer || '', clientes: Object.assign({}, prev.clientes || {}, x.clientes),
+          var x = nuevas[pat], prev = pendDe(pat) || {}, desc = prev.descartados || {}, cl = {};
+          Object.keys(x.clientes).forEach(function (c) { if (!desc[c] && !(prev.clientes && prev.clientes[c])) cl[c] = x.clientes[c]; });
+          var meta = { pat: pat, chofer: x.chofer || prev.chofer || '', t: fb.AHORA,
             cargas: (prev.cargas || []).concat(x.cargas.filter(function (c) { return (prev.cargas || []).indexOf(c) < 0; })),
-            origenes: (prev.origenes || []).concat(x.origenes), descartados: prev.descartados || null, t: fb.AHORA };
-          return fb.put('dias/' + hoy + '/pendientes/' + pat, P).then(function () {
+            origenes: (prev.origenes || []).concat(x.origenes.filter(function (o) { return !(prev.origenes || []).some(function (q) { return q && q.dia === o.dia && q.ruta === o.ruta; }); })) };
+          var b = 'dias/' + hoy + '/pendientes/' + pat;
+          return fb.patch(b, meta).then(function () { return Object.keys(cl).length ? fb.patch(b + '/clientes', cl) : null; }).then(function () {
+            var P = Object.assign({}, prev, meta, { clientes: Object.assign({}, prev.clientes || {}, cl) });
             st.pend = Object.assign({}, st.pend); st.pend[pat] = P;
             return Promise.all(marcas.filter(function (m) { return m.pat === pat; }).map(function (m) {
-              return fb.put('dias/' + m.dia + '/rutas/' + m.ruta + '/arrastrada', { a: hoy, ruta: pat, pend: true, t: fb.AHORA });
+              return fb.put('dias/' + m.dia + '/rutas/' + m.ruta + '/arrastrada', { a: hoy, ruta: pat, pend: true, t: fb.AHORA }).then(null, function () { /* el origen ya queda anotado en los pendientes de hoy */ });
             }));
           }).then(function () { return unirPend(pat); });
         });
