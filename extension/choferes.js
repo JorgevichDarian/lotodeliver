@@ -177,10 +177,10 @@ window.LTUI = (function () {
     oyentes = [
       fb.escuchar('dias/' + DIA, function (v) {
         v = v || {};
-        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), ca = cambio('avAuto', v.avisosAuto), ck = cambio('check', v.checklist) | cambio('checkC', v.checklistCierre), cg = cambio('gps', v.gps), cnr = cambio('nr', v.noruteados), cpg = cambio('pagos', v.pagos), cpd = cambio('pend', v.pendientes);
+        var cv = cambio('visitas', v.visitas), cs = cambio('sesiones', v.sesiones), co = cambio('optimo', v.optimo), cn = cambio('nc', v.noconcretadas), cc = cambio('com', v.comodatos), cm = cambio('ncman', v.ncmanual), ca = cambio('avAuto', v.avisosAuto), ck = cambio('check', v.checklist) | cambio('checkC', v.checklistCierre), cg = cambio('gps', v.gps), cnr = cambio('nr', v.noruteados), cpg = cambio('pagos', v.pagos), cpd = cambio('pend', v.pendientes), cof = cambio('ordenM', v.ordenManual);
         st.diaOk = true;
         var cr = cambio('rutas', v.rutas); if (cr) st.rutas = v.rutas || {};
-        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.avAuto = v.avisosAuto || {}; st.check = v.checklist || {}; st.checkC = v.checklistCierre || {}; st.gps = v.gps || {}; st.nr = v.noruteados || {}; st.pagos = v.pagos || {}; st.pend = v.pendientes || {};
+        st.visitas = v.visitas || {}; st.sesiones = v.sesiones || {}; st.optimo = v.optimo || {}; st.nc = v.noconcretadas || {}; st.com = v.comodatos || {}; st.ncman = v.ncmanual || {}; st.avAuto = v.avisosAuto || {}; st.check = v.checklist || {}; st.checkC = v.checklistCierre || {}; st.gps = v.gps || {}; st.nr = v.noruteados || {}; st.pagos = v.pagos || {}; st.pend = v.pendientes || {}; st.ordenM = v.ordenManual || {};
         if (cn) { pintarBadge(); pintarNC(); }
         if (cv) { pintarBadge(); pintarRechazos(); }
         if (cc) { pintarBadge(); pintarComodatos(); }
@@ -193,7 +193,7 @@ window.LTUI = (function () {
         setTimeout(capturarNR, 0);
         setTimeout(traerPendientes, 0);
         if (cpd || cr) setTimeout(curarPend, 0);
-        if (cv || cs || co || cn || cr || ca || ck || cpd) avisarCambio();
+        if (cv || cs || co || cn || cr || ca || ck || cpd || cof) avisarCambio();
         if (ck) { pintarCamiones(); pintarBadge(); }
       }, err),
       fb.escuchar('descuentos', function (v) { st.desc = v || {}; st.descOk = true; pintarBadge(); pintarDescuentos(); if (api.alCambiar) api.alCambiar(); }, err, '&orderBy=' + encodeURIComponent('"dia"') + '&equalTo=' + encodeURIComponent('"' + DIA + '"')),
@@ -244,6 +244,35 @@ window.LTUI = (function () {
     }, function () {});
   }
 
+  // ---------- orden fijado por el modulador ----------
+  // dias/DIA/ordenManual/{PAT}/{cod} = { pos: número de entrega del día (1 = primera), por, t }. La app del
+  // chofer recalcula la ruta óptima respetándolo; acá se aplica en el momento sobre el orden que se muestra.
+  function conOrdenFijo(pendOrd, fij, nVis) {
+    var f = pendOrd.filter(function (c) { return fij[c] && +fij[c].pos > 0; }).sort(function (a, b) { return fij[a].pos - fij[b].pos; });
+    if (!f.length) return pendOrd;
+    var resto = pendOrd.filter(function (c) { return f.indexOf(c) < 0; });
+    f.forEach(function (c) { resto.splice(Math.min(Math.max(0, fij[c].pos - 1 - nVis), resto.length), 0, c); });
+    return resto;
+  }
+  function ordenFijo(pat, cod) { var x = st.ordenM && st.ordenM[pat] && st.ordenM[pat][cod]; return x && +x.pos > 0 ? x : null; }
+  function fijarOrden(pat, cod, actual) {
+    var r = st.rutas && st.rutas[pat], cli = r && r.clientes && r.clientes[cod];
+    if (!cli || !esModulador()) return Promise.resolve(false);
+    var vis = st.visitas[pat] || {}, nVis = Object.keys(vis).filter(function (c) { return r.clientes[c]; }).length;
+    var nPend = Object.keys(r.clientes).length - nVis, x = ordenFijo(pat, cod);
+    var resp = prompt('¿En qué lugar tiene que ir ' + cod + ' ' + (cli.nombre || '') + ' entre los ' + nPend + ' clientes que le faltan a ' + pat + '?\n' +
+      '1 = la próxima entrega. Ahora está ' + (actual ? actual + '.º' : 'sin orden') + (x ? ' (fijado)' : '') + '.\n' +
+      'Dejalo vacío para quitar el orden fijado y que vuelva a decidir la ruta óptima.', x ? String(Math.max(1, x.pos - nVis)) : (actual ? String(actual) : '1'));
+    if (resp === null) return Promise.resolve(false);
+    resp = resp.trim();
+    var ruta = 'dias/' + DIA + '/ordenManual/' + pat + '/' + cod;
+    if (!resp) return x ? fb.del(ruta).then(function () { return true; }, function (e) { alert('No se pudo quitar: ' + e.message); return false; }) : Promise.resolve(false);
+    var n = parseInt(resp, 10);
+    if (!(n >= 1 && n <= nPend)) { alert('Poné un número entre 1 y ' + nPend + '.'); return Promise.resolve(false); }
+    return fb.put(ruta, { pos: nVis + n, por: (st.perfil && st.perfil.nombre) || fb.sesion().usuario, t: fb.AHORA })
+      .then(function () { return true; }, function (e) { alert('No se pudo guardar el orden: ' + e.message); return false; });
+  }
+
   // ---------- ruta óptima (calculada en la app) ----------
   // Planes del camión en orden de cálculo: [{ tLocal, orden: [códigos], km, fin, … }].
   function planes(pat) {
@@ -284,12 +313,13 @@ window.LTUI = (function () {
       var r = st.rutas[pat], s = st.sesiones[pat], vis = st.visitas[pat] || {}, cli = {};
       var c = { e: 0, p: 0, r: 0, pend: 0 };
       // Pendientes en el orden de la última ruta óptima (los que no están en ella, después, en el orden de la hoja).
-      var P = planes(pat), ult = P.length ? P[P.length - 1] : null, posOpt = {};
-      if (ult) {
+      var P = planes(pat), ult = P.length ? P[P.length - 1] : null, posOpt = {}, fij = (st.ordenM && st.ordenM[pat]) || {};
+      if (ult || Object.keys(fij).length) {
         var pendOrd = Object.keys(r.clientes || {}).filter(function (cod) { return !vis[cod]; }).sort(function (a, b) {
-          var pa = ult.orden.indexOf(a), pb = ult.orden.indexOf(b);
+          var pa = ult ? ult.orden.indexOf(a) : -1, pb = ult ? ult.orden.indexOf(b) : -1;
           return (pa < 0 ? 1e4 + (r.clientes[a].n || 0) : pa) - (pb < 0 ? 1e4 + (r.clientes[b].n || 0) : pb);
         });
+        pendOrd = conOrdenFijo(pendOrd, fij, Object.keys(vis).filter(function (c) { return r.clientes && r.clientes[c]; }).length);
         pendOrd.forEach(function (cod, i) { posOpt[cod] = i + 1; });
       }
       Object.keys(r.clientes || {}).forEach(function (cod) {
@@ -2386,6 +2416,8 @@ window.LTUI = (function () {
     pendClientes: function (pat) { var r = st.rutas && st.rutas[pat], out = {}; Object.keys((r && r.clientes) || {}).forEach(function (c) { if (r.clientes[c].pend) out[c] = r.clientes[c]; }); return out; },
     puedeDescartarPend: function () { return !!(fb && fb.sesion() && esModulador() && DIA === LTFirebase.dia()); },
     descartarPendCli: descartarPendCli,
+    ordenFijo: function (pat, cod) { var x = ordenFijo(pat, cod); if (!x) return null; var r = st.rutas[pat], vis = st.visitas[pat] || {}; return Math.max(1, x.pos - Object.keys(vis).filter(function (c) { return r && r.clientes && r.clientes[c]; }).length); },
+    fijarOrden: fijarOrden,
     gps: function () { return st.gps; },
     alLeerChess: alLeerChess,
     // El Tablero eligió el día de entrega: hoja de ruta, visitas y GPS de ese día.

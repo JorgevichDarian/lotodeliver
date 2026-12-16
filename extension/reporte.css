@@ -893,3 +893,7 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .rec-desarmar{margin-right:8px;font:600 12px/1 inherit;padding:5px 10px;border:1px solid #D0D5DD;border-radius:6px;background:#fff;color:#B42318;cursor:pointer}
 .rec-desarmar:hover{background:#FEF3F2;border-color:#FDA29B}
 .rec-desarmar:disabled{opacity:.5;cursor:default}
+/* Orden fijado por el modulador */
+.opt-pos.opt-fijo{background:#E0E7FF;color:#3730A3}
+.opt-mover{margin-left:6px;font:600 11.5px/1 inherit;padding:3px 8px;border:1px solid #D0D5DD;border-radius:6px;background:#fff;color:#344054;cursor:pointer;vertical-align:1px}
+.opt-mover:hover{background:#F2F4F7}

@@ -83,6 +83,7 @@
     var hayParada = P.ciudadesParada || {}, vista = {}, viol = 0;
     for (var i = 0; i < orden.length; i++) {
       var k = orden[i], v = P[k - 1].v;
+      if (P[k - 1].f != null && P[k - 1].f !== i) viol += Math.abs(P[k - 1].f - i); // orden fijado por el modulador
       if (P[k - 1].parada) vista[P[k - 1].ciudad] = true;
       else if (P[k - 1].ciudad && hayParada[P[k - 1].ciudad] && !vista[P[k - 1].ciudad]) viol++;
       t += M.min[prev][k];
@@ -134,12 +135,23 @@
     return { orden: mejor, costo: c };
   }
 
+  // Orden fijado por el modulador (P[i].f: lugar 0-based entre las paradas): se ponen en su lugar y el
+  // resto se acomoda alrededor (la búsqueda local no los mueve, porque sacarlos de su lugar cuesta 1e6).
+  function fijar(o, P) {
+    P = P || fijar.P;
+    var fij = o.filter(function (k) { return P[k - 1].f != null; }).sort(function (a, b) { return P[a - 1].f - P[b - 1].f; });
+    if (!fij.length) return o;
+    var resto = o.filter(function (k) { return P[k - 1].f == null; });
+    fij.forEach(function (k) { resto.splice(Math.min(P[k - 1].f, resto.length), 0, k); });
+    return resto;
+  }
   // P: paradas [{ v: ventanas, orden: número de la hoja de ruta }]. M: matriz con el origen en el índice 0.
   // t0: minutos desde las 0:00 en que sale desde el origen. servicio: minutos por cliente.
   function resolver(M, P, t0, servicio) {
     var n = P.length;
     if (!n) return { orden: [], det: [], fin: t0, tarde: 0, nTarde: 0, km: 0 };
     var f = function (o) { return evaluar(o, M, P, t0, servicio).costo; };
+    fijar.P = P;
     var todos = [];
     for (var i = 1; i <= n; i++) todos.push(i);
     var partidas = [];
@@ -209,7 +221,7 @@
         o.some(function (x, j) { if (P[x - 1].ciudad === p.ciudad && !P[x - 1].parada) { primero = j; return true; } return false; });
         if (primero >= 0 && pos > primero) { o.splice(pos, 1); o.splice(primero, 0, k); }
       });
-      return o;
+      return fijar(o);
     });
     var mejor = null;
     partidas.forEach(function (o) {
@@ -228,7 +240,7 @@
   function calcular(origen, clientes, t0, servicio, fetchFn) {
     var con = clientes.filter(function (c) { return c.ll && isFinite(c.ll[0]) && isFinite(c.ll[1]); });
     var sin = clientes.filter(function (c) { return con.indexOf(c) < 0; }).map(function (c) { return c.codigo; });
-    var P = con.map(function (c) { return { v: ventanas(c.ventana), orden: c.n, s: c.dem != null && isFinite(c.dem) ? +c.dem : null, w: +c.w || 0, h: c.hab != null && isFinite(c.hab) ? +c.hab : null, ciudad: c.ciudad || '', parada: !!c.parada }; });
+    var P = con.map(function (c) { return { f: c.fija != null && isFinite(c.fija) ? Math.max(0, Math.min(+c.fija, con.length - 1)) : null, v: ventanas(c.ventana), orden: c.n, s: c.dem != null && isFinite(c.dem) ? +c.dem : null, w: +c.w || 0, h: c.hab != null && isFinite(c.hab) ? +c.hab : null, ciudad: c.ciudad || '', parada: !!c.parada }; });
     P.ciudadesParada = {};
     P.forEach(function (p) { if (p.parada) P.ciudadesParada[p.ciudad] = true; });
     var pts = [origen].concat(con.map(function (c) { return c.ll; }));

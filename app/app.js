@@ -446,6 +446,7 @@
     var patIni = st.pat;
     cargarDemoras().then(function () { esperarRutaInicial(patIni, 0); });
     oyentesRuta.forEach(function (o) { o.cerrar(); });
+    st.fijos = undefined; st.fijosFirma = null;
     oyentesRuta = [fb.escuchar('dias/' + DIA + '/visitas/' + st.pat, function (v) {
       st.visitas = v || {};
       Object.keys(st.local).forEach(function (k) { if (st.visitas[k] && st.visitas[k].tLocal === st.local[k].tLocal) delete st.local[k]; });
@@ -456,6 +457,25 @@
       var pat = st.pat, auto = new Date(fin).getHours() === 23 && new Date(fin).getMinutes() === 59;
       dejarCamion();
       avisar(auto ? 'La jornada de ' + pat + ' se cerró automáticamente a las 23:59.' : 'El modulador cerró la jornada de ' + pat + '. Si seguís repartiendo, elegí el camión de nuevo.', true);
+    }, errorOyente), fb.escuchar('dias/' + DIA + '/ordenManual/' + st.pat, function (v) {
+      // El modulador movió el orden de algún cliente: se recalcula la ruta óptima respetándolo.
+      var antes = st.fijos, firma = JSON.stringify(v || {});
+      st.fijos = v || {};
+      if (antes === undefined) {
+        // Al abrir el camión: si el orden se fijó después de la última ruta óptima guardada, se recalcula.
+        st.fijosFirma = firma;
+        var tMax = Object.keys(st.fijos).reduce(function (a, c) { return Math.max(a, +st.fijos[c].t || 0); }, 0);
+        if (st.opt && tMax > st.opt.at) setTimeout(function () { calcularOptimo(!clientes().some(function (c) { return c.vis; })); }, 1500);
+        return;
+      }
+      if (firma === st.fijosFirma) return;
+      st.fijosFirma = firma;
+      var r = ruta(), nom = Object.keys(st.fijos).filter(function (c) { return !antes || !antes[c] || antes[c].pos !== st.fijos[c].pos; })
+        .map(function (c) { return (r && r.clientes[c] ? r.clientes[c].nombre : c) + ' (' + st.fijos[c].pos + '.ª entrega)'; });
+      st.avisoFijo = 'El modulador cambió el orden de la ruta' + (nom.length ? ': ' + nom.join(', ') : '') + '.';
+      avisar(st.avisoFijo + ' Se recalcula la ruta óptima.');
+      var empezo = clientes().some(function (c) { return c.vis; });
+      setTimeout(function () { calcularOptimo(!empezo); }, 300);
     }, errorOyente), fb.escuchar('dias/' + DIA + '/noconcretadas/' + st.pat, function (v) {
       var antes = st.nc || {};
       st.nc = v || {};
@@ -703,17 +723,23 @@
     calcularOptimo(true);
   }
 
+  // Orden fijado por el modulador desde el Tablero: { cod: { pos: número de entrega del día (1 = primera) } }.
+  // Devuelve el lugar (0-based) entre los pendientes, descontando las visitas ya hechas.
+  function lugarFijo(cod, nVis) {
+    var x = st.fijos && st.fijos[cod];
+    return x && +x.pos > 0 ? Math.max(0, +x.pos - 1 - nVis) : null;
+  }
   function calcularOptimo(desdeCD) {
     if (st.calculando || !window.LTOptimo) return;
     desdeCD = desdeCD === true;
-    var pend = clientes().filter(function (c) { return !c.vis; });
+    var pend = clientes().filter(function (c) { return !c.vis; }), nVis = clientes().length - pend.length;
     if (!pend.length) return;
     st.calculando = true; pintarClientes();
     var origen = null, servicio = servicioMin(), t0 = horaSalida();
     if (desdeCD && DIA === HOY) { var p0 = HOY.split('-'), ap = new Date(+p0[0], +p0[1] - 1, +p0[2]).getDay() === 6 ? 8 * 60 : 7 * 60 + 30; t0 = Math.max(t0, ap); }
     cargarDemoras().then(function () { return desdeCD ? CD_LL : ubicacion(); }).then(function (ll) {
       origen = ll;
-      return LTOptimo.calcular(origen, pend.map(function (c) { return { codigo: c.codigo, ll: c.ll, ventana: c.ventana, n: c.n, dem: c.parada ? (demoraDe(c.codigo) || c.demora || 15) : demoraDe(c.codigo), w: c.parada ? 0 : prioridadDe(c).w, hab: c.parada ? null : habitualDe(c.codigo), ciudad: c.ciudad || '', parada: !!c.parada }; }), t0, servicio);
+      return LTOptimo.calcular(origen, pend.map(function (c) { return { codigo: c.codigo, ll: c.ll, ventana: c.ventana, n: c.n, dem: c.parada ? (demoraDe(c.codigo) || c.demora || 15) : demoraDe(c.codigo), w: c.parada ? 0 : prioridadDe(c).w, hab: c.parada ? null : habitualDe(c.codigo), ciudad: c.ciudad || '', parada: !!c.parada, fija: lugarFijo(c.codigo, nVis) }; }), t0, servicio);
     }).then(function (res) {
       res.desdeCD = desdeCD;
       st.opt = { dia: DIA, pat: st.pat, uid: fb.sesion().uid, at: Date.now(), origen: origen, res: res, g: null, desdeCD: desdeCD };
@@ -724,7 +750,8 @@
         orden: res.orden, km: Math.round(res.km * 10) / 10, fin: Math.round(res.fin), nTarde: res.nTarde, servicio: res.servicio, fuente: res.fuente, desdeCD: desdeCD,
         tLocal: st.opt.at, t: fb.AHORA, uid: fb.sesion().uid, usuario: fb.sesion().usuario,
       });
-      avisar((desdeCD ? 'Ruta óptima inicial calculada desde el CD' : 'Ruta óptima recalculada desde tu ubicación') + (res.fuente === 'osrm' ? '.' : ' (sin conexión con el mapa de calles: distancias aproximadas).'));
+      var pre = st.avisoFijo ? st.avisoFijo + ' ' : ''; st.avisoFijo = '';
+      avisar(pre + (desdeCD ? 'Ruta óptima inicial calculada desde el CD' : 'Ruta óptima recalculada desde tu ubicación') + (res.fuente === 'osrm' ? '.' : ' (sin conexión con el mapa de calles: distancias aproximadas).'));
       trazarOptimo();
     }, function (e) { avisar(e.message, true); }).then(function () { st.calculando = false; pintarClientes(); pintarMapa(); });
   }

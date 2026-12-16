@@ -875,6 +875,13 @@
       (puede ? ' <button type="button" class="pend-desc" data-pend-desc="' + esc(pat + '|' + c.codigo) + '" title="Saca este cliente del reparto de hoy y no se vuelve a traer (por ejemplo, si fue un error por falta de información)">Descartar</button>' : '');
   }
   document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-mover]');
+    if (!b || !window.LTChoferes) return;
+    ev.stopPropagation(); ev.preventDefault();
+    var x = b.getAttribute('data-mover').split('|');
+    LTChoferes.fijarOrden(x[0], x[1], +x[2] || null);
+  }, true);
+  document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-desarmar]');
     if (!b || !window.LTChoferes) return;
     ev.stopPropagation(); ev.preventDefault();
@@ -939,7 +946,14 @@
     return '<span class="ot-res" title="Avisos de próximo cliente enviados por WhatsApp desde la app (el chofer abre el mensaje y lo envía)">Avisos WhatsApp <b>' + av.length + '</b> <small>' +
       (vis.length ? visAv.length + ' de ' + vis.length + ' visitados fueron avisados' : 'de ' + lista.length + ' clientes') + '</small></span>';
   }
-  function posOptimo(c) { return !c.est && c.optPos ? '<span class="opt-pos" title="Orden en la ruta óptima que calculó la app">' + c.optPos + '.º en ruta óptima</span>' : ''; }
+  function posOptimo(c, pat) {
+    if (c.est) return '';
+    var L = window.LTChoferes, fijo = L && L.ordenFijo && c.codigo ? L.ordenFijo(pat, c.codigo) : null;
+    var puede = !conTodoElDetalle && c.codigo && L && L.puedeDescartarPend && L.puedeDescartarPend() && L.fijarOrden;
+    var h = c.optPos ? (fijo ? '<span class="opt-pos opt-fijo" title="El modulador fijó el lugar de este cliente en la ruta">' + c.optPos + '.º · orden fijado</span>' : '<span class="opt-pos" title="Orden en la ruta óptima que calculó la app">' + c.optPos + '.º en ruta óptima</span>') : '';
+    if (puede) h += ' <button type="button" class="opt-mover" data-mover="' + esc(pat + '|' + c.codigo + '|' + (c.optPos || '')) + '" title="Fijar en qué lugar de la ruta va este cliente (prioridad especial)">' + (fijo ? 'Cambiar orden' : 'Mover') + '</button>';
+    return h;
+  }
   // ---------- demora en el cliente (check-in de la app → estado de la visita) ----------
   function fmtMin(m) { return (Math.round(m * 10) / 10).toFixed(1).replace('.', ',').replace(',0', '') + ' min'; }
   // Demora que usa el horario proyectado para un cliente: manual > historial de check-in > general.
@@ -1126,7 +1140,7 @@
       ordenarClientes(pat, lista, ahora);
       return '<div class="dres"><span>' + msg + '</span><span>Clientes <b>' + lista.length + '</b></span><span>Entregados <b>' + lista.filter(function (c) { return c.est === 'entregado'; }).length + '</b></span>' + resumenOT(otDeCamion(pat, ahora)) + resumenOptimo(pat) + resumenDemora(lista) + resumenAvisos(lista) + resumenRiesgo(pat, ahora) + avisoOT() + '</div>' +
         '<div class="tabla-cli"><table class="cli"><thead><tr><th>Estado</th><th>Cliente</th><th class="h-ot">Ventana y entrega</th><th class="h-dem">Demora</th><th class="h-pago">Pago pendiente</th><th class="h-dom">Domicilio</th></tr></thead><tbody>' +
-        lista.map(function (c) { var r = evaluarOT(pat, c, ahora); return '<tr><td>' + pillEstado(c) + '</td><td><b>' + esc(c.cliente) + '</b>' + chipPend(pat, c) + posOptimo(c) + chipAviso(c) + notaVentana(r) + '</td><td class="h-ot">' + lineaCliente(r, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        lista.map(function (c) { var r = evaluarOT(pat, c, ahora); return '<tr><td>' + pillEstado(c) + '</td><td><b>' + esc(c.cliente) + '</b>' + chipPend(pat, c) + posOptimo(c, pat) + chipAviso(c) + notaVentana(r) + '</td><td class="h-ot">' + lineaCliente(r, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td></tr>'; }).join('') + '</tbody></table></div>';
     }
 
     // Con Chess: cruza cada cliente con su estado en Nextbyn.
@@ -1147,7 +1161,7 @@
       var k = pat + '|' + c.cliente, abierto = !!clientesAbiertos[k], rOT = evaluarOT(pat, c, ahora);
       h += '<tr class="cl" data-cl="' + esc(k) + '"><td>' + pillEstado(c) +
         (motivosVisibles(c).length ? '<span class="motivo">' + esc(motivosVisibles(c).join(', ')) + '</span>' : '') +
-        '</td><td><span class="car' + (abierto ? ' rot' : '') + '">▸</span><b>' + esc(c.cliente) + '</b>' + chipPend(pat, c) + posOptimo(c) + chipAviso(c) + notaVentana(rOT) + '</td><td class="h-ot">' + lineaCliente(rOT, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td><td class="h-loc">' + esc(c.localidad) +
+        '</td><td><span class="car' + (abierto ? ' rot' : '') + '">▸</span><b>' + esc(c.cliente) + '</b>' + chipPend(pat, c) + posOptimo(c, pat) + chipAviso(c) + notaVentana(rOT) + '</td><td class="h-ot">' + lineaCliente(rOT, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td><td class="h-loc">' + esc(c.localidad) +
         '</td><td class="h-comp" style="font-size:13px">' + esc(c.comprobantes.join(', ')) + '</td><td class="n">' + plata(c.importe) + '</td><td class="n">' + num(c.bultos) + '</td><td class="n">' + num(c.cajones) + '</td></tr>';
       if (abierto || conTodoElDetalle) {
         // Para el visor externo van todos los detalles, cerrados: los abre él tocando el cliente.
