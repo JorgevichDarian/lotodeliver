@@ -263,3 +263,4 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.43.2: traída de pendientes ya no reescribe el nodo (patch de clientes/orígenes, nunca toca descartados); no vuelve a traer orígenes ya anotados en pendientes/{PAT}/origenes; republicar una ruta conserva arrastrada.
 - v1.43.3: antes de publicar rutas (alLeerChess→frescos) y en unirPend se releen rutas/pendientes de Firebase. lt-firebase escuchar: vigía de keep-alive (75 s sin eventos → reabre el stream).
 - v1.43.4: botón 'Desarmar recarga' en el detalle de la ruta -REC (pestaña Tablero): devuelve los clientes a su ruta de origen (desde) y borra la recarga; no deja si hay visitas cargadas.
+- v1.43.5: conPend no suma pendientes cuyo cliente hoy viene en la planilla de Chess de cualquier camión (codsChess).

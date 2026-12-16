@@ -391,7 +391,8 @@ window.LTUI = (function () {
     });
     // Pendientes de días anteriores: van dentro de la ruta del camión (aunque hoy no tenga planilla en Chess).
     Object.keys(st.pend || {}).forEach(function (p) { if (!out[p] && !tipoDer(p)) out[p] = null; });
-    Object.keys(out).forEach(function (p) { var r = conPend(p, out[p]); if (r) out[p] = r; else delete out[p]; });
+    var enChess = codsChess(out);
+    Object.keys(out).forEach(function (p) { var r = conPend(p, out[p], enChess); if (r) out[p] = r; else delete out[p]; });
     return out;
   }
   // Publica la hoja de ruta camión por camión (rutas/{PAT}) y solo los que cambiaron: con muchos camiones
@@ -1128,13 +1129,25 @@ window.LTUI = (function () {
   function chipPend(c) { return c && c.pend ? ' <span class="chip-pend" title="Quedó sin visita en el reparto' + (typeof c.pend === 'string' ? ' del ' + ddmm(c.pend) : '') + '">Pendiente' + (typeof c.pend === 'string' ? ' ' + ddmm(c.pend) : '') + '</span>' : ''; }
   function pendDe(pat) { var P = st.pend && st.pend[pat]; return P && P.clientes ? P : null; }
   // Ruta del camión con sus pendientes: los de Chess primero y después los pendientes, por día de origen.
-  function conPend(pat, r) {
+  // Clientes que hoy vienen en la planilla de Chess de algún camión: un pendiente que Chess ya volvió a
+  // asignar (a este camión o a otro) no se suma como pendiente.
+  function codsChess(rutas) {
+    var o = {};
+    Object.keys(rutas || {}).forEach(function (p) {
+      if (tipoDer(p) || !rutas[p]) return;
+      var cl = rutas[p].clientes || {};
+      Object.keys(cl).forEach(function (c) { if (!cl[c].pend) o[c] = p; });
+    });
+    return o;
+  }
+  function conPend(pat, r, enChess) {
+    enChess = enChess || codsChess(st.rutas);
     var P = pendDe(pat), base = {};
     Object.keys((r && r.clientes) || {}).forEach(function (c) { if (!r.clientes[c].pend) base[c] = r.clientes[c]; });
     if (!P) return r ? Object.assign({}, r, { clientes: base }) : null;
     var enRec = (st.rutas && st.rutas[pat + SUF_REC] && st.rutas[pat + SUF_REC].clientes) || {}, desc = P.descartados || {}, cl = Object.assign({}, base), n = 0;
     Object.keys(base).forEach(function (c) { n = Math.max(n, +base[c].n || 0); });
-    var cods = Object.keys(P.clientes).filter(function (c) { return !base[c] && !enRec[c] && !desc[c]; }).sort(function (a, b) {
+    var cods = Object.keys(P.clientes).filter(function (c) { return !base[c] && !enRec[c] && !desc[c] && !enChess[c]; }).sort(function (a, b) {
       var x = P.clientes[a], y = P.clientes[b];
       return String(x.origen || '').localeCompare(String(y.origen || '')) || (x.n || 0) - (y.n || 0);
     });
