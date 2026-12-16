@@ -875,6 +875,13 @@
       (puede ? ' <button type="button" class="pend-desc" data-pend-desc="' + esc(pat + '|' + c.codigo) + '" title="Saca este cliente del reparto de hoy y no se vuelve a traer (por ejemplo, si fue un error por falta de información)">Descartar</button>' : '');
   }
   document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-desarmar]');
+    if (!b || !window.LTChoferes) return;
+    ev.stopPropagation(); ev.preventDefault();
+    b.disabled = true;
+    LTChoferes.desarmarRecarga(b.getAttribute('data-desarmar')).then(function (ok) { if (!ok) b.disabled = false; });
+  }, true);
+  document.addEventListener('click', function (ev) {
     var b = ev.target.closest && ev.target.closest('[data-pend-desc]');
     if (!b || !window.LTChoferes) return;
     ev.stopPropagation(); ev.preventDefault();
@@ -1113,6 +1120,7 @@
     if (!dc) {
       var ids = Object.keys(nbCli);
       var msg = !ch ? (errCh ? 'Chess: ' + esc(errCh) : 'Tocá <b>Chess</b> arriba para sumar importes, bultos y cajones.') : 'Chess no tiene planilla con entrega hoy para ' + esc(pat) + '.';
+      if (/-REC$/.test(pat)) msg = (!conTodoElDetalle && window.LTChoferes && LTChoferes.puedeDesarmar && LTChoferes.puedeDesarmar(pat) ? '<button type="button" class="rec-desarmar" data-desarmar="' + esc(pat) + '" title="Devuelve los clientes a la ruta de la que salieron y borra la recarga">Desarmar recarga</button> ' : '') + 'Recarga armada desde el Tablero.';
       if (!ids.length) return '<div class="dres">' + msg + '</div>';
       var lista = listaClientes(pat);
       ordenarClientes(pat, lista, ahora);

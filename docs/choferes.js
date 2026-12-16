@@ -1082,6 +1082,37 @@ window.LTUI = (function () {
       .then(function () { if (!queda) recAbierto = ''; pintarCamiones(); }, function (e) { alert('No se pudo devolver: ' + e.message); if (b) b.disabled = false; });
   }
 
+  // Desarma una recarga que al final no sale: todos sus clientes vuelven a la ruta de la que salieron
+  // (o a la del camión) y la recarga se borra. Solo si ningún cliente tiene una visita cargada.
+  function desarmarRecarga(key) {
+    var r = st.rutas && st.rutas[key];
+    if (!r || tipoDer(key) !== 'rec' || !esModulador()) return Promise.resolve(false);
+    var vis = st.visitas[key] || {}, cods = Object.keys(r.clientes || {}), con = cods.filter(function (c) { return vis[c]; });
+    if (con.length) { alert('No se puede desarmar: ' + con.length + ' cliente(s) de la recarga ya tienen una visita cargada (' + con.join(', ') + ').'); return Promise.resolve(false); }
+    if (!confirm('¿Desarmás la recarga ' + key + '?\nSus ' + cods.length + ' cliente(s) vuelven a la ruta de la que salieron y la recarga se borra.')) return Promise.resolve(false);
+    var porDest = {};
+    cods.forEach(function (c) {
+      var cli = r.clientes[c], dest = cli.desde && !tipoDer(cli.desde) ? cli.desde : patBase(key);
+      (porDest[dest] = porDest[dest] || []).push(c);
+    });
+    // Primero se borra la recarga (así, si Chess se vuelve a leer en el medio, los clientes ya vuelven a su ruta).
+    return borrarRuta(key).then(function () {
+      return Object.keys(porDest).reduce(function (cad, dest) {
+        return cad.then(function () { return fb.get('dias/' + DIA + '/rutas/' + dest); }).then(function (dr) {
+          var cl = (dr && dr.clientes) || {}, n = Object.keys(cl).reduce(function (a, k) { return Math.max(a, cl[k].n || 0); }, 0), nuevos = {};
+          porDest[dest].sort(function (a, b) { return (r.clientes[a].n || 0) - (r.clientes[b].n || 0); }).forEach(function (c) {
+            if (cl[c]) return; // ya volvió (por ejemplo, con una lectura de Chess)
+            var o = Object.assign({}, r.clientes[c]); delete o.desde; o.n = ++n; nuevos[c] = o;
+          });
+          if (!Object.keys(nuevos).length) return null;
+          if (dr) return fb.patch('dias/' + DIA + '/rutas/' + dest + '/clientes', nuevos);
+          return fb.put('dias/' + DIA + '/rutas/' + dest, { pat: dest, chofer: r.chofer || '', cargas: r.cargas || [], clientes: nuevos, paradas: paradasRuta(nuevos), v: RUTA_V, at: fb.AHORA });
+        });
+      }, Promise.resolve());
+    }).then(function () { if (recAbierto === key) recAbierto = ''; pintarCamiones(); if (api.alCambiar) api.alCambiar(); return true; },
+      function (e) { alert('No se pudo desarmar la recarga: ' + e.message); return false; });
+  }
+
   // ---------- planillas pendientes ----------
   // Los clientes de días anteriores que quedaron sin visita registrada (ni entrega ni rechazo) vuelven hoy
   // dentro de la ruta del mismo camión, cada uno con su cartel "Pendiente dd/mm". Se guardan aparte en
@@ -2326,6 +2357,8 @@ window.LTUI = (function () {
       if (visorLimpio !== dia) { visorLimpio = dia; fb.get('tablero', '&shallow=true').then(function (x) { Object.keys(x || {}).forEach(function (k) { if (k < dia) fb.del('tablero/' + k); }); }, function () {}); }
     },
     enRecarga: function (pat) { var r = !tipoDer(pat) && st.rutas && st.rutas[String(pat).toUpperCase() + SUF_REC]; return r && r.clientes ? r.clientes : null; },
+    puedeDesarmar: function (key) { return !!(fb && fb.sesion() && esModulador() && DIA === LTFirebase.dia() && tipoDer(key) === 'rec' && st.rutas && st.rutas[key]); },
+    desarmarRecarga: desarmarRecarga,
     puedeRecarga: function () { return !!(fb && fb.sesion() && esModulador() && st.rutas && DIA === LTFirebase.dia() && Object.keys(st.rutas).some(function (p) { return !tipoDer(p); })); },
     nuevaRecarga: nuevaRecarga,
     activo: function () { return !!(fb && fb.sesion() && st.perfil && cfg.fuente === 'app'); },
