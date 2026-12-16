@@ -681,7 +681,8 @@ window.LTUI = (function () {
   function leerMonto(txt) {
     txt = String(txt == null ? '' : txt).trim().replace(/\$|\s/g, '');
     if (!txt) return null;
-    if (/,\d{1,2}$/.test(txt)) txt = txt.replace(/\./g, '').replace(',', '.'); else txt = txt.replace(/,/g, '');
+    var m = /^(.*)[.,;](\d{1,2})$/.exec(txt); // los centavos son el último separador con 1 o 2 dígitos; el resto, miles
+    txt = m ? m[1].replace(/[.,;]/g, '') + '.' + m[2] : txt.replace(/[.,;]/g, '');
     var n = Number(txt);
     return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null;
   }

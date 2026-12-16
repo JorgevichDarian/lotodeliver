@@ -1348,7 +1348,10 @@
   function leerPesos(txt) {
     var t = String(txt == null ? '' : txt).replace(/\$|\s/g, '');
     if (t === '') return null;
-    if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else t = t.replace(/[.,]/g, '');
+    // El último separador (punto, coma o punto y coma) seguido de 1 o 2 dígitos al final son los centavos;
+    // los demás separadores son de miles. Así "31.453,14", "31.453.14" y "31,453.14" dan 31453,14.
+    var m = /^(.*)[.,;](\d{1,2})$/.exec(t);
+    t = m ? m[1].replace(/[.,;]/g, '') + '.' + m[2] : t.replace(/[.,;]/g, '');
     var n = Number(t);
     return isFinite(n) && n >= 0 ? n : NaN;
   }
@@ -1515,9 +1518,8 @@
       ev.preventDefault();
       var ef = null;
       if (conEf) {
-        var t = String(f.ef.value || '').replace(/\$|\s/g, '');
-        if (/,\d{1,2}$/.test(t)) t = t.replace(/\./g, '').replace(',', '.'); else t = t.replace(/[.,]/g, '');
-        ef = t === '' ? NaN : Number(t);
+        ef = leerPesos(f.ef.value);
+        if (ef == null) ef = NaN;
         if (!(ef >= 0)) { avisar('Poné el monto que entregó en efectivo.', true); f.ef.focus(); return; }
       }
       if (conComp) {
