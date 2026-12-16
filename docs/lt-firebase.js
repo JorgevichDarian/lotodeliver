@@ -125,7 +125,10 @@
     // cb(arbol) recibe el valor completo de la ruta cada vez que cambia algo.
     // extra: consulta opcional, por ejemplo '&orderBy="dia"&equalTo="2026-11-19"'.
     fb.escuchar = function (ruta, cb, alError, extra) {
-      var arbol = null, es = null, cerrado = false, espera = 1000, timer = null;
+      var arbol = null, es = null, cerrado = false, espera = 1000, timer = null, ultimo = Date.now();
+      // Firebase manda un keep-alive cada ~30 s. Si pasa más de 75 s sin noticias (PC suspendida, red caída
+      // sin aviso), la conexión se da por muerta y se vuelve a abrir: si no, la PC sigue con datos viejos.
+      var vigia = setInterval(function () { if (!cerrado && es && Date.now() - ultimo > 75000) { ultimo = Date.now(); reabrir(); } }, 15000);
       function poner(obj, camino, valor, mezclar) {
         var partes = camino.split('/').filter(Boolean);
         if (!partes.length) {
@@ -150,8 +153,10 @@
         if (cerrado) return;
         fb.token().then(function (t) {
           if (cerrado) return;
-          es = new EventSource(url(ruta, t, extra));
+          es = new EventSource(url(ruta, t, extra)); ultimo = Date.now();
+          es.addEventListener('keep-alive', function () { ultimo = Date.now(); });
           var avisar = function (ev, mezclar) {
+            ultimo = Date.now();
             try { var d = JSON.parse(ev.data); poner(arbol, d.path || '/', d.data, mezclar); } catch (e) { return; }
             espera = 1000;
             cb(arbol);
@@ -165,7 +170,7 @@
       }
       function reabrir() { if (es) { es.close(); es = null; } reabrirLuego(); }
       function reabrirLuego() { clearTimeout(timer); timer = setTimeout(abrir, espera); espera = Math.min(espera * 2, 30000); }
-      function cerrar() { cerrado = true; clearTimeout(timer); if (es) es.close(); es = null; }
+      function cerrar() { cerrado = true; clearTimeout(timer); clearInterval(vigia); if (es) es.close(); es = null; }
       abrir();
       return { cerrar: cerrar };
     };

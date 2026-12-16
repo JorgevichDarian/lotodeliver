@@ -400,9 +400,23 @@ window.LTUI = (function () {
   // ella, así un Tablero con una versión vieja no pisa los pendientes ni borra rutas que no salen de Chess.
   var RUTA_V = 2;
   function borrarRuta(p) { return fb.patch('dias/' + DIA + '/rutas/' + p, { borrar: true }).then(function () { return fb.del('dias/' + DIA + '/rutas/' + p); }); }
+  // Antes de publicar se vuelven a leer de Firebase las rutas y los pendientes del día: si la conexión en
+  // vivo de esta PC se cortó, no se publica con datos viejos (por ejemplo, con pendientes ya descartados).
+  function frescos() {
+    return Promise.all([fb.get('dias/' + DIA + '/rutas'), fb.get('dias/' + DIA + '/pendientes')]).then(function (x) {
+      st.rutas = x[0] || {}; st.pend = x[1] || {};
+    });
+  }
   function alLeerChess(ch, vt, nbReal) {
     if (!fb || !fb.sesion() || !esModulador() || publicando || !ch || !ch.data) return;
     if (ch.dia && ch.dia !== DIA) return; // lectura de Chess de otro día
+    publicando = true;
+    var dia0 = DIA;
+    frescos().then(function () { publicando = false; if (DIA === dia0) publicarRutas(ch, vt, nbReal); }, function (e) {
+      publicando = false; st.error = 'No se pudo leer Firebase antes de publicar: ' + e.message + '. Se reintenta con la próxima lectura de Chess.'; pintar();
+    });
+  }
+  function publicarRutas(ch, vt, nbReal) {
     var rutas = armarRutas(ch, vt, nbReal), pats = Object.keys(rutas);
     if (!pats.length) return;
     var firmas = {}; pats.forEach(function (p) { firmas[p] = JSON.stringify(rutas[p]); });
@@ -1104,6 +1118,17 @@ window.LTUI = (function () {
   // versión vieja publicó la ruta sin ellos).
   function unirPend(pat) {
     if (!fb || !fb.sesion() || !esModulador() || DIA !== LTFirebase.dia()) return Promise.resolve();
+    var dia0 = DIA;
+    return Promise.all([fb.get('dias/' + DIA + '/rutas/' + pat), fb.get('dias/' + DIA + '/pendientes/' + pat), fb.get('dias/' + DIA + '/rutas/' + pat + SUF_REC)]).then(function (x) {
+      if (DIA !== dia0) return;
+      st.rutas = Object.assign({}, st.rutas); st.pend = Object.assign({}, st.pend);
+      if (x[0]) st.rutas[pat] = x[0]; else delete st.rutas[pat];
+      if (x[1]) st.pend[pat] = x[1]; else delete st.pend[pat];
+      if (x[2]) st.rutas[pat + SUF_REC] = x[2]; else delete st.rutas[pat + SUF_REC];
+      return unirPend0(pat);
+    });
+  }
+  function unirPend0(pat) {
     var act = st.rutas && st.rutas[pat], r = conPend(pat, act);
     if (!r) return act ? borrarRuta(pat) : Promise.resolve(); // solo tenía pendientes y se descartaron todos
     if (act && clavesCli(act) === clavesCli(r)) return Promise.resolve();
