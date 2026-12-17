@@ -354,7 +354,10 @@ async function leerChess(opts) {
     const porPatente = {};
     let camposRep = '';
     filas.forEach((e) => {
-      if (e.fecentrecbt && e.fecentrecbt !== fechaHoy) return;
+      // Se toma la fecha de entrega de la planilla (fecentrepla): un pedido pendiente de otro día que se
+      // reasigna a una planilla de hoy conserva la fecha de entrega de su factura (fecentrecbt) vieja.
+      const fe = e.fecentrepla || e.fecentrecbt;
+      if (fe && fe !== fechaHoy) return;
       const pat = String(e.cPatente || '').trim().toUpperCase();
       if (!pat) return;
       const cam = (porPatente[pat] = porPatente[pat] || {

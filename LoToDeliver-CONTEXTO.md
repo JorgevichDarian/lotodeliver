@@ -266,3 +266,4 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.43.5: conPend no suma pendientes cuyo cliente hoy viene en la planilla de Chess de cualquier camión (codsChess).
 - v1.43.6: montos (app leerPesos y Tablero leerMonto): último separador . , ; con 1-2 dígitos = centavos; el resto miles (31.453.14 → 31453,14).
 - v1.44.0: orden fijado por el modulador (dias/$dia/ordenManual/{PAT}/{cod}={pos: n.º de entrega del día}). Tablero: botón Mover/Cambiar orden junto a 'N.º en ruta óptima' (prompt; vacío = quitar), se aplica al instante (conOrdenFijo). App: escucha ordenManual, recalcula la óptima con P.f (optimo.js fijar + penalidad 1e6) y avisa al chofer. Regla nueva ordenManual.
+- v1.44.1: lectura de Chess filtra por fecentrepla (fecha de entrega de la planilla) en vez de fecentrecbt: los pendientes reasignados a una planilla de hoy ahora entran.
