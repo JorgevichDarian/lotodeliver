@@ -269,3 +269,4 @@ Este archivo sirve para retomar el proyecto en un chat nuevo: adjuntalo o pedile
 - v1.44.1: lectura de Chess filtra por fecentrepla (fecha de entrega de la planilla) en vez de fecentrecbt: los pendientes reasignados a una planilla de hoy ahora entran.
 - v1.44.2: se revierte el filtro por fecentrepla de la 1.44.1 (dejaba afuera planillas armadas días antes con entrega hoy). Vuelve a filtrar por fecentrecbt.
 - v1.44.3: Chess entra si fecentrecbt O fecentrepla es hoy. Recarga: sección 'Pendientes de otras patentes' (pasa pendientes de LOG035/039/041 u otras a la recarga de otro camión; desde = patente de origen); conPend excluye clientes en cualquier recarga (clientesEnRecarga).
+- v1.44.4: filtro Chess: entra si fecentrecbt = hoy, o si fecentrepla (día de armado de la planilla) = hoy y fecentrecbt < hoy (pendiente reasignado). Facturas futuras nunca. Verificado con el reporte real del 24/12: solo suma 332898 en OHD015.

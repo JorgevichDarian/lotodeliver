@@ -354,10 +354,10 @@ async function leerChess(opts) {
     const porPatente = {};
     let camposRep = '';
     filas.forEach((e) => {
-      // Entra si la factura O la planilla tienen entrega hoy: así siguen entrando las planillas armadas días
-      // antes con entrega hoy, y también los pedidos pendientes de otro día que se reasignan a una planilla de hoy
-      // (conservan la fecha de entrega vieja de la factura).
-      if (e.fecentrecbt && e.fecentrecbt !== fechaHoy && e.fecentrepla !== fechaHoy) return;
+      // Entra si la factura tiene entrega hoy, o si es un pedido pendiente de un día anterior (factura con
+      // fecha vieja) que se puso en una planilla armada hoy (fecentrepla = día en que se armó la planilla).
+      // Las facturas con entrega futura nunca entran, aunque la planilla se haya armado hoy.
+      if (e.fecentrecbt && e.fecentrecbt !== fechaHoy && !(e.fecentrepla === fechaHoy && e.fecentrecbt < fechaHoy)) return;
       const pat = String(e.cPatente || '').trim().toUpperCase();
       if (!pat) return;
       const cam = (porPatente[pat] = porPatente[pat] || {
