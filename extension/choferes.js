@@ -1052,12 +1052,13 @@ window.LTUI = (function () {
     if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'dlg-recarga'; dlg.className = 'dlg-rec'; document.body.appendChild(dlg); }
     var cams = Object.keys(st.rutas).filter(function (p) { return !tipoDer(p); }).sort();
     function pendDe(p) { var cl = (st.rutas[p] || {}).clientes || {}, v = st.visitas[p] || {}; return Object.keys(cl).filter(function (c) { return !/^BROMA-/.test(c) && !v[c]; }); }
+    function hayPendOtros(p) { return cams.some(function (q) { if (q === p) return false; var cq = (st.rutas[q] || {}).clientes || {}, vq = st.visitas[q] || {}; return Object.keys(cq).some(function (c) { return cq[c].pend && !vq[c]; }); }); }
     function paso1() {
       dlg.innerHTML = '<form method="dialog" class="dlg-cab"><h3>Nueva recarga</h3><button class="dlg-x" aria-label="Cerrar">✕</button></form>' +
         '<p class="ch-sub">Elegí el camión. Después elegís los clientes de su ruta que van en la recarga.</p>' +
         '<div class="dlg-cams">' + (cams.length ? cams.map(function (p) {
           var s = st.sesiones[p], n = pendDe(p).length, yaRec = st.rutas[p + SUF_REC];
-          return '<button type="button" class="dlg-cam" data-cam="' + esc(p) + '"' + (n ? '' : ' disabled') + '>' + chapa(p) + '<span><b>' + esc((s && (s.nombre || s.usuario)) || st.rutas[p].chofer || 'Sin chofer') + '</b><small>' + n + ' pendiente' + (n === 1 ? '' : 's') + (yaRec ? ' · ya tiene recarga (' + Object.keys(yaRec.clientes || {}).length + ')' : '') + '</small></span></button>';
+          return '<button type="button" class="dlg-cam" data-cam="' + esc(p) + '"' + (n || hayPendOtros(p) ? '' : ' disabled') + '>' + chapa(p) + '<span><b>' + esc((s && (s.nombre || s.usuario)) || st.rutas[p].chofer || 'Sin chofer') + '</b><small>' + n + ' pendiente' + (n === 1 ? '' : 's') + (yaRec ? ' · ya tiene recarga (' + Object.keys(yaRec.clientes || {}).length + ')' : '') + '</small></span></button>';
         }).join('') : '<p class="ch-vacio">No hay rutas publicadas hoy.</p>') + '</div>';
       Array.prototype.forEach.call(dlg.querySelectorAll('[data-cam]'), function (b) { b.onclick = function () { paso2(b.getAttribute('data-cam')); }; });
     }
@@ -1072,32 +1073,54 @@ window.LTUI = (function () {
           var x = cl[c], vis = v[c];
           return '<li' + (vis ? ' class="hecho"' : '') + '><label><input type="checkbox" value="' + esc(c) + '"' + (vis ? ' disabled' : '') + '><span><b>' + esc(c) + '</b> ' + esc(x.nombre || '') + '<small>' + esc([x.domicilio, x.localidad].filter(Boolean).join(', ')) + (vis ? ' · ' + (vis.estado === 'entregado' ? 'entregado' : vis.estado === 'parcial' ? 'entrega parcial' : 'rechazado') + ' ' + hhmm(vis.tLocal || vis.t) : st.nc[p] && st.nc[p][c] ? ' · no concretada' : '') + '</small></span></label></li>';
         }).join('') + '</ul>' +
+        (function () {
+          // Pendientes de días anteriores que quedaron en otras patentes (por ejemplo LOG035/LOG039/LOG041):
+          // también se pueden sumar a la recarga de este camión.
+          var otros = [];
+          cams.forEach(function (q) {
+            if (q === p) return;
+            var cq = (st.rutas[q] || {}).clientes || {}, vq = st.visitas[q] || {};
+            Object.keys(cq).forEach(function (c) { if (cq[c].pend && !vq[c] && !cl[c]) otros.push({ q: q, c: c, x: cq[c] }); });
+          });
+          if (!otros.length) return '';
+          otros.sort(function (a, b) { return a.q.localeCompare(b.q) || (a.x.n || 0) - (b.x.n || 0); });
+          return '<h4 class="dlg-sub">Pendientes de otras patentes</h4><p class="ch-sub">Clientes que quedaron sin visita en días anteriores y hoy están en otra ruta. Los que marques salen de esa ruta y pasan a la recarga de ' + esc(p) + '.</p>' +
+            '<ul class="dlg-cli dlg-otros">' + otros.map(function (o) {
+              var f = typeof o.x.pend === 'string' ? ' ' + o.x.pend.split('-').reverse().slice(0, 2).join('/') : '';
+              return '<li><label><input type="checkbox" value="' + esc(o.c) + '" data-src="' + esc(o.q) + '"><span><b>' + esc(o.c) + '</b> ' + esc(o.x.nombre || '') + ' <span class="chip-pend">Pendiente' + f + '</span><small>En ' + esc(o.q) + ' · ' + esc([o.x.domicilio, o.x.localidad].filter(Boolean).join(', ')) + '</small></span></label></li>';
+            }).join('') + '</ul>';
+        })() +
         '<div class="dlg-pie"><span class="ch-sub" id="dlg-cuenta">0 clientes elegidos</span><button type="button" class="ch-btn" id="dlg-crear" disabled>Crear recarga</button></div>';
       var cuenta = function () { var n = dlg.querySelectorAll('.dlg-cli input:checked').length; document.getElementById('dlg-cuenta').textContent = n + (n === 1 ? ' cliente elegido' : ' clientes elegidos'); document.getElementById('dlg-crear').disabled = !n; };
-      dlg.querySelector('.dlg-cli').onchange = cuenta;
-      document.getElementById('dlg-todos').onchange = function (e) { Array.prototype.forEach.call(dlg.querySelectorAll('.dlg-cli input:not(:disabled)'), function (x) { x.checked = e.target.checked; }); cuenta(); };
+      Array.prototype.forEach.call(dlg.querySelectorAll('.dlg-cli'), function (u) { u.onchange = cuenta; });
+      document.getElementById('dlg-todos').onchange = function (e) { Array.prototype.forEach.call(dlg.querySelectorAll('.dlg-cli:not(.dlg-otros) input:not(:disabled)'), function (x) { x.checked = e.target.checked; }); cuenta(); };
       dlg.querySelector('.dlg-volver').onclick = paso1;
       document.getElementById('dlg-crear').onclick = function () {
-        var cods = Array.prototype.map.call(dlg.querySelectorAll('.dlg-cli input:checked'), function (x) { return x.value; });
+        var cods = Array.prototype.map.call(dlg.querySelectorAll('.dlg-cli input:checked'), function (x) { return x.getAttribute('data-src') ? { c: x.value, src: x.getAttribute('data-src') } : x.value; });
         pasarARecarga(p, cods, this, function () { dlg.close(); });
       };
     }
     paso1();
     if (!dlg.open) dlg.showModal();
   }
+  // cods: códigos de la ruta de p, o { c, src } para un pendiente que está en la ruta de otra patente.
   function pasarARecarga(p, cods, b, listo) {
-    var base = st.rutas[p], key = patBase(p) + SUF_REC, prev = st.rutas[key] || {};
+    var key = patBase(p) + SUF_REC, prev = st.rutas[key] || {}, base = st.rutas[p];
     if (!base) return;
-    cods = cods.filter(function (c) { return base.clientes && base.clientes[c] && !(st.visitas[p] || {})[c]; });
-    if (!cods.length) return;
+    var sel = cods.map(function (x) { return typeof x === 'string' ? { c: x, src: p } : x; }).filter(function (x) {
+      var r = st.rutas[x.src]; return r && r.clientes && r.clientes[x.c] && !(st.visitas[x.src] || {})[x.c];
+    });
+    if (!sel.length) return;
     if (b) b.disabled = true;
     var cl = Object.assign({}, prev.clientes || {}), maxN = Object.keys(cl).reduce(function (a, c) { return Math.max(a, cl[c].n || 0); }, 0);
-    cods.sort(function (a, c) { return (base.clientes[a].n || 0) - (base.clientes[c].n || 0); }).forEach(function (c, i) { var o = Object.assign({}, base.clientes[c]); o.desde = p; o.n = maxN + i + 1; cl[c] = o; });
+    sel.sort(function (a, z) { return (a.src !== p) - (z.src !== p) || (st.rutas[a.src].clientes[a.c].n || 0) - (st.rutas[z.src].clientes[z.c].n || 0); })
+      .forEach(function (x, i) { var o = Object.assign({}, st.rutas[x.src].clientes[x.c]); o.desde = x.src; o.n = maxN + i + 1; cl[x.c] = o; });
     var ruta = { pat: patBase(p), chofer: base.chofer || prev.chofer || '', cargas: prev.cargas || base.cargas || [], clientes: cl, paradas: null,
       recarga: prev.recarga || { desde: p, por: quienSoy(), t: fb.AHORA }, v: RUTA_V, at: fb.AHORA };
-    var quitar = {}; cods.forEach(function (c) { quitar[c] = null; });
-    fb.put('dias/' + DIA + '/rutas/' + key, ruta).then(function () { return fb.patch('dias/' + DIA + '/rutas/' + p + '/clientes', quitar); })
-      .then(function () { recAbierto = key; pintarCamiones(); if (listo) listo(); if (api.alCambiar) api.alCambiar(); }, function (e) { alert('No se pudo pasar a recarga: ' + e.message); if (b) b.disabled = false; });
+    var quitar = {}; sel.forEach(function (x) { (quitar[x.src] = quitar[x.src] || {})[x.c] = null; });
+    fb.put('dias/' + DIA + '/rutas/' + key, ruta).then(function () {
+      return Promise.all(Object.keys(quitar).map(function (src) { return fb.patch('dias/' + DIA + '/rutas/' + src + '/clientes', quitar[src]); }));
+    }).then(function () { recAbierto = key; pintarCamiones(); if (listo) listo(); if (api.alCambiar) api.alCambiar(); }, function (e) { alert('No se pudo pasar a recarga: ' + e.message); if (b) b.disabled = false; });
   }
   function devolverDeRecarga(key, c, b) {
     var r = st.rutas[key], cli = r && r.clientes && r.clientes[c];
@@ -1171,12 +1194,19 @@ window.LTUI = (function () {
     });
     return o;
   }
+  // Clientes que están en alguna recarga (de cualquier camión): un pendiente que pasó a la recarga de otro
+  // camión no vuelve a sumarse a su ruta de origen.
+  function clientesEnRecarga() {
+    var o = {};
+    Object.keys(st.rutas || {}).forEach(function (k) { if (tipoDer(k) === 'rec') Object.keys((st.rutas[k] && st.rutas[k].clientes) || {}).forEach(function (c) { o[c] = k; }); });
+    return o;
+  }
   function conPend(pat, r, enChess) {
     enChess = enChess || codsChess(st.rutas);
     var P = pendDe(pat), base = {};
     Object.keys((r && r.clientes) || {}).forEach(function (c) { if (!r.clientes[c].pend) base[c] = r.clientes[c]; });
     if (!P) return r ? Object.assign({}, r, { clientes: base }) : null;
-    var enRec = (st.rutas && st.rutas[pat + SUF_REC] && st.rutas[pat + SUF_REC].clientes) || {}, desc = P.descartados || {}, cl = Object.assign({}, base), n = 0;
+    var enRec = clientesEnRecarga(), desc = P.descartados || {}, cl = Object.assign({}, base), n = 0;
     Object.keys(base).forEach(function (c) { n = Math.max(n, +base[c].n || 0); });
     var cods = Object.keys(P.clientes).filter(function (c) { return !base[c] && !enRec[c] && !desc[c] && !enChess[c]; }).sort(function (a, b) {
       var x = P.clientes[a], y = P.clientes[b];

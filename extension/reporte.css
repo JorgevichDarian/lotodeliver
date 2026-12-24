@@ -897,3 +897,5 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .opt-pos.opt-fijo{background:#E0E7FF;color:#3730A3}
 .opt-mover{margin-left:6px;font:600 11.5px/1 inherit;padding:3px 8px;border:1px solid #D0D5DD;border-radius:6px;background:#fff;color:#344054;cursor:pointer;vertical-align:1px}
 .opt-mover:hover{background:#F2F4F7}
+.dlg-sub{margin:14px 0 2px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#B54708}
+.dlg-otros{flex:none;max-height:32vh}
