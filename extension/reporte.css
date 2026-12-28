@@ -899,3 +899,14 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .opt-mover:hover{background:#F2F4F7}
 .dlg-sub{margin:14px 0 2px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#B54708}
 .dlg-otros{flex:none;max-height:32vh}
+/* Menú de clic derecho: el modulador carga la visita */
+.menu-mc{position:fixed;z-index:9999;min-width:230px;background:#fff;border:1px solid #D0D5DD;border-radius:8px;box-shadow:0 8px 24px rgba(16,24,40,.18);padding:6px 0;font-size:13px}
+.menu-mc .mc-cab{padding:6px 12px 8px;border-bottom:1px solid #EAECF0;margin-bottom:4px}
+.menu-mc .mc-cab b{display:block;font-size:13px}
+.menu-mc .mc-cab small{color:#667085}
+.menu-mc button{display:block;width:100%;text-align:left;border:0;background:none;padding:7px 12px;font:inherit;cursor:pointer;color:#101828}
+.menu-mc button:hover{background:#F2F4F7}
+.menu-mc button[data-mc-a="entregado"]{color:#067647;font-weight:600}
+.menu-mc .mc-sub>span{display:block;padding:7px 12px 3px;color:#B42318;font-weight:600}
+.menu-mc .mc-sub button{padding-left:26px}
+.menu-mc .mc-quitar{border-top:1px solid #EAECF0;margin-top:4px;color:#667085}

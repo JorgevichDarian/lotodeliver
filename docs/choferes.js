@@ -244,6 +244,22 @@ window.LTUI = (function () {
     }, function () {});
   }
 
+  // ---------- visita cargada por el modulador desde el Tablero ----------
+  // Clic derecho sobre un cliente en el Tablero: Entregado o No se entregó (mismos estados que la app:
+  // 'entregado' y 'modulado'). Queda en visitas/{PAT}/{cod} como si la cargara el chofer, con porTablero.
+  var MOTIVOS_NO_TAB = ['Cerrado', 'Sin dinero', 'Rechaza la mercadería', 'No hizo pedido', 'No se encontró la dirección', 'Otro'];
+  function marcarVisita(pat, cod, estado, motivo, nota) {
+    if (!esModulador() || DIA !== LTFirebase.dia()) return Promise.resolve(false);
+    var x = { estado: estado, motivo: estado === 'modulado' ? motivo || null : null, nota: nota || null, tLocal: Date.now(), t: fb.AHORA,
+      uid: fb.sesion().uid, usuario: fb.sesion().usuario, porTablero: (st.perfil && st.perfil.nombre) || fb.sesion().usuario };
+    return fb.put('dias/' + DIA + '/visitas/' + pat + '/' + cod, x).then(function () { return true; }, function (e) { alert('No se pudo guardar: ' + e.message); return false; });
+  }
+  function quitarMarca(pat, cod) {
+    var v = st.visitas[pat] && st.visitas[pat][cod];
+    if (!v || !v.porTablero || !esModulador()) return Promise.resolve(false);
+    return fb.del('dias/' + DIA + '/visitas/' + pat + '/' + cod).then(function () { return true; }, function (e) { alert('No se pudo quitar: ' + e.message); return false; });
+  }
+
   // ---------- orden fijado por el modulador ----------
   // dias/DIA/ordenManual/{PAT}/{cod} = { pos: número de entrega del día (1 = primera), por, t }. La app del
   // chofer recalcula la ruta óptima respetándolo; acá se aplica en el momento sobre el orden que se muestra.
@@ -2448,6 +2464,11 @@ window.LTUI = (function () {
     descartarPendCli: descartarPendCli,
     ordenFijo: function (pat, cod) { var x = ordenFijo(pat, cod); if (!x) return null; var r = st.rutas[pat], vis = st.visitas[pat] || {}; return Math.max(1, x.pos - Object.keys(vis).filter(function (c) { return r && r.clientes && r.clientes[c]; }).length); },
     fijarOrden: fijarOrden,
+    puedeMarcar: function (pat) { return !!(fb && fb.sesion() && esModulador() && DIA === LTFirebase.dia() && st.rutas && st.rutas[pat]); },
+    visitaDe: function (pat, cod) { return (st.visitas[pat] && st.visitas[pat][cod]) || null; },
+    motivosNo: MOTIVOS_NO_TAB,
+    marcarVisita: marcarVisita,
+    quitarMarca: quitarMarca,
     gps: function () { return st.gps; },
     alLeerChess: alLeerChess,
     // El Tablero eligió el día de entrega: hoja de ruta, visitas y GPS de ese día.

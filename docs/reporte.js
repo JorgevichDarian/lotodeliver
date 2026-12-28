@@ -865,6 +865,46 @@
     });
     return cruzar({ clientes: l }, nbCli).map(function (c) { c.pendOrigen = pc[c.codigo].pend; return c; });
   }
+  // ---------- clic derecho: el modulador carga Entregado / No se entregó ----------
+  function attrMarca(pat, c) {
+    var cod = c.codigo || (/^\s*(\d+)/.exec(c.cliente || '') || [])[1];
+    return cod && !conTodoElDetalle ? ' data-mc="' + esc(pat + '|' + cod) + '" title="Clic derecho: marcar entregado o no entregado"' : '';
+  }
+  var menuMc = null;
+  function cerrarMenuMc() { if (menuMc) { menuMc.remove(); menuMc = null; } }
+  function horaMc(t) { var d = new Date(+t); return isNaN(d) ? '' : ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  document.addEventListener('contextmenu', function (ev) {
+    var tr = ev.target.closest && ev.target.closest('tr[data-mc]'), L = window.LTChoferes;
+    if (!tr || !L || !L.puedeMarcar) return;
+    var x = tr.getAttribute('data-mc').split('|'), pat = x[0], cod = x[1];
+    if (!L.puedeMarcar(pat)) return;
+    ev.preventDefault(); cerrarMenuMc();
+    var v = L.visitaDe(pat, cod), nom = (tr.querySelector('b') || {}).textContent || cod;
+    var est = v ? (v.estado === 'entregado' ? 'Entregado' : v.estado === 'parcial' ? 'Entrega parcial' : v.estado === 'modulado' ? 'No se entregó' + (v.motivo ? ' (' + v.motivo + ')' : '') : v.estado) : '';
+    menuMc = document.createElement('div'); menuMc.className = 'menu-mc';
+    menuMc.innerHTML = '<div class="mc-cab"><b>' + esc(nom) + '</b><small>' + esc(pat) + (v ? ' · ' + esc(est) + ' ' + horaMc(v.tLocal) + (v.porTablero ? ' (Tablero: ' + esc(v.porTablero) + ')' : ' (chofer)') : ' · sin visita') + '</small></div>' +
+      '<button type="button" data-mc-a="entregado">✓ Entregado</button>' +
+      '<div class="mc-sub"><span>✕ No se entregó</span>' + L.motivosNo.map(function (m) { return '<button type="button" data-mc-a="modulado" data-mc-m="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div>' +
+      (v && v.porTablero ? '<button type="button" data-mc-a="quitar" class="mc-quitar">Quitar la marca del Tablero</button>' : '');
+    document.body.appendChild(menuMc);
+    var w = menuMc.offsetWidth, hgt = menuMc.offsetHeight;
+    menuMc.style.left = Math.min(ev.clientX, window.innerWidth - w - 8) + 'px';
+    menuMc.style.top = Math.min(ev.clientY, window.innerHeight - hgt - 8) + 'px';
+    menuMc.onclick = function (e2) {
+      var b = e2.target.closest('[data-mc-a]'); if (!b) return;
+      e2.stopPropagation();
+      var a = b.getAttribute('data-mc-a'), m = b.getAttribute('data-mc-m'), nota = null;
+      if (v && !v.porTablero && !confirm('El chofer ya cargó "' + est + '" para ' + nom + '. ¿Lo reemplazás?')) return;
+      if (a === 'quitar') { cerrarMenuMc(); L.quitarMarca(pat, cod); return; }
+      if (m === 'Otro') { nota = prompt('Motivo por el que no se entregó a ' + nom + ':', ''); if (nota === null) return; }
+      cerrarMenuMc();
+      L.marcarVisita(pat, cod, a, m, nota);
+    };
+  });
+  document.addEventListener('click', function (ev) { if (menuMc && !menuMc.contains(ev.target)) cerrarMenuMc(); }, true);
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') cerrarMenuMc(); });
+  window.addEventListener('wheel', function (ev) { if (menuMc && !menuMc.contains(ev.target)) cerrarMenuMc(); }, { passive: true });
+
   // Cartel "Pendiente dd/mm" del cliente y, para el modulador, el botón para descartarlo.
   function chipPend(pat, c) {
     var o = c.pendOrigen;
@@ -1140,7 +1180,7 @@
       ordenarClientes(pat, lista, ahora);
       return '<div class="dres"><span>' + msg + '</span><span>Clientes <b>' + lista.length + '</b></span><span>Entregados <b>' + lista.filter(function (c) { return c.est === 'entregado'; }).length + '</b></span>' + resumenOT(otDeCamion(pat, ahora)) + resumenOptimo(pat) + resumenDemora(lista) + resumenAvisos(lista) + resumenRiesgo(pat, ahora) + avisoOT() + '</div>' +
         '<div class="tabla-cli"><table class="cli"><thead><tr><th>Estado</th><th>Cliente</th><th class="h-ot">Ventana y entrega</th><th class="h-dem">Demora</th><th class="h-pago">Pago pendiente</th><th class="h-dom">Domicilio</th></tr></thead><tbody>' +
-        lista.map(function (c) { var r = evaluarOT(pat, c, ahora); return '<tr><td>' + pillEstado(c) + '</td><td><b>' + esc(c.cliente) + '</b>' + chipPend(pat, c) + posOptimo(c, pat) + chipAviso(c) + notaVentana(r) + '</td><td class="h-ot">' + lineaCliente(r, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+        lista.map(function (c) { var r = evaluarOT(pat, c, ahora); return '<tr' + attrMarca(pat, c) + '><td>' + pillEstado(c) + '</td><td><b>' + esc(c.cliente) + '</b>' + chipPend(pat, c) + posOptimo(c, pat) + chipAviso(c) + notaVentana(r) + '</td><td class="h-ot">' + lineaCliente(r, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td></tr>'; }).join('') + '</tbody></table></div>';
     }
 
     // Con Chess: cruza cada cliente con su estado en Nextbyn.
@@ -1159,7 +1199,7 @@
       '<div class="tabla-cli"><table class="cli"><thead><tr><th>Estado</th><th>Cliente</th><th class="h-ot">Ventana y entrega</th><th class="h-dem">Demora</th><th class="h-pago">Pago pendiente</th><th class="h-dom">Domicilio</th><th class="h-loc">Localidad</th><th class="h-comp">Comprobante</th><th class="n">Importe</th><th class="n">Bultos</th><th class="n">Cajones</th></tr></thead><tbody>';
     cs.forEach(function (c) {
       var k = pat + '|' + c.cliente, abierto = !!clientesAbiertos[k], rOT = evaluarOT(pat, c, ahora);
-      h += '<tr class="cl" data-cl="' + esc(k) + '"><td>' + pillEstado(c) +
+      h += '<tr class="cl" data-cl="' + esc(k) + '"' + attrMarca(pat, c) + '><td>' + pillEstado(c) +
         (motivosVisibles(c).length ? '<span class="motivo">' + esc(motivosVisibles(c).join(', ')) + '</span>' : '') +
         '</td><td><span class="car' + (abierto ? ' rot' : '') + '">▸</span><b>' + esc(c.cliente) + '</b>' + chipPend(pat, c) + posOptimo(c, pat) + chipAviso(c) + notaVentana(rOT) + '</td><td class="h-ot">' + lineaCliente(rOT, E, ahora) + '</td><td class="h-dem">' + celdaDemora(c) + '</td><td class="h-pago">' + pillPago(c) + '</td><td class="h-dom">' + esc(c.domicilio) + '</td><td class="h-loc">' + esc(c.localidad) +
         '</td><td class="h-comp" style="font-size:13px">' + esc(c.comprobantes.join(', ')) + '</td><td class="n">' + plata(c.importe) + '</td><td class="n">' + num(c.bultos) + '</td><td class="n">' + num(c.cajones) + '</td></tr>';
