@@ -1992,8 +1992,15 @@
   $('cs-q').addEventListener('input', function () { csSel = ''; csBuscar(); });
   $('cs-lista').addEventListener('click', function (e) { var b = e.target.closest('[data-cs]'); if (b) { $('cs-lista').innerHTML = ''; csMostrar(b.getAttribute('data-cs')); } });
 
+  // Links apps complementarias: copiar al portapapeles.
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-copiar]');
+    if (!b) return;
+    var u = b.getAttribute('data-copiar'), listo = function () { var t = b.textContent; b.textContent = '¡Copiado!'; setTimeout(function () { b.textContent = t; }, 1500); };
+    if (navigator.clipboard) navigator.clipboard.writeText(u).then(listo, function () { prompt('Copiá el link:', u); }); else prompt('Copiá el link:', u);
+  });
   function mostrarVista() {
-    var v = location.hash === '#pagos' ? 'pagos' : location.hash === '#noruteados' ? 'noruteados' : location.hash === '#modulacion' ? 'modulacion' : location.hash === '#consultas' ? 'consultas' : location.hash === '#guia' ? 'guia' : location.hash === '#historico' ? 'historico' : location.hash === '#mapa' ? 'mapa' : location.hash === '#choferes' ? 'choferes' : location.hash === '#supermercados' ? 'supers' : 'tablero';
+    var v = location.hash === '#pagos' ? 'pagos' : location.hash === '#noruteados' ? 'noruteados' : location.hash === '#modulacion' ? 'modulacion' : location.hash === '#consultas' ? 'consultas' : location.hash === '#guia' ? 'guia' : location.hash === '#links' ? 'links' : location.hash === '#historico' ? 'historico' : location.hash === '#mapa' ? 'mapa' : location.hash === '#choferes' ? 'choferes' : location.hash === '#supermercados' ? 'supers' : 'tablero';
     $('main').hidden = v !== 'tablero';
     $('guia').hidden = v !== 'guia';
     $('historico').hidden = v !== 'historico';
@@ -2003,11 +2010,12 @@
     $('modulacion').hidden = v !== 'modulacion';
     $('noruteados').hidden = v !== 'noruteados';
     $('pagos').hidden = v !== 'pagos';
+    $('links').hidden = v !== 'links';
     document.body.classList.toggle('ver-guia', v !== 'tablero');
     document.body.classList.toggle('ver-mapa', v === 'mapa');
     document.body.classList.toggle('ver-consultas', v === 'consultas');
     if (v === 'consultas') { csBuscar(); setTimeout(function () { $('cs-q').focus(); }, 50); }
-    ['tablero', 'mapa', 'choferes', 'supers', 'historico', 'consultas', 'modulacion', 'noruteados', 'pagos', 'guia'].forEach(function (k) {
+    ['tablero', 'mapa', 'choferes', 'supers', 'historico', 'consultas', 'modulacion', 'noruteados', 'pagos', 'links', 'guia'].forEach(function (k) {
       $('tab-' + k).classList.toggle('act', v === k);
       $('tab-' + k).setAttribute('aria-selected', String(v === k));
     });

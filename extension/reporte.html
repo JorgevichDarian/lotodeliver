@@ -17,7 +17,7 @@
     <div>
     <span class="empresa">Logística Total SRL</span>
     <h1>Tablero de ruta <span class="lotod">LoToDeliver</span></h1>
-    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.47.0</span></p>
+    <p class="donde"><span id="hoy">CD Neuquén</span> <span class="ver">v1.48.0</span></p>
     </div>
   </div>
   <div class="fuentes" aria-label="Fuentes de datos">
@@ -38,6 +38,7 @@
   <a href="#modulacion" id="tab-modulacion" role="tab">Reporte de modulación</a>
   <a href="#noruteados" id="tab-noruteados" role="tab">Pedidos no ruteados</a>
   <a href="#pagos" id="tab-pagos" role="tab">Control de pagos</a>
+  <a href="#links" id="tab-links" role="tab">Links apps complementarias</a>
   <a href="#guia" id="tab-guia" role="tab">Guía instalación extensión</a>
   <div class="ajustes">
     <label class="chk"><input type="checkbox" id="auto" checked> Actualizar cada 5 min</label>
@@ -63,6 +64,11 @@
 <section id="modulacion" class="modulacion-vista" hidden></section>
 <section id="noruteados" class="modulacion-vista noruteados-vista" hidden></section>
 <section id="pagos" class="modulacion-vista pagos-vista" hidden></section>
+<section id="links" class="links-vista" hidden>
+  <h2>Links apps complementarias</h2>
+  <p class="cs-sub">Links para pasarle a cada usuario. Cada app se abre en el celular y se puede agregar a la pantalla de inicio (en Chrome: menú ⋮ → Agregar a la pantalla principal). Los usuarios se dan de alta en <a href="#choferes">App choferes</a> → Choferes y moduladores.</p>
+  <ul class="lk-lista"><li class="lk-it"><div class="lk-dat"><h3>App de choferes</h3><p>Para los choferes: hoja de ruta, entregas, cobros, descuentos y visitas no concretadas.</p><p class="lk-quien">Usuarios: <b>Choferes</b></p><a class="lk-url" href="https://jorgevichdarian.github.io/lotodeliver/app/" target="_blank" rel="noopener">https://jorgevichdarian.github.io/lotodeliver/app/</a></div><div class="lk-btns"><button type="button" class="lk-copiar" data-copiar="https://jorgevichdarian.github.io/lotodeliver/app/">Copiar link</button><a class="lk-abrir" href="https://jorgevichdarian.github.io/lotodeliver/app/" target="_blank" rel="noopener">Abrir</a></div></li><li class="lk-it"><div class="lk-dat"><h3>App del modulador</h3><p>Responder descuentos y visitas no concretadas desde el celular, con avisos, y ver el avance de los camiones.</p><p class="lk-quien">Usuarios: <b>Moduladores</b></p><a class="lk-url" href="https://jorgevichdarian.github.io/lotodeliver/modulador/" target="_blank" rel="noopener">https://jorgevichdarian.github.io/lotodeliver/modulador/</a></div><div class="lk-btns"><button type="button" class="lk-copiar" data-copiar="https://jorgevichdarian.github.io/lotodeliver/modulador/">Copiar link</button><a class="lk-abrir" href="https://jorgevichdarian.github.io/lotodeliver/modulador/" target="_blank" rel="noopener">Abrir</a></div></li><li class="lk-it"><div class="lk-dat"><h3>App de vendedores</h3><p>Consulta de pedidos del día por cliente o cartera, con aviso por WhatsApp al cliente.</p><p class="lk-quien">Usuarios: <b>Vendedores</b></p><a class="lk-url" href="https://jorgevichdarian.github.io/lotodeliver/vendedores/" target="_blank" rel="noopener">https://jorgevichdarian.github.io/lotodeliver/vendedores/</a></div><div class="lk-btns"><button type="button" class="lk-copiar" data-copiar="https://jorgevichdarian.github.io/lotodeliver/vendedores/">Copiar link</button><a class="lk-abrir" href="https://jorgevichdarian.github.io/lotodeliver/vendedores/" target="_blank" rel="noopener">Abrir</a></div></li><li class="lk-it"><div class="lk-dat"><h3>Visor externo</h3><p>Vista de solo lectura del Tablero, el mapa y el control de pagos de los camiones habilitados.</p><p class="lk-quien">Usuarios: <b>Usuarios visor</b></p><a class="lk-url" href="https://jorgevichdarian.github.io/lotodeliver/visor/" target="_blank" rel="noopener">https://jorgevichdarian.github.io/lotodeliver/visor/</a></div><div class="lk-btns"><button type="button" class="lk-copiar" data-copiar="https://jorgevichdarian.github.io/lotodeliver/visor/">Copiar link</button><a class="lk-abrir" href="https://jorgevichdarian.github.io/lotodeliver/visor/" target="_blank" rel="noopener">Abrir</a></div></li></ul>
+</section>
 <section id="consultas" class="consultas-vista" hidden>
   <h2>Consultas equipo comercial</h2>
   <p class="cs-sub">Buscá un cliente por código o nombre para ver el estado de su pedido, la hora estimada de llegada y si su ruta está abierta. Día de entrega: <b id="cs-dia"></b> (se cambia arriba, en "Día de entrega").</p>
@@ -155,7 +161,8 @@
           &quot;gestion&quot;: { &quot;$k&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; } }
         },
         &quot;pendientes&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; } },
-        &quot;ordenManual&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; } }
+        &quot;ordenManual&quot;: { &quot;$pat&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; } },
+        &quot;pushModEnv&quot;: { &quot;$k&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; } }
       }
     },
 
@@ -166,6 +173,10 @@
     &quot;ncCli&quot;: {
       &quot;.read&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot;,
       &quot;$cod&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; (root.child(&#x27;usuarios&#x27;).child(auth.uid).exists() &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;vendedor&#x27; &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() !== &#x27;visor&#x27;)&quot; }
+    },
+    &quot;pushMod&quot;: {
+      &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,
+      &quot;$uid&quot;: { &quot;.write&quot;: &quot;auth != null &amp;&amp; auth.uid === $uid &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot; }
     },
     &quot;pushConfig&quot;: {
       &quot;.read&quot;: &quot;auth != null &amp;&amp; root.child(&#x27;usuarios&#x27;).child(auth.uid).child(&#x27;rol&#x27;).val() === &#x27;modulador&#x27;&quot;,

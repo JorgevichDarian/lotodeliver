@@ -1,0 +1,59 @@
+/* App del modulador: sobre la base de estilos de la app de choferes (../app/app.css). */
+.m-main{padding:12px 14px calc(96px + var(--seg-abajo, 0px));max-width:640px;margin:0 auto}
+.m-tit{font:700 22px/1.1 var(--cond);margin:6px 0 12px}
+.m-tit small{font-family:inherit;font-size:14px;font-weight:500;color:var(--tenue);margin-left:6px}
+.m-error{margin:10px 14px 0;padding:8px 12px;border-radius:8px;background:var(--rojo-f);color:#9B1C1C;font-size:14px}
+.m-card{background:#fff;border:1px solid var(--linea);border-radius:12px;padding:12px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.m-card.hecho{opacity:.92}
+.m-card dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:10px 0;font-size:14.5px}
+.m-card dt{color:var(--tenue)}
+.m-card dd{margin:0}
+.m-cab{display:flex;align-items:center;gap:10px}
+.m-cab b{display:block;font-size:15.5px;line-height:1.2}
+.m-cab span{font-size:13px;color:var(--tenue)}
+.m-espera{font-style:normal;font-weight:700;color:#B54708}
+.m-items{margin:0;padding-left:16px}
+.m-calc{background:#F0F9FF;border:1px solid #B9E6FE;border-radius:8px;padding:8px 10px;font-size:14px;margin:6px 0 10px}
+.m-calc.err{background:#FFFAEB;border-color:#FEDF89}
+.m-calc small{display:block;color:var(--tenue);margin-top:4px}
+.m-monto{display:flex;align-items:center;gap:6px}
+.m-monto i{font-style:normal;font-weight:700}
+.m-monto input{flex:1}
+.m-card textarea,.m-card input{font:inherit;font-size:16px;padding:10px;border:1.5px solid var(--linea);border-radius:8px;width:100%;box-sizing:border-box}
+.m-card input.falta{border-color:var(--rojo)}
+.m-btns{display:flex;gap:8px;margin-top:10px}
+.m-btns .btn{flex:1;min-height:48px;font-size:15px;padding:8px 10px}
+.btn-mini{font:600 13px/1 inherit;padding:6px 10px;border:1px solid var(--linea);border-radius:7px;background:#fff;cursor:pointer;color:var(--tinta)}
+.m-hechos{margin-top:14px}
+.m-hechos summary{cursor:pointer;font-weight:700;padding:8px 0;color:var(--tenue)}
+.m-r{margin:6px 0;font-size:14px;background:#F9FAFB;border-radius:6px;padding:6px 8px}
+.m-sub{display:block;color:var(--tenue);font-size:12.5px;margin-top:4px}
+.m-chat{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.m-chat li{max-width:85%;padding:6px 10px;border-radius:10px;font-size:14px}
+.m-chat li.el{background:#F2F4F7;align-self:flex-start}
+.m-chat li.yo{background:#FFF1E6;align-self:flex-end}
+.m-chat li small{display:block;color:var(--tenue);font-size:11.5px}
+.m-chat-f{display:flex;gap:6px;margin:6px 0 10px}
+.m-chat-f .btn{min-height:44px;padding:6px 14px;font-size:15px}
+.m-av{margin:10px 14px 0;padding:10px 12px;border-radius:10px;background:#FFF6ED;border:1px solid #FDDCAB;font-size:14px;line-height:1.4}
+.m-av.ok{background:var(--verde-f);border-color:#ABEFC6}
+.m-av .btn-mini{margin-left:6px}
+.m-av-err{display:block;color:#9B1C1C;margin-top:4px}
+.nav .m-ico{font-size:18px;line-height:1}
+.m-badge{position:absolute;top:6px;right:calc(50% - 30px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--rojo);color:#fff;font-size:11px;line-height:18px}
+.m-cam{padding:0;overflow:hidden}
+.m-cam-cab{display:flex;align-items:center;gap:10px;width:100%;padding:12px;border:0;background:none;text-align:left;font:inherit;cursor:pointer;color:inherit}
+.m-cam-dat{flex:1;min-width:0}
+.m-cam-dat b{display:block}
+.m-cam-dat span{display:block;font-size:13px;color:var(--tenue)}
+.m-nc{font-style:normal;color:#6941C6;font-weight:700}
+.m-barra{display:block;height:6px;background:#EAECF0;border-radius:3px;margin-top:6px;overflow:hidden}
+.m-barra i{display:block;height:100%;background:var(--verde)}
+.m-cam-n{font:700 22px var(--cond);white-space:nowrap}
+.m-cam-n b{font-size:26px}
+.m-clis{list-style:none;margin:0;padding:0 12px 10px;border-top:1px solid var(--linea)}
+.m-clis li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid #F2F4F7;font-size:14px}
+.m-clis li:last-child{border-bottom:0}
+.m-cli-n small{display:block;color:var(--tenue);font-size:12px}
+.pill:empty{display:none}
+.chip-pend{display:inline-block;vertical-align:1px;margin-left:4px;background:#B54708;color:#fff;font-weight:700;font-size:10px;line-height:1;letter-spacing:.06em;text-transform:uppercase;padding:3px 5px;border-radius:3px}

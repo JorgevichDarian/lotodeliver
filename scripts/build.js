@@ -56,6 +56,16 @@ fs.writeFileSync(path.join(venDst, 'index.html'), fs.readFileSync(path.join(venD
 fs.writeFileSync(path.join(venDst, 'version.json'), JSON.stringify({ v: venVer }) + '\n');
 fs.writeFileSync(path.join(venDst, 'sw.js'), fs.readFileSync(path.join(venDst, 'sw.js'), 'utf8').replace("'vendedores-lt-v1'", "'vendedores-lt-" + venVer + "'"));
 
+// App del modulador (docs/modulador): misma base que la de vendedores.
+const modSrc = path.join(__dirname, '..', 'modulador'), modDst = path.join(docs, 'modulador');
+fs.mkdirSync(modDst, { recursive: true });
+for (const f of fs.readdirSync(modSrc)) fs.copyFileSync(path.join(modSrc, f), path.join(modDst, f));
+const modVer = version + '.' + require('crypto').createHash('sha1').update(['mod.js', 'mod.css', 'sw.js'].map((f) => fs.readFileSync(path.join(modSrc, f), 'utf8')).concat([fs.readFileSync(path.join(appSrc, 'app.css'), 'utf8')]).join('|')).digest('hex').slice(0, 6);
+fs.writeFileSync(path.join(modDst, 'index.html'), fs.readFileSync(path.join(modDst, 'index.html'), 'utf8')
+  .replace(/(src|href)="((?:\.\.\/)?(?:app\/)?[\w-]+\.(?:js|css))"/g, '$1="$2?v=' + modVer + '"'));
+fs.writeFileSync(path.join(modDst, 'version.json'), JSON.stringify({ v: modVer }) + '\n');
+fs.writeFileSync(path.join(modDst, 'sw.js'), fs.readFileSync(path.join(modDst, 'sw.js'), 'utf8').replace("'modulador-lt-v1'", "'modulador-lt-" + modVer + "'"));
+
 // Visor de reparto para usuarios externos (docs/visor).
 const visSrc = path.join(__dirname, '..', 'visor'), visDst = path.join(docs, 'visor');
 fs.mkdirSync(visDst, { recursive: true });

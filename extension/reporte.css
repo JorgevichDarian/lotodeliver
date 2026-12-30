@@ -917,3 +917,17 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .cs-nch li:first-child{border-top:0}
 .cs-nch .cs-sub{display:block}
 .cs-foto{margin-left:6px;font:600 12px/1 inherit;padding:3px 8px;border:1px solid #D0D5DD;border-radius:6px;background:#fff;cursor:pointer}
+/* Links apps complementarias */
+.links-vista{max-width:860px;margin:0 auto;padding:24px 24px 60px}
+.links-vista h2{margin:0 0 4px;font-size:26px}
+.lk-lista{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:12px}
+.lk-it{display:flex;align-items:center;gap:16px;background:#fff;border:1px solid #EAECF0;border-radius:12px;padding:16px 18px}
+.lk-dat{flex:1;min-width:0}
+.lk-dat h3{margin:0 0 4px;font-size:18px}
+.lk-dat p{margin:0 0 4px;color:#475467;font-size:14px}
+.lk-quien{font-size:13px!important}
+.lk-url{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;color:#1F6FD1;word-break:break-all}
+.lk-btns{display:flex;flex-direction:column;gap:6px;flex:none}
+.lk-copiar,.lk-abrir{font:600 13px/1 inherit;padding:8px 14px;border-radius:8px;text-align:center;cursor:pointer;text-decoration:none}
+.lk-copiar{border:0;background:#F26B1D;color:#fff}
+.lk-abrir{border:1px solid #D0D5DD;background:#fff;color:#344054}

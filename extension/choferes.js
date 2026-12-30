@@ -193,12 +193,13 @@ window.LTUI = (function () {
         setTimeout(capturarNR, 0);
         setTimeout(traerPendientes, 0);
         if (cn || cm) setTimeout(syncNcCli, 0);
+        if (cn) setTimeout(revisarAvisosMod, 1500);
         setTimeout(backfillNcCli, 5000);
         if (cpd || cr) setTimeout(curarPend, 0);
         if (cv || cs || co || cn || cr || ca || ck || cpd || cof) avisarCambio();
         if (ck) { pintarCamiones(); pintarBadge(); }
       }, err),
-      fb.escuchar('descuentos', function (v) { st.desc = v || {}; st.descOk = true; pintarBadge(); pintarDescuentos(); if (api.alCambiar) api.alCambiar(); }, err, '&orderBy=' + encodeURIComponent('"dia"') + '&equalTo=' + encodeURIComponent('"' + DIA + '"')),
+      fb.escuchar('descuentos', function (v) { st.desc = v || {}; st.descOk = true; pintarBadge(); pintarDescuentos(); if (api.alCambiar) api.alCambiar(); setTimeout(revisarAvisosMod, 1500); }, err, '&orderBy=' + encodeURIComponent('"dia"') + '&equalTo=' + encodeURIComponent('"' + DIA + '"')),
     ];
     // La hoja de ruta llega por la misma conexión en vivo del día (no hace falta pedirla aparte).
     leerViejos();
@@ -1558,6 +1559,55 @@ window.LTUI = (function () {
     if (push.subs && Date.now() - push.subsAt < 2 * 6e4) return Promise.resolve(push.subs);
     return fb.get('push').then(function (v) { push.subs = v || {}; push.subsAt = Date.now(); return push.subs; });
   }
+  // ---------- avisos al celular del modulador (app /modulador/) ----------
+  // Cuando entra un descuento o una visita no concretada nueva, el Tablero (con la extensión, que es el que puede
+  // mandar notificaciones) avisa a los celulares suscriptos en pushMod/{uid}/{id}. Para no avisar dos veces si
+  // hay varios Tableros abiertos, cada aviso queda anotado en dias/{día}/pushModEnv/{clave}.
+  var LINK_MOD = 'https://jorgevichdarian.github.io/lotodeliver/modulador/';
+  var avMod = { subs: null, at: 0, visto: {}, corriendo: false };
+  function revisarAvisosMod() {
+    if (!fb || !fb.sesion() || !esModulador() || !api.enviarPush || !window.LTWebPush || DIA !== LTFirebase.dia() || avMod.corriendo) return;
+    var reciente = Date.now() - 3 * 36e5, items = [];
+    Object.keys(st.desc || {}).forEach(function (id) {
+      var d = st.desc[id];
+      if (d && d.estado === 'pendiente' && d.dia === DIA && (+d.tLocal || 0) > reciente)
+        items.push({ k: 'd_' + id, title: 'Descuento · ' + patBase(d.pat || ''), body: (d.cliente || '') + ' ' + (d.nombreCliente || '') + ' · ' + (d.motivo || '') + (d.nombre ? ' · ' + d.nombre : ''), url: LINK_MOD + '#desc' });
+    });
+    Object.keys(st.nc || {}).forEach(function (pat) {
+      Object.keys(st.nc[pat] || {}).forEach(function (cod) {
+        var n = st.nc[pat][cod];
+        if (n && n.estado === 'pendiente' && (+n.tLocal || 0) > reciente && !(st.visitas[pat] && st.visitas[pat][cod]))
+          items.push({ k: 'nc_' + pat + '_' + cod + '_' + (n.intento || 1), title: 'Visita no concretada · ' + patBase(pat), body: cod + ' ' + (n.cliente || '') + ' · ' + (n.motivo || '') + (n.nota ? ': ' + n.nota : '') + (n.chofer ? ' · ' + n.chofer : ''), url: LINK_MOD + '#nc' });
+      });
+    });
+    items = items.filter(function (x) { return !avMod.visto[x.k]; });
+    if (!items.length) return;
+    avMod.corriendo = true;
+    var subsP = avMod.subs && Date.now() - avMod.at < 2 * 6e4 ? Promise.resolve(avMod.subs) : fb.get('pushMod').then(function (v) { avMod.subs = v || {}; avMod.at = Date.now(); return avMod.subs; });
+    Promise.all([prepararPush(), subsP]).then(function (r) {
+      var v = r[0], subs = r[1] || {};
+      if (!v) return;
+      var lista = [];
+      Object.keys(subs).forEach(function (uid) { Object.keys(subs[uid] || {}).forEach(function (id) { var x = subs[uid][id]; if (x && x.endpoint && x.keys) lista.push({ uid: uid, id: id, sub: x }); }); });
+      return items.reduce(function (cad, it) {
+        return cad.then(function () {
+          var marca = 'dias/' + DIA + '/pushModEnv/' + it.k.replace(/[.#$\[\]\/]/g, '_');
+          return fb.get(marca).then(function (ya) {
+            avMod.visto[it.k] = true;
+            if (ya || !lista.length) return;
+            return fb.put(marca, { t: fb.AHORA, por: fb.sesion().usuario }).then(function () {
+              var payload = { title: it.title, body: it.body, url: it.url, tag: 'mod-' + it.k };
+              return Promise.all(lista.map(function (x) {
+                return LTWebPush.armar(x.sub, payload, v).then(api.enviarPush).then(function (rr) {
+                  if (rr.status === 404 || rr.status === 410) fb.del('pushMod/' + x.uid + '/' + x.id).then(null, function () {});
+                }, function () { /* falló este envío */ });
+              }));
+            });
+          });
+        });
+      }, Promise.resolve());
+    }).then(null, function (e) { if (window.console) console.warn('Avisos al modulador:', e && e.message); }).then(function () { avMod.corriendo = false; });
+  }
   function revisarAvisosAuto() {
     if (!fb || !fb.sesion() || !esModulador() || !api.enviarPush || DIA !== LTFirebase.dia()) return;
     Object.keys(st.sesiones || {}).forEach(function (pat) {
@@ -2499,6 +2549,7 @@ window.LTUI = (function () {
     pendClientes: function (pat) { var r = st.rutas && st.rutas[pat], out = {}; Object.keys((r && r.clientes) || {}).forEach(function (c) { if (r.clientes[c].pend) out[c] = r.clientes[c]; }); return out; },
     puedeDescartarPend: function () { return !!(fb && fb.sesion() && esModulador() && DIA === LTFirebase.dia()); },
     descartarPendCli: descartarPendCli,
+    revisarAvisosMod: function () { revisarAvisosMod(); },
     ordenFijo: function (pat, cod) { var x = ordenFijo(pat, cod); if (!x) return null; var r = st.rutas[pat], vis = st.visitas[pat] || {}; return Math.max(1, x.pos - Object.keys(vis).filter(function (c) { return r && r.clientes && r.clientes[c]; }).length); },
     fijarOrden: fijarOrden,
     puedeMarcar: function (pat) { return !!(fb && fb.sesion() && esModulador() && DIA === LTFirebase.dia() && st.rutas && st.rutas[pat]); },
