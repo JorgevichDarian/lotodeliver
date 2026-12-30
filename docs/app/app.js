@@ -827,6 +827,30 @@
     var bno = $hoja.querySelector('[data-ci-no]'); if (bno) bno.onclick = function () { cerrarCheckin(); fichaParada(cod); };
     $hoja.querySelector('[data-ok]').onclick = function () { cargarVisita(cod, { estado: 'control' }); };
   }
+  // ---------- últimas visitas no concretadas del cliente (ncCli/{cod}) ----------
+  var ncHist = {};
+  function htmlNcHist(cod) {
+    var h = ncHist[cod];
+    if (!h) { cargarNcHist(cod); return ''; }
+    var l = Object.keys(h.v || {}).map(function (k) { return h.v[k]; }).filter(function (n) { return n && n.dia && !(n.dia === DIA && n.pat === st.pat); })
+      .sort(function (a, b) { return String(b.dia).localeCompare(String(a.dia)) || (b.tLocal || 0) - (a.tLocal || 0); }).slice(0, 3);
+    if (!l.length) return '';
+    var EST = { revisita: 'se re-visitó', norevisitar: 'el modulador indicó no volver', gestion: 'en gestión' };
+    return '<p class="nc-tit">Últimas visitas no concretadas</p><ul>' + l.map(function (n) {
+      return '<li><b>' + esc(fechaCorta(n.dia)) + '</b> · ' + esc(n.motivo || 'Sin motivo') + (n.nota ? ': <i>' + esc(n.nota) + '</i>' : '') +
+        '<small>' + esc([n.chofer, n.pat].filter(Boolean).join(' · ')) + (EST[n.estado] ? ' · ' + esc(EST[n.estado]) : '') + (n.respuesta ? ' · Modulador: ' + esc(n.respuesta) : '') + '</small></li>';
+    }).join('') + '</ul>';
+  }
+  var ncCargando = {};
+  function cargarNcHist(cod) {
+    if (ncCargando[cod]) return;
+    ncCargando[cod] = true;
+    fb.get('ncCli/' + cod).then(function (v) { ncHist[cod] = { v: v || {} }; }, function () { ncHist[cod] = { v: {} }; }).then(function () {
+      ncCargando[cod] = false;
+      var el = document.getElementById('nc-hist');
+      if (el && el.getAttribute('data-cod') === cod) el.innerHTML = htmlNcHist(cod);
+    });
+  }
   function fichaCliente(cod) {
     if (ruta() && paradasDeRuta(ruta())[cod]) return fichaParada(cod);
     var c = ruta().clientes[cod], vis = visita(cod);
@@ -834,7 +858,8 @@
     var h = '<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>' + esc(c.nombre) + (c.pend ? ' <span class="chip-pend">Pendiente' + (typeof c.pend === 'string' ? ' del ' + fechaCorta(c.pend) : '') + '</span>' : '') + '</h2><p>' + esc(c.domicilio || '') + (c.localidad ? ', ' + esc(c.localidad) : '') + '</p>' +
       '<p class="ven">Ventana: <b>' + esc(c.ventana || 'Sin ventana') + '</b>' + (c.pago ? ' · Pago pendiente: <b>' + esc(c.pago) + '</b>' : '') + '</p>' +
       (st.hab && st.hab[cod] ? '<p class="ven hab">Suele recibir cerca de las <b>' + ('0' + Math.floor(st.hab[cod].m / 60)).slice(-2) + ':' + ('0' + Math.round(st.hab[cod].m % 60)).slice(-2) + '</b> <small>(últimas ' + st.hab[cod].n + ' entregas)</small></p>' : '') + '</div>' +
-      '<button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>';
+      '<button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
+      '<div class="nc-hist" id="nc-hist" data-cod="' + esc(cod) + '">' + htmlNcHist(cod) + '</div>';
     if (vis) h += '<p class="ya ' + vis.estado + '">' + TXT_EST[vis.estado] + (vis.motivo ? ': ' + esc(vis.motivo) : '') + (vis.nota ? ' (' + esc(vis.nota) + ')' : '') + ' a las ' + hhmm(vis.tLocal) + '.' + (vis.rechazadas && vis.rechazadas.length ? ' Facturas rechazadas: <b>' + esc(vis.rechazadas.join(', ')) + '</b>.' : '') + ' Podés corregirlo abajo.</p>';
     if (facts.length) {
       var nNC = facts.filter(esNotaCredito).length, dAp = descuentosAprobados(cod);
@@ -1098,6 +1123,8 @@
           tLocal: Date.now(), t: fb.AHORA, uid: fb.sesion().uid, usuario: fb.sesion().usuario, chofer: st.perfil.nombre || fb.sesion().usuario,
         };
         fb.encolar('put', 'dias/' + DIA + '/noconcretadas/' + st.pat + '/' + cod, rec);
+        // Historial del cliente (lo muestra la ficha en "Últimas visitas no concretadas").
+        fb.encolar('put', 'ncCli/' + cod + '/' + DIA + '_' + st.pat, { dia: DIA, pat: st.pat, motivo: rec.motivo, nota: rec.nota, chofer: rec.chofer, estado: 'pendiente', tLocal: rec.tLocal });
         actualizarSeguimientos({ cod: cod, estado: 'no_concretada', motivo: rec.motivo }, true);
         st.nc[cod] = rec;
         cerrarHoja();

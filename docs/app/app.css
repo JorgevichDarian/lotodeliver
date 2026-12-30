@@ -381,3 +381,11 @@ legend small{font-weight:400;color:#5b6470}
 .d-estim b{font:700 20px var(--cond)}
 .d-estim small{display:block;color:#3D4F70;font-size:13px;line-height:1.35}
 .chip-pend{display:inline-block;vertical-align:2px;margin-left:6px;background:#B54708;color:#fff;font:700 10.5px/1 var(--cond, inherit);letter-spacing:.06em;text-transform:uppercase;padding:3px 6px;border-radius:3px;white-space:nowrap}
+/* Últimas visitas no concretadas del cliente (ficha) */
+.nc-hist:empty{display:none}
+.nc-hist{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:#F4F0FF;border:1px solid #DDD3FA}
+.nc-hist .nc-tit{margin:0 0 4px;font-weight:700;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#6941C6}
+.nc-hist ul{margin:0;padding:0;list-style:none}
+.nc-hist li{font-size:13px;line-height:1.35;padding:4px 0;border-top:1px solid #E9E3FB}
+.nc-hist li:first-child{border-top:0}
+.nc-hist li small{display:block;color:#667085;font-size:11.5px}

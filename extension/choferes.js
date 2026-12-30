@@ -192,6 +192,8 @@ window.LTUI = (function () {
         if (cpg || cv || cr) pintarPagos();
         setTimeout(capturarNR, 0);
         setTimeout(traerPendientes, 0);
+        if (cn || cm) setTimeout(syncNcCli, 0);
+        setTimeout(backfillNcCli, 5000);
         if (cpd || cr) setTimeout(curarPend, 0);
         if (cv || cs || co || cn || cr || ca || ck || cpd || cof) avisarCambio();
         if (ck) { pintarCamiones(); pintarBadge(); }
@@ -242,6 +244,37 @@ window.LTUI = (function () {
       Object.keys(v || {}).forEach(function (k) { if (v[k].estado === 'pendiente' && v[k].dia !== DIA) st.descViejos[k] = v[k]; });
       pintarBadge(); pintarDescuentos();
     }, function () {});
+  }
+
+  // ---------- historial de visitas no concretadas por cliente: ncCli/{cod}/{dia}_{pat} ----------
+  // La app del chofer lo muestra en la ficha del cliente ("Últimas visitas no concretadas"). La app escribe al
+  // crear la no concretada; el Tablero del modulador lo completa con la respuesta y con las cargadas a mano.
+  function entradaNc(n, dia) { return { dia: dia, pat: n.pat || null, motivo: n.motivo || null, nota: n.nota || null, chofer: n.chofer || null, estado: n.estado || null, respuesta: n.respuesta || null, tLocal: n.tLocal || null }; }
+  function ncDeDia(nc, ncman, dia) {
+    var o = {};
+    Object.keys(nc || {}).forEach(function (pat) { Object.keys(nc[pat] || {}).forEach(function (cod) { if (!/^BROMA-/.test(cod)) o[cod + '/' + dia + '_' + pat] = entradaNc(Object.assign({ pat: pat }, nc[pat][cod]), dia); }); });
+    Object.keys(ncman || {}).forEach(function (id) { var n = ncman[id]; if (n && n.cod) o[n.cod + '/' + dia + '_m_' + id] = entradaNc(n, dia); });
+    return o;
+  }
+  var ncSync = '';
+  function syncNcCli() {
+    if (!fb || !fb.sesion() || !esModulador()) return;
+    var o = ncDeDia(st.nc, st.ncman, DIA), firma = JSON.stringify(o);
+    if (firma === ncSync || !Object.keys(o).length) return;
+    ncSync = firma;
+    fb.patch('ncCli', o).then(null, function () { ncSync = ''; });
+  }
+  // Una sola vez por PC: carga el historial de los últimos 60 días.
+  function backfillNcCli() {
+    if (!fb || !fb.sesion() || !esModulador()) return;
+    try { if (localStorage.getItem('ldNcCliBack') === '1') return; localStorage.setItem('ldNcCliBack', '1'); } catch (e) { return; }
+    var hoy = LTFirebase.dia(), dias = []; for (var i = 1; i <= 60; i++) dias.push(diaMenos(hoy, i));
+    (function lote() {
+      var t = dias.splice(0, 4); if (!t.length) return;
+      Promise.all(t.map(function (d) { return Promise.all([fb.get('dias/' + d + '/noconcretadas'), fb.get('dias/' + d + '/ncmanual')]).then(function (r) { return ncDeDia(r[0], r[1], d); }); }))
+        .then(function (os) { var o = Object.assign.apply(null, [{}].concat(os)); return Object.keys(o).length ? fb.patch('ncCli', o) : null; })
+        .then(lote, function () { try { localStorage.removeItem('ldNcCliBack'); } catch (e) { } });
+    })();
   }
 
   // ---------- visita cargada por el modulador desde el Tablero ----------
@@ -1947,7 +1980,8 @@ window.LTUI = (function () {
       b.onclick = function () {
         if (!confirm('¿Borrar esta visita no concretada cargada a mano?')) return;
         var p = b.getAttribute('data-nc-borrar').split('/'); b.disabled = true;
-        fb.del('dias/' + p[0] + '/ncmanual/' + p[1]).then(function () { delete rm.cache[p[0]]; cargarModulacion(); }, function (e) { alert('No se pudo borrar: ' + e.message); b.disabled = false; });
+        var n0 = rm.cache[p[0]] && rm.cache[p[0]].ncman && rm.cache[p[0]].ncman[p[1]];
+        fb.del('dias/' + p[0] + '/ncmanual/' + p[1]).then(function () { if (n0 && n0.cod) fb.del('ncCli/' + n0.cod + '/' + p[0] + '_m_' + p[1]).then(null, function () {}); delete rm.cache[p[0]]; cargarModulacion(); }, function (e) { alert('No se pudo borrar: ' + e.message); b.disabled = false; });
       };
     });
   }
@@ -1982,7 +2016,8 @@ window.LTUI = (function () {
       var rec = { origen: 'manual', pat: pat, cod: cod, cliente: f.nom.value.trim() || nombreCli(cod) || null, chofer: f.chofer.value.trim() || null, demora: +f.demora.value > 0 ? Math.round(+f.demora.value * 10) / 10 : null, motivo: f.motivo.value, nota: f.nota.value.trim() || null,
         estado: f.estado.value, respuesta: f.resp.value.trim() || null, respondio: f.estado.value === 'pendiente' ? null : quien, tResp: null, tLocal: t, cargadoPor: quien, uid: fb.sesion().uid, tCarga: fb.AHORA };
       var b = f.querySelector('[type=submit]'); b.disabled = true; err.textContent = '';
-      fb.post('dias/' + dia + '/ncmanual', rec).then(function () {
+      fb.post('dias/' + dia + '/ncmanual', rec).then(function (res) {
+        if (res && res.name && cod) { var o = {}; o[cod + '/' + dia + '_m_' + res.name] = entradaNc(rec, dia); fb.patch('ncCli', o).then(null, function () {}); }
         delete rm.cache[dia]; rm.formNC = false;
         if (dia < rm.desde) rm.desde = dia; if (dia > rm.hasta) rm.hasta = dia;
         cargarModulacion();
