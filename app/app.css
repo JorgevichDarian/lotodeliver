@@ -389,3 +389,7 @@ legend small{font-weight:400;color:#5b6470}
 .nc-hist li{font-size:13px;line-height:1.35;padding:4px 0;border-top:1px solid #E9E3FB}
 .nc-hist li:first-child{border-top:0}
 .nc-hist li small{display:block;color:#667085;font-size:11.5px}
+.nc-foto{margin:6px 0 4px}
+.nc-foto-ok{display:flex;align-items:center;gap:10px;padding:6px;border:1px solid #D0D5DD;border-radius:8px;background:#fff}
+.nc-foto-ok img{width:56px;height:56px;object-fit:cover;border-radius:6px}
+.nc-foto-ok span{flex:1;font-weight:600;color:#067647}

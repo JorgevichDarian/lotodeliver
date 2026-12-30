@@ -1906,7 +1906,7 @@
     if (ncs.length) {
       h += '<section class="cs-blq cs-nc"><h4>Visita no concretada</h4>' + ncs.map(function (n) {
         var est = n.visitado && n.estado !== 'revisita' && n.estado !== 'norevisitar' ? 'Resuelta: el chofer volvió a visitarlo' : CS_EST_NC[n.estado] || n.estado;
-        return '<div class="cs-nc-it"><p><b>' + esc(n.motivo || '') + '</b>' + (n.nota ? ': ' + esc(n.nota) : '') + ' <span class="cs-sub">' + (n.origen === 'manual' ? 'cargada a mano' : (n.chofer ? esc(n.chofer) + ' · ' : '') + hhmm(n.tLocal)) + '</span></p>' +
+        return '<div class="cs-nc-it"><p><b>' + esc(n.motivo || '') + '</b>' + (n.nota ? ': ' + esc(n.nota) : '') + (n.foto && n.foto.id ? ' <button type="button" class="cs-foto" data-ncfoto="' + esc(n.foto.id) + '">🖼 Ver foto</button>' : '') + ' <span class="cs-sub">' + (n.origen === 'manual' ? 'cargada a mano' : (n.chofer ? esc(n.chofer) + ' · ' : '') + hhmm(n.tLocal)) + '</span></p>' +
           '<p><span class="cs-pill-nc ' + esc(n.estado || '') + '">' + esc(est) + '</span>' + (n.respuesta ? ' ' + esc(n.respuesta) : '') + (n.respondio ? ' <span class="cs-sub">(' + esc(n.respondio) + (n.tResp ? ' · ' + hhmm(n.tResp) : '') + ')</span>' : '') + '</p>' +
           (n.mensajes && n.mensajes.length ? '<details><summary>Chat con el chofer (' + n.mensajes.length + ')</summary><ul class="cs-chat">' + n.mensajes.map(function (m) { return '<li><b>' + esc(m.nombre || m.de) + '</b> <span class="cs-sub">' + hhmm(m.tLocal) + '</span>: ' + esc(m.texto) + '</li>'; }).join('') + '</ul></details>' : '') + '</div>';
       }).join('') + '</section>';
@@ -1966,6 +1966,11 @@
     if (window.LTUI) LTUI.redibujar(res, h); else res.innerHTML = h;
     csNcHist(res);
   }
+  document.addEventListener('click', function (ev) {
+    var b = ev.target.closest && ev.target.closest('[data-ncfoto]');
+    if (!b || !window.LTChoferes || !LTChoferes.verComprobante) return;
+    ev.preventDefault(); LTChoferes.verComprobante(b.getAttribute('data-ncfoto'), 'foto-no-concretada.jpg');
+  });
   // "Últimas visitas no concretadas" del cliente (las de días anteriores; las de hoy salen arriba).
   var NCH_EST = { revisita: 'se re-visitó', norevisitar: 'el modulador indicó no volver', gestion: 'en gestión' };
   function csNcHist(res) {

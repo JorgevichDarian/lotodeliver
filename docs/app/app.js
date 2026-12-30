@@ -1113,15 +1113,37 @@
     abrirHoja('<div class="hoja-cab"><div><span class="cod">' + esc(cod) + '</span><h2>Visita no concretada</h2><p>' + esc(c.nombre) + '</p></div><button type="button" class="icono-btn cerrar" data-cerrar aria-label="Cerrar">✕</button></div>' +
       '<p class="sub">Le llega un aviso al modulador para que intente salvar la entrega y te confirme si volvés a pasar.</p>' +
       '<label class="campo">Comentario (opcional)<textarea id="nota" rows="2" placeholder="Por ejemplo: persiana baja, nadie atiende el teléfono"></textarea></label>' +
+      '<div class="nc-foto" id="nc-foto"></div>' +
       '<p class="sub">¿Qué pasó?</p><div class="motivos">' + MOTIVOS_NC.map(function (m) { return '<button type="button" class="btn morado motivo" data-m="' + esc(m) + '">' + esc(m) + '</button>'; }).join('') + '</div>');
+    // Foto opcional (por ejemplo, del local cerrado): se achica y va a comprobantes/{id}, como los de pago.
+    var foto = null, prepFoto = false, $f = document.getElementById('nc-foto');
+    var pintarFoto = function () {
+      $f.innerHTML = prepFoto ? '<p class="sub">Preparando la foto…</p>'
+        : foto ? '<div class="nc-foto-ok"><img alt="Foto cargada" src="data:' + foto.tipo + ';base64,' + foto.datos + '"><span>Foto lista</span><button type="button" class="btn-link" id="nc-foto-q">Quitar</button></div>'
+        : '<label class="btn sec ancho">📷 Sacar foto (opcional)<input type="file" accept="image/*" capture="environment" id="nc-foto-in" hidden></label>';
+      var q = document.getElementById('nc-foto-q'); if (q) q.onclick = function () { foto = null; pintarFoto(); };
+      var inp = document.getElementById('nc-foto-in');
+      if (inp) inp.onchange = function () {
+        var a0 = inp.files && inp.files[0]; if (!a0) return;
+        prepFoto = true; pintarFoto();
+        leerComprobante(a0).then(function (x) { foto = x; }, function (e) { avisar(e.message, true); }).then(function () { prepFoto = false; pintarFoto(); });
+      };
+    };
+    pintarFoto();
     Array.prototype.forEach.call($hoja.querySelectorAll('.motivo'), function (b) {
       b.onclick = function () {
+        if (prepFoto) { avisar('Esperá a que termine de prepararse la foto.', true); return; }
         var dm = cerrarDemora(cod);
         var rec = {
           motivo: b.getAttribute('data-m'), nota: document.getElementById('nota').value.trim() || null, estado: 'pendiente',
           intento: (prev && prev.intento || 0) + 1, cliente: c.nombre, pat: st.pat, dia: DIA, tCheckin: dm.tCheckin || null, demora: dm.demora != null ? dm.demora : null,
           tLocal: Date.now(), t: fb.AHORA, uid: fb.sesion().uid, usuario: fb.sesion().usuario, chofer: st.perfil.nombre || fb.sesion().usuario,
         };
+        if (foto) {
+          var idF = idComp();
+          rec.foto = { id: idF, tipo: foto.tipo, kb: Math.round(foto.datos.length * 0.75 / 1024) };
+          fb.encolar('put', 'comprobantes/' + idF, { tipo: foto.tipo, nombre: foto.nombre, datos: foto.datos, dia: DIA, pat: st.pat, cliente: cod, uso: 'nc', uid: fb.sesion().uid, t: fb.AHORA });
+        }
         fb.encolar('put', 'dias/' + DIA + '/noconcretadas/' + st.pat + '/' + cod, rec);
         // Historial del cliente (lo muestra la ficha en "Últimas visitas no concretadas").
         fb.encolar('put', 'ncCli/' + cod + '/' + DIA + '_' + st.pat, { dia: DIA, pat: st.pat, motivo: rec.motivo, nota: rec.nota, chofer: rec.chofer, estado: 'pendiente', tLocal: rec.tLocal });

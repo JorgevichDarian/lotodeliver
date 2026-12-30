@@ -916,3 +916,4 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .cs-nch li{padding:5px 0;border-top:1px solid #E9E3FB}
 .cs-nch li:first-child{border-top:0}
 .cs-nch .cs-sub{display:block}
+.cs-foto{margin-left:6px;font:600 12px/1 inherit;padding:3px 8px;border:1px solid #D0D5DD;border-radius:6px;background:#fff;cursor:pointer}

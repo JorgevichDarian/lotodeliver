@@ -656,6 +656,7 @@ window.LTUI = (function () {
       return '<li class="ch-d nc ' + n.estado + '"><div class="ch-d-cab">' + chapa(n.pat) + '<div><b>' + esc(n.cod + ' · ' + (n.cliente || c.nombre || '')) + '</b><span>' + esc(n.chofer || n.usuario) + ' · ' + hhmm(n.tLocal) + (n.intento > 1 ? ' · ' + n.intento + '.º aviso' : '') + '</span></div>' +
         '<div class="ch-d-der">' + chipEspera(n, abierto && !n.visitado, [5, 10]) + (abierto ? (enG ? '<span class="ch-pill gestion">En gestión' + (n.gestiona ? ' · ' + esc(n.gestiona) : '') + '</span>' : '') : pill) + '</div></div>' +
         '<dl><dt>Motivo</dt><dd><b>' + esc(n.motivo) + '</b>' + (n.nota ? ': ' + esc(n.nota) : '') + '</dd>' +
+        (n.foto && n.foto.id ? '<dt>Foto</dt><dd><button type="button" class="ch-mini" data-comp="' + esc(n.foto.id) + '" data-nom="foto-' + esc(n.cod) + '.jpg">🖼 Ver foto del chofer</button></dd>' : '') +
         (c.domicilio ? '<dt>Domicilio</dt><dd>' + esc(c.domicilio + (c.localidad ? ', ' + c.localidad : '')) + '</dd>' : '') +
         (c.ventana ? '<dt>Ventana</dt><dd>' + esc(c.ventana) + '</dd>' : '') +
         (c.tel && c.tel.length ? '<dt>Teléfono</dt><dd>' + c.tel.map(function (t) { return esc(t.t); }).join(' / ') + '</dd>' : '') + '</dl>' +
@@ -670,6 +671,7 @@ window.LTUI = (function () {
     var abiertoDet = el.querySelector('.ch-hechos') && el.querySelector('.ch-hechos').open;
     el.innerHTML = (pend.length ? '<ul class="ch-lista">' + pend.map(function (n) { return item(n, true); }).join('') + '</ul>' : '<p class="ch-vacio">No hay visitas no concretadas esperando respuesta.</p>') +
       (resp.length ? '<details class="ch-hechos"' + (abiertoDet ? ' open' : '') + '><summary>Respondidas o resueltas hoy (' + resp.length + ')</summary><ul class="ch-lista">' + resp.map(function (n) { return item(n, false); }).join('') + '</ul></details>' : '');
+    Array.prototype.forEach.call(el.querySelectorAll('[data-comp]'), function (b) { b.onclick = function (e) { e.preventDefault(); verComprobante(b.getAttribute('data-comp'), b.getAttribute('data-nom')); }; });
     Array.prototype.forEach.call(el.querySelectorAll('[data-keep]'), function (x) { var k = x.getAttribute('data-keep'); if (keep[k]) x.value = keep[k]; if (k === foco) { x.focus(); try { x.setSelectionRange(sel, sel); } catch (e) { /* no aplica */ } } });
     Array.prototype.forEach.call(el.querySelectorAll('.ch-chat'), function (c) { c.scrollTop = c.scrollHeight; });
     tickEspera();
@@ -1939,7 +1941,7 @@ window.LTUI = (function () {
         R.nc.map(function (n) {
           var en = entregaNC(n);
           return '<tr><td><span class="rm-origen ' + n.origen + '">' + (n.origen === 'manual' ? 'Manual' : 'App') + '</span></td><td>' + fechaCorta(n.dia) + '</td><td>' + hhmm(n.tLocal) + '</td><td class="rm-vent' + (fueraVentana(n) ? ' fuera' : '') + '"' + (fueraVentana(n) ? ' title="Visita fuera de la ventana del cliente"' : '') + '>' + esc(ventanaCli(n.cod)).replace(/; /g, '<br>') + '</td><td>' + esc(n.pat || '') + '</td><td><b>' + esc(n.cod) + '</b> ' + esc(nombreCli(n.cod, n.cliente)) + '</td><td>' + esc(n.chofer || n.usuario || '') + '</td>' +
-            '<td>' + esc(n.motivo || '') + (n.nota ? '<br><small>' + esc(n.nota) + '</small>' : '') + '</td><td><span class="rm-est ' + (n.estado === 'revisita' ? 'ok' : n.estado === 'norevisitar' ? 'mal' : 'sd') + '">' + respNC(n) + '</span>' + (n.respuesta ? '<br><small>' + esc(n.respuesta) + '</small>' : '') + (msjsNC(n).length ? '<br><small title="' + esc(msjsNC(n).map(function (m) { return hhmm(m.tLocal) + ' ' + (m.nombre || m.de) + ': ' + m.texto; }).join('\n')) + '">💬 ' + msjsNC(n).length + (msjsNC(n).length === 1 ? ' mensaje' : ' mensajes') + '</small>' : '') + '</td>' +
+            '<td>' + esc(n.motivo || '') + (n.nota ? '<br><small>' + esc(n.nota) + '</small>' : '') + (n.foto && n.foto.id ? '<br><button type="button" class="ch-mini" data-ncfoto="' + esc(n.foto.id) + '">🖼 Ver foto</button>' : '') + '</td><td><span class="rm-est ' + (n.estado === 'revisita' ? 'ok' : n.estado === 'norevisitar' ? 'mal' : 'sd') + '">' + respNC(n) + '</span>' + (n.respuesta ? '<br><small>' + esc(n.respuesta) + '</small>' : '') + (msjsNC(n).length ? '<br><small title="' + esc(msjsNC(n).map(function (m) { return hhmm(m.tLocal) + ' ' + (m.nombre || m.de) + ': ' + m.texto; }).join('\n')) + '">💬 ' + msjsNC(n).length + (msjsNC(n).length === 1 ? ' mensaje' : ' mensajes') + '</small>' : '') + '</td>' +
             '<td>' + esc(n.respondio || '') + (n.tResp ? ' <small>' + hhmm(n.tResp) + '</small>' : '') + '</td>' +
             '<td class="n' + (+n.demora >= 20 ? ' mal' : '') + '">' + minTxt(+n.demora > 0 ? +n.demora : null) + '</td><td class="n">' + demPromHtml(n.cod) + '</td>' +
             '<td><span class="rm-est ' + en[1] + '">' + en[0] + '</span></td>' +
@@ -2503,6 +2505,7 @@ window.LTUI = (function () {
     visitaDe: function (pat, cod) { return (st.visitas[pat] && st.visitas[pat][cod]) || null; },
     motivosNo: MOTIVOS_NO_TAB,
     marcarVisita: marcarVisita,
+    verComprobante: function (id, nom) { verComprobante(id, nom); },
     // Historial de visitas no concretadas del cliente (ncCli/{cod}), con caché de 2 minutos.
     ncHist: function (cod) {
       var c = ncHistCache[cod];
