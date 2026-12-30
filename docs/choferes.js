@@ -256,7 +256,7 @@ window.LTUI = (function () {
     Object.keys(ncman || {}).forEach(function (id) { var n = ncman[id]; if (n && n.cod) o[n.cod + '/' + dia + '_m_' + id] = entradaNc(n, dia); });
     return o;
   }
-  var ncSync = '';
+  var ncSync = '', ncHistCache = {};
   function syncNcCli() {
     if (!fb || !fb.sesion() || !esModulador()) return;
     var o = ncDeDia(st.nc, st.ncman, DIA), firma = JSON.stringify(o);
@@ -2503,6 +2503,15 @@ window.LTUI = (function () {
     visitaDe: function (pat, cod) { return (st.visitas[pat] && st.visitas[pat][cod]) || null; },
     motivosNo: MOTIVOS_NO_TAB,
     marcarVisita: marcarVisita,
+    // Historial de visitas no concretadas del cliente (ncCli/{cod}), con caché de 2 minutos.
+    ncHist: function (cod) {
+      var c = ncHistCache[cod];
+      if (c && Date.now() - c.t < 12e4) return c.p;
+      if (!fb || !fb.sesion()) return Promise.resolve({});
+      var p = fb.get('ncCli/' + cod).then(function (v) { return v || {}; }, function () { delete ncHistCache[cod]; return {}; });
+      ncHistCache[cod] = { t: Date.now(), p: p };
+      return p;
+    },
     quitarMarca: quitarMarca,
     gps: function () { return st.gps; },
     alLeerChess: alLeerChess,

@@ -910,3 +910,9 @@ body.ver-consultas .fuentes > :not(.dia-ent):not(#b-hoy){display:none}
 .menu-mc .mc-sub>span{display:block;padding:7px 12px 3px;color:#B42318;font-weight:600}
 .menu-mc .mc-sub button{padding-left:26px}
 .menu-mc .mc-quitar{border-top:1px solid #EAECF0;margin-top:4px;color:#667085}
+/* Consultas: últimas visitas no concretadas */
+.cs-nchist{background:#F4F0FF;border:1px solid #DDD3FA;border-radius:8px;padding:10px 12px}
+.cs-nchist h4{color:#6941C6}
+.cs-nch li{padding:5px 0;border-top:1px solid #E9E3FB}
+.cs-nch li:first-child{border-top:0}
+.cs-nch .cs-sub{display:block}

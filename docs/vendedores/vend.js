@@ -291,6 +291,27 @@
     if (n) return { k: 'nc', txt: 'Visita no concretada', n: n };
     return { k: 'pend', txt: 'Pendiente de entrega' };
   }
+  // Últimas visitas no concretadas del cliente (ncCli/{cod}), de días anteriores.
+  var nch = {}, nchCarga = {};
+  var NCH_EST = { revisita: 'se re-visitó', norevisitar: 'el modulador indicó no volver', gestion: 'en gestión' };
+  function htmlNch(cod) {
+    if (!nch[cod]) { cargarNch(cod); return ''; }
+    var v = nch[cod], l = Object.keys(v).map(function (k) { return v[k]; }).filter(function (n) { return n && n.dia && n.dia < HOY; })
+      .sort(function (a, b) { return String(b.dia).localeCompare(String(a.dia)) || (b.tLocal || 0) - (a.tLocal || 0); }).slice(0, 3);
+    if (!l.length) return '';
+    return '<h4>Últimas visitas no concretadas</h4><ul class="v-nch-l">' + l.map(function (n) {
+      return '<li><b>' + esc(n.dia.split('-').reverse().slice(0, 2).join('/')) + '</b> · ' + esc(n.motivo || 'Sin motivo') + (n.nota ? ': <i>' + esc(n.nota) + '</i>' : '') +
+        '<span class="v-sub">' + esc([n.chofer, n.pat].filter(Boolean).join(' · ')) + (NCH_EST[n.estado] ? ' · ' + esc(NCH_EST[n.estado]) : '') + (n.respuesta ? ' · Modulador: ' + esc(n.respuesta) : '') + '</span></li>';
+    }).join('') + '</ul>';
+  }
+  function cargarNch(cod) {
+    if (nchCarga[cod]) return;
+    nchCarga[cod] = true;
+    fb.get('ncCli/' + cod).then(function (v) { nch[cod] = v || {}; }, function () { nch[cod] = {}; }).then(function () {
+      var el = document.getElementById('v-nch'), h = htmlNch(cod);
+      if (el && el.getAttribute('data-cod') === cod) { el.innerHTML = h; el.hidden = !h; }
+    });
+  }
   function ficha(x, cod) {
     var h = '<button type="button" class="btn-link v-volver" data-volver>← Buscar otro cliente</button>';
     if (!x) return h + '<div class="v-alerta"><b>El cliente ' + esc(cod) + ' no tiene pedido para hoy.</b></div>';
@@ -324,6 +345,7 @@
       h += '<div class="v-blq v-nc"><h4>Visita no concretada</h4><p><b>' + esc(n.motivo || '') + '</b>' + (n.nota ? ': ' + esc(n.nota) : '') + ' <span class="v-sub">' + hhmm(n.tLocal) + '</span></p>' +
         '<p><span class="v-pill nc">' + esc(EST_NC[n.estado] || n.estado || '') + '</span>' + (n.respuesta ? ' ' + esc(n.respuesta) : '') + '</p></div>';
     }
+    h += '<div class="v-blq v-nc v-nch" id="v-nch" data-cod="' + esc(cod) + '"' + (htmlNch(cod) ? '' : ' hidden') + '>' + htmlNch(cod) + '</div>';
     var ds = descCli(cod).filter(function (d) { return !d.pat || d.pat === pat; });
     if (ds.length) {
       h += '<div class="v-blq"><h4>Descuentos</h4><ul class="v-desc">' + ds.map(function (d) {

@@ -1961,9 +1961,28 @@
         '<dt>Horario del cliente</dt><dd>' + esc(v && v.f && v.f.length ? v.f.map(function (w) { return mmhh(w[0]) + ' a ' + mmhh(w[1]); }).join('; ') : v && v.nota ? v.nota : 'Sin horario') + '</dd>' +
         (c.importe ? '<dt>Importe del pedido</dt><dd>$ ' + Math.round(c.importe).toLocaleString('es-AR') + '</dd>' : '') +
         (c.aviso ? '<dt>Aviso al cliente</dt><dd>WhatsApp a las ' + hhmm(c.aviso.t) + ' (llegada informada ' + esc(c.aviso.hora) + ')</dd>' : '') +
-        '</dl>' + csDetalle(r.pat, x.cod) + '</div>';
+        '</dl>' + '<section class="cs-blq cs-nchist" data-nch="' + esc(x.cod) + '" hidden></section>' + csDetalle(r.pat, x.cod) + '</div>';
     });
     if (window.LTUI) LTUI.redibujar(res, h); else res.innerHTML = h;
+    csNcHist(res);
+  }
+  // "Últimas visitas no concretadas" del cliente (las de días anteriores; las de hoy salen arriba).
+  var NCH_EST = { revisita: 'se re-visitó', norevisitar: 'el modulador indicó no volver', gestion: 'en gestión' };
+  function csNcHist(res) {
+    var L = window.LTChoferes; if (!L || !L.ncHist) return;
+    Array.prototype.forEach.call(res.querySelectorAll('[data-nch]'), function (el) {
+      var cod = el.getAttribute('data-nch'), hoy = selDia;
+      L.ncHist(cod).then(function (v) {
+        var l = Object.keys(v || {}).map(function (k) { return v[k]; }).filter(function (n) { return n && n.dia && n.dia < hoy; })
+          .sort(function (a, b) { return String(b.dia).localeCompare(String(a.dia)) || (b.tLocal || 0) - (a.tLocal || 0); }).slice(0, 3);
+        if (!l.length || !el.isConnected) return;
+        el.innerHTML = '<h4>Últimas visitas no concretadas</h4><ul class="cs-lista cs-nch">' + l.map(function (n) {
+          return '<li><div><b>' + esc(n.dia.split('-').reverse().slice(0, 2).join('/')) + '</b> · ' + esc(n.motivo || 'Sin motivo') + (n.nota ? ': <i>' + esc(n.nota) + '</i>' : '') +
+            '<span class="cs-sub">' + esc([n.chofer, n.pat].filter(Boolean).join(' · ')) + (NCH_EST[n.estado] ? ' · ' + esc(NCH_EST[n.estado]) : '') + (n.respuesta ? ' · Modulador: ' + esc(n.respuesta) : '') + '</span></div></li>';
+        }).join('') + '</ul>';
+        el.hidden = false;
+      });
+    });
   }
   $('cs-q').addEventListener('input', function () { csSel = ''; csBuscar(); });
   $('cs-lista').addEventListener('click', function (e) { var b = e.target.closest('[data-cs]'); if (b) { $('cs-lista').innerHTML = ''; csMostrar(b.getAttribute('data-cs')); } });
