@@ -14,7 +14,7 @@
   function delDia() { return DIA === HOY ? 'de hoy' : 'del ' + fechaCorta(DIA); }
 
   var MOTIVOS_NO = ['Cerrado', 'Sin dinero', 'Rechaza la mercadería', 'No hizo pedido', 'No se encontró la dirección', 'Otro'];
-  var ARTS_COMODATO = ['Pallet CHEP', 'Chapadur', 'Cajones Azules/Rojos', 'Botellas Andes (por docena)', 'Botellas Quilmes (por docena)', 'Cajones Stella', 'Botellas Stella (por docena)'];
+  var ARTS_COMODATO = ['Pallet CHEP', 'Chapadur', 'Cajones Azules/Rojos', 'Botellas Andes (por docena)', 'Botellas Quilmes (por docena)', 'Cajones Stella', 'Botellas Stella (por docena)', 'Barril 20 lts', 'Barril 50 lts'];
   var MOTIVOS_DESC = ['No estaba en la carga - Informado', 'No estaba en la carga - NO Informado', 'Producto roto', 'Producto vencido', 'Producto no pedido por el cliente', 'Devolución'];
   var TXT_EST = { entregado: 'Entregado', parcial: 'Entrega parcial', modulado: 'No entregado', control: 'Control hecho' };
 

@@ -1,6 +1,6 @@
 /* App del modulador: guarda la app para que abra sin señal (primero intenta la red) y muestra los avisos
    de descuentos y visitas no concretadas que manda el Tablero. Los datos (Firebase) no pasan por acá. */
-const CACHE = 'modulador-lt-1.48.0.e9d5a4';
+const CACHE = 'modulador-lt-1.48.1.e9d5a4';
 const BASICO = ['./', './index.html', './mod.js', './mod.css', '../app/app.css', './manifest.webmanifest', './icono-192.png',
   '../lt-firebase.js', '../firebase-config.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASICO)).then(() => self.skipWaiting())); });
